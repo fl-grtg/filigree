@@ -186,6 +186,32 @@ async def rename(project_id: str, user: str, path: str, key: str, name: str) -> 
     projects.notify(project_id)
 
 
+async def change(project_id: str, user: str, path: str, key: str, names: list[str], value: str, kind: str) -> None:
+    """Set a field of the entry `key` of the .bib file `path`, or its type (kind). names: what the field may be called; the entry's own word for it stays."""
+    if names and (len(value) != len(value.strip()) or "\n" in value or zotero_bib.unbalanced(value)):
+        raise HTTPException(400, "This is not a BibTeX value")
+
+    def check() -> None:
+        con = db.connect()
+        try:
+            projects.require(con, project_id, user, edit=True)
+            _require_bib(con, project_id, path, mirror=True)
+        finally:
+            con.close()
+
+    def changed(text: str) -> str:
+        entry = next((e for e in zotero_bib.parse(text, allow_macros=True) if e["key"] == key), None)
+        name = next((n for n in names if entry and n.lower() in entry["fields"]), names[0] if names else "")
+        new = zotero_bib.set_type(text, key, kind) if kind else zotero_bib.set_field(text, key, name, value, raw=True)
+        if entry is None or new is None:
+            raise HTTPException(404, "Entry not found")
+        return new
+
+    await asyncio.to_thread(check)
+    await sync.edit_doc(f"{sync.FILE_ROOM}{project_id}/{path}", changed)
+    projects.notify(project_id)
+
+
 def _cites(text: str, key: str, new: str) -> str:
     """The Typst text with every citation of `key` naming `new`."""
     k = re.escape(key)

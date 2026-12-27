@@ -159,7 +159,7 @@
   "draftKept": "Noch nicht gespeichert.",
   "dropDraft": "Änderung verwerfen",
   "moreFields": "Weitere",
-  "moveFile": "In andere Datei verschieben",
+  "chooseFiles": "Dateien wählen",
   "moveUnread": "Das offene Dokument liest {file} nicht. Das Zitat fehlt dort jetzt.",
   "keyThere": "In {file} gibt es schon eine andere Quelle mit dem Schlüssel @{key}.",
   "intoFile": "zu {file}",
@@ -173,8 +173,5 @@
   "ownSource": "Selbst eintragen",
   "ownSourceHint": "Für eine Quelle, die kein Katalog kennt",
   "file": "Datei",
-  "partPublished": "Veröffentlichung",
-  "partOnline": "Online",
-  "partOwn": "Eigene Felder",
-  "partProject": "In diesem Projekt"
+  "readBoth": "Das offene Dokument liest mehrere dieser Dateien. Typst erlaubt @{key} nur in einer davon."
 }

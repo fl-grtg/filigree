@@ -141,6 +141,27 @@ def test_a_source_gets_another_title_in_its_bib_file(c):
     assert c.put(url, json={"path": "refs.bib", "key": "a", "name": "x"}).status_code == 403
 
 
+def test_a_field_changes_in_one_bib_file(c):
+    pid = setup_project(c, "own4e", ("rev4e", "reviewer"))
+    url, bib = f"/api/projects/{pid}/source-pdfs/fields", f"/api/projects/{pid}/files/refs.bib"
+    assert c.put(bib, content=b"@misc{a,\n  title = {One},\n  date = {2001},\n}\n").status_code == 200
+
+    def put(**body):
+        return c.put(url, json={"path": "refs.bib", "key": "a", **body}).status_code
+
+    assert put(names=["year", "date"], value="2002") == 200  # under the name the entry has for it
+    assert put(names=["Box"], value="{B} \\& 7") == 200
+    assert put(type="book") == 200
+    text = c.get(bib).text
+    assert text.startswith("@book{a,") and "date = {2002}" in text and "Box = {{B} \\& 7}" in text and "title = {One}" in text
+    assert put(names=["Box"], value="") == 200
+    assert "Box" not in c.get(bib).text
+    assert [put(names=["note"], value=v) for v in ("a}", "{a", "a\\")] == [400] * 3
+    assert put(names=["no te"], value="a") in (400, 422) and put() == 422 and put(key="b", type="book") == 404
+    login(c, "rev4e")
+    assert put(type="misc") == 403
+
+
 def test_a_source_of_zotero_changes_only_in_a_file_that_writes_back(c):
     pid = setup_project(c, "own4c")
     url, bib = f"/api/projects/{pid}/source-pdfs", f"/api/projects/{pid}/files/refs.bib"

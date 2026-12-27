@@ -159,7 +159,7 @@
   "draftKept": "Jeszcze nie zapisano.",
   "dropDraft": "Odrzuć zmianę",
   "moreFields": "Więcej",
-  "moveFile": "Przenieś do innego pliku",
+  "chooseFiles": "Wybierz pliki",
   "moveUnread": "Otwarty dokument nie czyta {file}: brakuje teraz cytowania.",
   "keyThere": "{file} zawiera już inne źródło z kluczem @{key}.",
   "intoFile": "do {file}",
@@ -173,8 +173,5 @@
   "ownSource": "Wpisz samodzielnie",
   "ownSourceHint": "Dla źródła, którego nie zna żaden katalog",
   "file": "Plik",
-  "partPublished": "Publikacja",
-  "partOnline": "Online",
-  "partOwn": "Własne pola",
-  "partProject": "W tym projekcie"
+  "readBoth": "Otwarty dokument czyta kilka z tych plików. Typst dopuszcza @{key} tylko w jednym z nich."
 }

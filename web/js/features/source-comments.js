@@ -1,5 +1,5 @@
 // Comments on a source. Each stands at a line of the .bib file and shows at the part of the details that line holds.
-const BIB_BOXES = ['.bibPart', '.bibTitle', '.bibNames'].join()
+const BIB_BOXES = ['.bibPart', '.bibTitle'].join()
 const bibNoteMay = () => mainThreads !== null && !commentsReadOnly()
 // While one suggests changes, the comments on the open project file are those of the project and those of the proposal.
 let bibNotesOf = '' // the file whose comments the session shows

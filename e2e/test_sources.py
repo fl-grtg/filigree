@@ -509,6 +509,50 @@ def test_one_work_in_two_files_is_one_source(page):
     expect(page.locator(".srcRow")).to_have_count(2)
 
 
+def test_a_source_stands_in_the_files_one_chooses(page):
+    _, project = _open(page, "src_files")
+    for name in ("more.bib", "third.bib"):
+        assert put_file(page.request, project, name, "@book{lake2016, title = {Sponge City}}\n").ok
+    _attach(page, project)
+    page.locator('.sbRail [data-rail="sources"]').click()
+    row = page.locator('.srcRow[data-key="hill2019"]')
+    row.click(button="right")
+    page.locator("#menu").get_by_text("Edit details").click()
+    file, menu = page.locator(".bibFile"), page.get_by_role("dialog", name="Choose files")
+
+    def texts():
+        return [file_text(page.request, project, p) for p in ("refs.bib", "more.bib", "third.bib")]
+
+    file.click()
+    expect(menu.get_by_role("button", name="refs.bib")).to_be_disabled()  # one file keeps it
+    menu.get_by_role("button", name="more.bib").click()
+    menu.get_by_role("button", name="third.bib").click()
+    page.keyboard.press("Escape")  # it takes effect now
+    expect(file).to_have_text("more.bib, refs.bib, third.bib")
+    assert all("Hill, Ann and Moor, Bo" in text for text in texts())
+    expect(row).to_have_count(1)
+    _edit(page, page.locator('.bibPiece[data-field="author"]'), "Winter, Paul")  # one source, whatever file one looks at
+    _edit(page, page.locator('.bibPiece[data-field="year"]'), "2020")
+    wait_until(page, lambda: all("{Winter, Paul}" in text and "date = {2020}" in text for text in texts()), "the change in every file")
+    page.locator(".bibKind").click()
+    page.locator("#menu").get_by_text("Report", exact=True).click()
+    wait_until(page, lambda: all("@report{hill2019" in text for text in texts()), "the type in every file")
+    file.click()
+    menu.get_by_role("button", name="refs.bib").click()
+    menu.get_by_role("button", name="third.bib").click()
+    page.keyboard.press("Escape")
+    expect(file).to_have_text("more.bib")
+    wait_until(page, lambda: ["hill2019" in text for text in texts()] == [False, True, False], "the entry in one file")
+    expect(page.locator(".bibTitle")).to_have_text("Green Roofs at Work")
+    expect(page.locator('.srcRow[data-key="hill2019"] .srcPdf')).to_be_visible()  # with its PDF
+    page.locator(".bibRow", has_text="File").click()  # the whole row opens it
+    menu.get_by_role("button", name="refs.bib").click()
+    menu.get_by_role("button", name="more.bib").click()
+    page.keyboard.press("Escape")
+    expect(file).to_have_text("refs.bib")
+    wait_until(page, lambda: ["hill2019" in text for text in texts()] == [True, False, False], "the move")
+
+
 def test_citing_from_another_file_never_doubles_a_key(page):
     _, project = _open(page, "src_twokeys")
     assert put_file(page.request, project, "more.bib", "@book{hill2019, title = {Sponge City}}\n@book{lake2016, title = {Lakes}}\n").ok

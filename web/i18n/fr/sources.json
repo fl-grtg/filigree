@@ -159,7 +159,7 @@
   "draftKept": "Pas encore enregistré.",
   "dropDraft": "Annuler la modification",
   "moreFields": "Autres",
-  "moveFile": "Déplacer vers un autre fichier",
+  "chooseFiles": "Choisir les fichiers",
   "moveUnread": "Le document ouvert ne lit pas {file} : la citation manque maintenant.",
   "keyThere": "{file} contient déjà une autre source avec la clé @{key}.",
   "intoFile": "à {file}",
@@ -173,8 +173,5 @@
   "ownSource": "La saisir vous-même",
   "ownSourceHint": "Pour une source absente des catalogues",
   "file": "Fichier",
-  "partPublished": "Publication",
-  "partOnline": "En ligne",
-  "partOwn": "Champs personnalisés",
-  "partProject": "Dans ce projet"
+  "readBoth": "Le document ouvert lit plusieurs de ces fichiers. Typst n’autorise @{key} que dans un seul."
 }

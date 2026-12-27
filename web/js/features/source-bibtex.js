@@ -28,7 +28,7 @@ function bibWords(context) { // names of fields at the start of a line, types af
 function bibEntryText(host, entry, editable) {
   let wait = 0, was = getT().slice(entry.from, entry.to), key = entry.invalid ? '' : entry.key, moving = null, setting = false
   const slot = bibSlot(activeFile, entry.key), box = el('div', 'bibCm'), foot = el('div', 'bibCmFoot'), said = el('p', 'bibWrong'), drop = el('button', 'btn', t('comments.draftDiscard'))
-  let twins = srcTwins(entry)
+  let twins = srcTwins(entry), from = entry.invalid ? null : parseBib(was)[0] // what the other files have too
   const others = () => { const all = parseBib(getT()), at = getT().indexOf(was); return all.filter(e => e.from !== at && e.from !== entry.from).map(e => e.key).filter(Boolean) }
   const faultLine = StateEffect.define()
   const faultField = StateField.define({
@@ -76,8 +76,16 @@ function bibEntryText(host, entry, editable) {
   }
   const left = () => {
     if (moving || !key || !box.isConnected || bibTextWrong(text(), others())) return
-    titleTwins(twins, bibField(parseBib(text())[0], 'title')?.value)
-    const next = parseBib(text())[0].key
+    const to = parseBib(text())[0], next = to.key
+    titleTwins(twins, bibField(to, 'title')?.value)
+    if (from && twins.length) {
+      if (from.type !== to.type) fieldTwins(twins, '', to.type)
+      for (const name of new Set([...from.fields, ...to.fields].map(f => f.name))) {
+        const now = bibField(to, name), old = bibField(from, name)
+        if (!/^title$/i.test(name) && now?.value !== old?.value && (!now || now.simple)) fieldTwins(twins, name, (now?.value || '').replace(/\s+/g, ' ').trim())
+      }
+    }
+    from = to
     if (next === key || !bibAlone() || window.changeSession) return
     moving = rekeySource(key, next).then(() => { bibCm = null; bibSource = null; paintBib() }, e => { foot.hidden = false; drop.hidden = true; said.textContent = bibKeyWrong(e, key) }).finally(() => { moving = null })
   }
@@ -90,7 +98,7 @@ function bibEntryText(host, entry, editable) {
      EditorView.editable.of(editable), EditorView.contentAttributes.of({ 'aria-label': 'BibTeX', spellcheck: 'false' }),
     EditorView.updateListener.of(u => {
       if (u.docChanged && !setting) queueMicrotask(typed) // not inside the update itself
-      if (u.focusChanged) { if (u.view.hasFocus) twins = srcTwins(entry); else left() }
+      if (u.focusChanged) { if (u.view.hasFocus) { twins = srcTwins(entry); if (!bibTextWrong(text(), others())) from = parseBib(text())[0] } else left() }
     })
   ] })
   drop.type = 'button'; drop.onclick = () => { setBibDraft(slot, ''); if (entry.invalid) set(was.trim()); else { bibCm = null; bibSource = null; paintBib() } }

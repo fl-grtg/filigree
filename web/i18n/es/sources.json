@@ -159,7 +159,7 @@
   "draftKept": "Aún sin guardar.",
   "dropDraft": "Descartar cambio",
   "moreFields": "Más",
-  "moveFile": "Mover a otro archivo",
+  "chooseFiles": "Elegir archivos",
   "moveUnread": "El documento abierto no lee {file}: ahora falta la cita.",
   "keyThere": "{file} ya tiene otra fuente con la clave @{key}.",
   "intoFile": "a {file}",
@@ -173,8 +173,5 @@
   "ownSource": "Escribirla tú",
   "ownSourceHint": "Para una fuente que ningún catálogo conoce",
   "file": "Archivo",
-  "partPublished": "Publicación",
-  "partOnline": "En línea",
-  "partOwn": "Campos propios",
-  "partProject": "En este proyecto"
+  "readBoth": "El documento abierto lee varios de estos archivos. Typst permite @{key} solo en uno de ellos."
 }
