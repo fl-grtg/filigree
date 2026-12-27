@@ -30,7 +30,7 @@ def test_9_zoom_modes_and_error_click_jumps_to_line(page):
     expect(page.locator("#fitPageBtn")).to_have_class(re.compile(r"\bon\b"))  # fresh browser: whole page, never clipped
     start = int(page.locator("#zoomV").inner_text().rstrip("%"))
     page.click("#zPlus")
-    expect(page.locator("#zoomV")).to_have_text(f"{start + 10}%")
+    expect(page.locator("#zoomV")).to_have_text(f"{start + 15}%")
     expect(page.locator("#fitPageBtn")).not_to_have_class(re.compile(r"\bon\b"))
     page.click("#zMinus")
     expect(page.locator("#zoomV")).to_have_text(f"{start}%")
