@@ -135,8 +135,8 @@ const SC_ACTIONS = [
   { id: 'foldAll', cat: 'editor', label: 'shortcuts.foldAll', def: '', typing: true, when: () => cm.hasFocus, run: () => foldAll(cm) },
   { id: 'unfoldAll', cat: 'editor', label: 'shortcuts.unfoldAll', def: '', typing: true, when: () => cm.hasFocus, run: () => unfoldAll(cm) },
   // Preview: zoom and follow helpers
-  { id: 'zoomIn', cat: 'preview', label: 'shortcuts.zoomIn', def: 'mod+plus', run: () => { if (!scAppOn()) return false; stepPv(PV_STEP); return true } },
-  { id: 'zoomOut', cat: 'preview', label: 'shortcuts.zoomOut', def: 'mod+minus', run: () => { if (!scAppOn()) return false; stepPv(-PV_STEP); return true } },
+  { id: 'zoomIn', cat: 'preview', label: 'shortcuts.zoomIn', def: 'mod+plus', run: () => { if (!scAppOn()) return false; if (typeof pvStepAtMouse === 'function') pvStepAtMouse(PV_STEP); else stepPv(PV_STEP); return true } },
+  { id: 'zoomOut', cat: 'preview', label: 'shortcuts.zoomOut', def: 'mod+minus', run: () => { if (!scAppOn()) return false; if (typeof pvStepAtMouse === 'function') pvStepAtMouse(-PV_STEP); else stepPv(-PV_STEP); return true } },
   { id: 'zoomReset', cat: 'preview', label: 'shortcuts.zoomReset', def: 'mod+0', run: () => {
     if (!scAppOn()) return false
     if (typeof pvModeSet === 'function') pvModeSet('pct')

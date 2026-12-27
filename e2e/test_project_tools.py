@@ -254,7 +254,9 @@ def test_tablet_touch_opens_commands_and_resizes_split(browser, base_url):
         assert page.locator("#split").bounding_box()["x"] > split["x"] + 15
         page.evaluate("window.previewZoom.set(100)")
         page.locator("#preview").dispatch_event("wheel", {"ctrlKey": True, "deltaY": -20})
-        assert page.evaluate("window.previewZoom.get()") > 100
+        assert page.evaluate("window.previewZoom.get()") == 100 # below one notch (90): sub-notch deltas accumulate, no zoom yet
+        page.locator("#preview").dispatch_event("wheel", {"ctrlKey": True, "deltaY": -100})
+        assert page.evaluate("window.previewZoom.get()") == 115 # one notch zooms in exactly one 15% step
 
 
 def test_large_fallback_page_keeps_css_width_when_raster_is_capped(page):

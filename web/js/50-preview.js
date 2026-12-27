@@ -1330,20 +1330,70 @@ function smoothFollow(el, y, omega) { // cursor/scroll follow: new targets keep 
 function pvScrollStop() { try { smoothStop($('preview')) } catch (e) {} } // any deliberate scroll wins over a jump still in flight
 function pvScrollTo(pv, y) { smoothScroll(pv, y) }
 const pvBox0 = $('preview') // guarded: unit tests slice this file with a bare $ stub
+function pvZoomAt(newZoom, clientX, clientY, target) { // zoom so the point under the cursor stays under it
+  const pv = pvBox0, oldZoom = pvZoom
+  let el = null, fx = 0, fy = 0, cx = 0, cy = 0, mx = 0, my = 0, anchored = false
+  if (pv && Number.isFinite(clientX) && Number.isFinite(clientY)) {
+    const r = pv.getBoundingClientRect()
+    mx = clientX - r.left; my = clientY - r.top
+    if (mx >= 0 && my >= 0 && mx <= r.width && my <= r.height) {
+      anchored = true
+      cx = pv.scrollLeft + mx; cy = pv.scrollTop + my // fallback over gaps/padding: scale the scroll offset
+      let t = target && target.closest ? target : null
+      if (!t || !(t.closest('.pvPage') || t.tagName === 'CANVAS')) { // keyboard zoom: resolve what is under the cursor now
+        const hit = document.elementFromPoint(clientX, clientY)
+        if (hit && pv.contains(hit)) t = hit; else if (!t) anchored = false // cursor over an overlay above the preview: no anchor
+      }
+      el = t && t.closest ? (t.closest('.pvPage') || (t.tagName === 'CANVAS' ? t : null)) : null
+      if (el) {
+        const er = el.getBoundingClientRect()
+        if (er.width > 0 && er.height > 0) { fx = (clientX - er.left) / er.width; fy = (clientY - er.top) / er.height } else el = null
+      }
+    }
+  }
+  setPv(newZoom)
+  if (!anchored) return
+  if (el && el.isConnected) { // same fraction of the resized page back under the cursor (centering/margins included)
+    const er = el.getBoundingClientRect()
+    pv.scrollLeft += (er.left + fx * er.width) - clientX
+    pv.scrollTop += (er.top + fy * er.height) - clientY
+  } else {
+    const ratio = oldZoom > 0 ? pvZoom / oldZoom : 1
+    pv.scrollLeft = cx * ratio - mx
+    pv.scrollTop = cy * ratio - my
+  }
+  pvSelfWrite(pv)
+}
+let pvMousePos = null // last cursor spot over the preview (keyboard zoom anchors there too)
+function pvStepAtMouse(d) {
+  if (typeof setPv !== 'function') return
+  if (pvMousePos) pvZoomAt(pvZoom + d, pvMousePos.x, pvMousePos.y, null)
+  else setPv(pvZoom + d)
+}
 if (pvBox0 && pvBox0.addEventListener) {
+  pvBox0.addEventListener('pointermove', e => { pvMousePos = { x: e.clientX, y: e.clientY } })
+  pvBox0.addEventListener('pointerleave', () => { pvMousePos = null })
+  let pvWheelAcc = 0, pvWheelT = 0
   pvBox0.addEventListener('wheel', e => {
     pvScrollStop()
-    if (e.ctrlKey && typeof setPv === 'function') {
-      e.preventDefault()
-      const factor = Math.exp(-e.deltaY * 0.008)
-      setPv(pvZoom * factor)
-    }
+    if (!e.ctrlKey || typeof setPv !== 'function') return
+    e.preventDefault()
+    const now = Date.now()
+    if (now - pvWheelT > 300) pvWheelAcc = 0 // leftover from an earlier notch must not fire a stray step later
+    pvWheelT = now
+    let d = e.deltaY
+    if (e.deltaMode === 1) d *= 33; else if (e.deltaMode === 2) d *= 100 // one notch: ~90-100px, 3 lines, or 1 page
+    pvWheelAcc += d
+    const steps = Math.abs(pvWheelAcc) < 90 ? 0 : Math.trunc(pvWheelAcc / 90)
+    if (!steps) return
+    pvWheelAcc -= steps * 90
+    pvZoomAt(pvZoom - steps * PV_STEP, e.clientX, e.clientY, e.target)
   }, { passive: false }) // non-passive: trackpad pinch zoom scales preview instead of the whole UI
   let pvGestBase = 0
   pvBox0.addEventListener('gesturestart', e => { e.preventDefault(); pvGestBase = typeof pvZoom === 'number' ? pvZoom : 1 }, { passive: false })
   pvBox0.addEventListener('gesturechange', e => {
     e.preventDefault()
-    if (pvGestBase && typeof setPv === 'function' && Number.isFinite(e.scale)) setPv(pvGestBase * e.scale)
+    if (pvGestBase && typeof setPv === 'function' && Number.isFinite(e.scale)) pvZoomAt(pvGestBase * e.scale, e.clientX, e.clientY, e.target)
   }, { passive: false })
   pvBox0.addEventListener('gestureend', e => { e.preventDefault(); pvGestBase = 0 }, { passive: false })
 }
