@@ -1,5 +1,6 @@
 // One working copy for all files in a project; source writes stay on the normal path outside it.
 window.changeSession = null
+window.sessionEnding = null // set while the editor still shows a file of the session that just ended
 let packageList = [], packageLoad = 0, sessionSequence = 0, sessionStarting = false
 const sessionKey = f => [f.kind, f.doc_id || '', f.path].join(':')
 const packageOpen = p => !!p?.open
@@ -254,7 +255,7 @@ async function sessionActivate(preserveView = false) {
 const zoteroMirror = identity => identity?.kind === 'file' && window.projectZoteroLink?.(docProject, identity.path)?.direction === 'pull' // the change belongs into Zotero
 window.zoteroMirror = zoteroMirror
 async function startChangeSession(proposal = null, project = docProject) { // project: the one the proposal belongs to, captured before any fetch
-  if (!docProject || openedTrashed || window.changeSession || sessionStarting) return
+  if (!docProject || openedTrashed || window.changeSession || sessionStarting || window.sessionEnding) return
   if (!synced) { // a document opened a moment ago (topbar chip, inbox) syncs first
     const doc = docId
     for (let i = 0; !synced && i < 50; i++) await new Promise(resolve => setTimeout(resolve, 100))
@@ -361,8 +362,15 @@ async function endChangeSession(discard = false, preserveView = false, mainText 
   window.sourceProposal?.()
   if (current) {
     if (key) {
-      activeFile = ''
-      if (!await sessionOriginalSwitchTab(key, true, preserveView)) setT(shadow)
+      // activeFile stays: the editor still holds the proposal's text of this file and must not pass for the document text
+      const epoch = openN, buffer = cm.state.doc, ending = window.sessionEnding = {}
+      tabDirty = false
+      cm.dispatch({ effects: editableComp.reconfigure(editMode(false)) })
+      let switched = false
+      try { switched = await sessionOriginalSwitchTab(key, true, preserveView) }
+      finally { if (window.sessionEnding === ending) window.sessionEnding = null }
+      if (docId !== current || openN !== epoch) { paintSuggestionControls(); await sidebar(); return true }
+      if (!switched && activeFile === key && cm.state.doc === buffer) { activeFile = ''; setT(shadow) } // failed or overtaken by a newer switch still loading: never unlock the proposal's text as the file's
     }
     else setT(mainText ?? shadow, preserveView && !addedTab)
     cm.dispatch({ effects: editableComp.reconfigure(editMode(tabCanEdit(activeFile))) })
