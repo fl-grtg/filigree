@@ -328,6 +328,7 @@ async function setSourceFiles(entries, files) { // the .bib files one work stand
     if (stays && gone.some(e => e.path === activeFile)) await openSourceEntry(stays)
     for (const e of gone) await removeSource(e, null)
     paintBibFiles(); queueSources(0)
+    if (srcCited[key] && before.some(p => own.includes(p)) && !files.some(p => own.includes(p))) toast({ title: t('sources.moveUnread', { file: files.join(', ') }), duration: 8000, action: { label: t('sources.undo'), onClick: () => stays && setSourceFiles(srcSiblings(stays), before) } })
   } catch (e) { toast(e.message); queueSources(0) }
 }
 async function copySource(entry, goal, name = '') { // its PDF and one's own notes come along

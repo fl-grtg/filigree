@@ -553,6 +553,22 @@ def test_a_source_stands_in_the_files_one_chooses(page):
     wait_until(page, lambda: ["hill2019" in text for text in texts()] == [True, False, False], "the move")
 
 
+def test_a_cited_source_says_when_it_leaves_the_file_of_the_document(page):
+    _, project = _open(page, "src_unread", TEXT.replace("help.", "help @hill2019."))
+    assert put_file(page.request, project, "more.bib", BIB).ok
+    page.locator('.sbRail [data-rail="sources"]').click()
+    page.locator('.srcRow[data-key="hill2019"]').click()
+    file = page.locator(".bibFile")
+    expect(file).to_have_text("more.bib, refs.bib")
+    file.click()
+    page.get_by_role("dialog", name="Choose files").get_by_role("button", name="refs.bib").click()
+    page.keyboard.press("Escape")
+    expect(page.locator("#toast")).to_contain_text("does not read more.bib")
+    page.locator("#toast").get_by_role("button", name="Undo").first.click()
+    expect(file).to_have_text("more.bib, refs.bib")
+    wait_until(page, lambda: "hill2019" in file_text(page.request, project, "refs.bib"), "the entry back")
+
+
 def test_citing_from_another_file_never_doubles_a_key(page):
     _, project = _open(page, "src_twokeys")
     assert put_file(page.request, project, "more.bib", "@book{hill2019, title = {Sponge City}}\n@book{lake2016, title = {Lakes}}\n").ok
