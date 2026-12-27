@@ -18,9 +18,9 @@ const srcMarkOrder = (a, b) => a.spots[0].page - b.spots[0].page || a.spots[0].s
 async function loadSourcePdfs() {
   if (!docProject || !srcProject) return
   const project = docProject, seq = ++srcPdfSeq
-  const r = await api('GET', srcUrl())
+  const pkg = srcSentPackage(), r = await api('GET', srcUrl() + (pkg ? '?package_id=' + encodeURIComponent(pkg) : ''))
   if (project !== docProject || seq !== srcPdfSeq) return
-  srcPdfProject = project; srcPdfMax = r.max_bytes
+  srcPdfProject = project; srcPdfPackage = pkg; srcPdfMax = r.max_bytes
   for (const p of r.sources) p.marks.sort(srcMarkOrder)
   const sig = project + JSON.stringify(r.sources)
   srcLive.clear() // the server has read those that are not on screen

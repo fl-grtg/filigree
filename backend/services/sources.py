@@ -62,13 +62,14 @@ def _payload(row: sqlite3.Row) -> dict[str, Any]:
     return {k: row[k] for k in ("id", "key", "doi", "title", "size", "version", "added_by", "created_at")}
 
 
-def list_all(project_id: str, user: str) -> dict[str, Any]:
+def list_all(project_id: str, user: str, package: str = "") -> dict[str, Any]:
+    """package: with the highlights that this proposal adds."""
     con = db.connect()
     try:
         projects.require(con, project_id, user)
         rows = con.execute("SELECT * FROM sources WHERE project_id=? AND removed_at='' ORDER BY key, created_at", (project_id,)).fetchall()
         marks: dict[str, list[dict[str, Any]]] = {}
-        found = con.execute("SELECT m.* FROM source_marks m JOIN sources s ON s.id=m.source_id WHERE s.project_id=? AND s.removed_at='' ORDER BY m.page, m.created_at", (project_id,)).fetchall()
+        found = con.execute("SELECT m.* FROM source_marks m JOIN sources s ON s.id=m.source_id WHERE s.project_id=? AND s.removed_at='' AND m.package_id IN ('',?) ORDER BY m.page, m.created_at", (project_id, package)).fetchall()
         texts = _quoting(con, project_id) if any(r["quoted"] for r in found) else {}
         for r in found:
             marks.setdefault(r["source_id"], []).append(_mark(r, [place for place, text in texts.items() if r["quoted"] and _holds(text, r["quote"])]))
@@ -193,13 +194,32 @@ def _cites(text: str, key: str, new: str) -> str:
     return re.sub(rf"(\blabel\(\s*){re.escape(json.dumps(key, ensure_ascii=False))}", lambda m: m[1] + json.dumps(new, ensure_ascii=False), text)
 
 
-async def rekey(project_id: str, user: str, path: str, key: str, new: str) -> dict[str, int]:
-    """Give a work another citation key, in every .bib that has it and in every text that cites it, or not at all."""
-    from backend.routers.change_packages import _broadcast
-    from backend.services import change_packages, cite_project, project_files  # these import this module
+def rekeyed(texts: dict[str, str], docs: dict[str, str], linked: set[str], path: str, key: str, new: str) -> tuple[dict[str, str], dict[str, str], set[str]]:
+    """The .bib files and .typ files (by path) and the documents (by id) whose text changes when the work `key` of `path` is called `new`; and its .bib files."""
+    from backend.services import cite_project  # imports this module
 
     if not re.fullmatch(r"\w(?:[\w:.-]*[\w-])?", new):
         raise HTTPException(400, {"code": "bad_key", "message": "A key has only letters, digits and _ : . -"})
+    entries = [(p, e) for p, text in texts.items() if p.lower().endswith(".bib") for e in zotero_bib.parse(text) if e["key"]]
+    own = next((e for p, e in entries if p == path and e["key"] == key), None)
+    if own is None:
+        raise HTTPException(404, "Entry not found")
+    if any(e["key"].lower() == new.lower() != key.lower() for _, e in entries) or any(f"<{new}>" in t for t in [*docs.values(), *texts.values()]):
+        raise HTTPException(409, {"code": "key_used", "message": f"{new} is already used in this project"})
+    twins = [p for p, e in entries if e["key"] == key]
+    if len(twins) > len(set(twins)) or any(e["key"] == key and p != path and not cite_project.same_work(e, own) and e["fields"] != own["fields"] for p, e in entries):
+        raise HTTPException(409, {"code": "key_twice", "message": f"Two works use the key {key}"})
+    if linked & set(twins):
+        raise HTTPException(409, "This file follows a Zotero library. Change the key there.")
+    files = {p: _cites(t, key, new) if not p.lower().endswith(".bib") else zotero_bib.set_key(t, key, new) if p in twins else t for p, t in texts.items()}
+    named = {i: _cites(t, key, new) for i, t in docs.items()}
+    return {p: t for p, t in files.items() if t != texts[p]}, {i: t for i, t in named.items() if t != docs[i]}, set(twins)
+
+
+async def rekey(project_id: str, user: str, path: str, key: str, new: str) -> dict[str, int]:
+    """Give a work another citation key, in every .bib that has it and in every text that cites it, or not at all."""
+    from backend.routers.change_packages import _broadcast
+    from backend.services import change_packages  # imports this module
 
     def change() -> tuple[list[Any], dict[str, int]]:
         con = db.connect()
@@ -211,27 +231,16 @@ async def rekey(project_id: str, user: str, path: str, key: str, new: str) -> di
             linked = {r[0] for r in con.execute("SELECT path FROM zotero_links WHERE project_id=?", (project_id,))}
         finally:
             con.close()
-        entries = [(p, e) for p, text in texts.items() if p.lower().endswith(".bib") for e in zotero_bib.parse(text) if e["key"]]
-        own = next((e for p, e in entries if p == path and e["key"] == key), None)
-        if own is None:
-            raise HTTPException(404, "Entry not found")
-        if any(e["key"].lower() == new.lower() != key.lower() for _, e in entries) or any(f"<{new}>" in t for t in [*docs.values(), *texts.values()]):
-            raise HTTPException(409, {"code": "key_used", "message": f"{new} is already used in this project"})
-        twins = [p for p, e in entries if e["key"] == key]
-        if len(twins) > len(set(twins)) or any(e["key"] == key and p != path and not cite_project.same_work(e, own) and e["fields"] != own["fields"] for p, e in entries):
-            raise HTTPException(409, {"code": "key_twice", "message": f"Two works use the key {key}"})
-        if linked & set(twins):
-            raise HTTPException(409, "This file follows a Zotero library. Change the key there.")
-        edits = [{"doc_id": i, "path": "", "base": t, "content": _cites(t, key, new)} for i, t in docs.items()]
-        for p, t in texts.items():
-            edits.append({"doc_id": "", "path": p, "base": t, "content": _cites(t, key, new) if not p.lower().endswith(".bib") else zotero_bib.set_key(t, key, new) if p in twins else t})
-        files = [{**e, "kind": "document" if e["doc_id"] else "file", "id": str(n), "action": "modify"} for n, e in enumerate(edits) if e["content"] != e["base"]]
+        changed, named, twins = rekeyed(texts, docs, linked, path, key, new)
+        edits = [{"doc_id": i, "path": "", "kind": "document", "base": docs[i], "content": t} for i, t in named.items()]
+        edits += [{"doc_id": "", "path": p, "kind": "file", "base": texts[p], "content": t} for p, t in changed.items()]
+        files = [{**e, "id": str(n), "action": "modify"} for n, e in enumerate(edits)]
         _, updates, _ = change_packages.accept(user, project_id, "", 0, edits=files)
         with db.tx() as con:
             if not con.execute("SELECT 1 FROM sources WHERE project_id=? AND key=? AND removed_at=''", (project_id, new)).fetchone():
                 con.execute("UPDATE sources SET key=? WHERE project_id=? AND key=? AND removed_at=''", (new, project_id, key))
             _wake(con, project_id)
-        return updates, {"texts": len(files) - len(set(twins))}
+        return updates, {"texts": len(files) - len(twins)}
 
     updates, done = await asyncio.to_thread(change)
     await _broadcast(updates)
@@ -323,7 +332,7 @@ async def copy(project_id: str, user: str, path: str, key: str, to_project: str 
         finally:
             tmp.unlink(missing_ok=True)
         with db.tx() as con:
-            rows = con.execute("SELECT * FROM source_marks WHERE source_id=? AND username=?", (pdf["id"], user)).fetchall()
+            rows = con.execute("SELECT * FROM source_marks WHERE source_id=? AND username=? AND package_id=''", (pdf["id"], user)).fetchall()
             left = MAX_MARKS - con.execute("SELECT COUNT(*) FROM source_marks m JOIN sources s ON s.id=m.source_id WHERE s.project_id=?", (into,)).fetchone()[0]
             con.executemany("INSERT INTO source_marks (id,source_id,username,page,label,quote,spots,note,quoted,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
                             [(db.new_id("m_"), made, user, *(r[k] for k in ("page", "label", "quote", "spots", "note", "quoted", "created_at"))) for r in rows[:max(0, left)]])
@@ -572,31 +581,69 @@ def _holds(text: Letters, quote: str) -> bool:
 def _mark(row: sqlite3.Row, places: list[str] | None = None) -> dict[str, Any]:
     """places: the texts that hold its words. taken: 0 never quoted, 1 a highlight quoted later, 2 made by quoting, so it goes with the quote."""
     return {**{k: row[k] for k in ("id", "username", "label", "quote", "note", "created_at")},
-            "taken": row["quoted"], "places": places or [], "quoted": bool(places), "spots": json.loads(row["spots"])}
+            "taken": row["quoted"], "places": places or [], "quoted": bool(places), "spots": json.loads(row["spots"]),
+            **({"package_id": row["package_id"]} if row["package_id"] else {})}
 
 
 def shown(mark: dict[str, Any]) -> bool:
-    return bool(mark["quoted"] or mark["note"] or mark["taken"] != 2)
+    return bool(mark["quoted"] or mark["note"] or mark["taken"] != 2 or mark.get("package_id"))
 
 
-def add_mark(project_id: str, user: str, source_id: str, quote: str, spots: list[dict[str, Any]], label: str, note: str, quoted: bool) -> dict[str, Any]:
+def insert_mark(con: sqlite3.Connection, project_id: str, user: str, source_id: str, quote: str, spots: list[dict[str, Any]], label: str, note: str,
+                quoted: bool, package: str = "") -> str:
+    if any(s["end"] <= s["start"] for s in spots):
+        raise HTTPException(422, "Empty highlight")
+    if len(quote) + sum(len(s["text"]) for s in spots) > MAX_MARK_TEXT:
+        raise HTTPException(413, "This highlight is too long")
+    _get(con, project_id, source_id)
+    stored = json.dumps(spots, ensure_ascii=False)
+    quota.check_quota(_owner(con, project_id), len((quote + stored + note).encode()), con)
+    if con.execute("SELECT COUNT(*) FROM source_marks m JOIN sources s ON s.id=m.source_id WHERE s.project_id=?", (project_id,)).fetchone()[0] >= MAX_MARKS:
+        raise HTTPException(409, "Too many highlights in this project")
+    mark_id = db.new_id("m_")
+    con.execute("INSERT INTO source_marks (id,source_id,username,page,label,quote,spots,note,quoted,created_at,package_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (mark_id, source_id, user, spots[0]["page"], label, quote, stored, note.strip(), 2 if quoted else 0, db.now_iso(), package))
+    return mark_id
+
+
+def _touch(con: sqlite3.Connection, project_id: str, package: str) -> dict[str, Any]:
+    """After a change of an open proposal's highlights: its new state, for whoever has it open."""
+    from backend.services import change_packages  # imports this module
+
+    _wake(con, project_id)
+    return {"package": change_packages.meta(con, package)} if package else {}
+
+
+def mark_home(project_id: str, user: str, mark_id: str) -> tuple[str, str] | None:
+    """The PDF a highlight is in, and the proposal it is a part of or ""."""
+    con = db.connect()
+    try:
+        projects.require(con, project_id, user)
+        row = con.execute("SELECT m.source_id, m.package_id FROM source_marks m JOIN sources s ON s.id=m.source_id WHERE m.id=? AND s.project_id=? AND s.removed_at=''", (mark_id, project_id)).fetchone()
+        return (row[0], row[1]) if row else None
+    finally:
+        con.close()
+
+
+def _open_package(con: sqlite3.Connection, project_id: str, package: str) -> None:
+    from backend.services import change_packages  # imports this module
+
+    if package and not change_packages.get(con, project_id, package)["open"]:
+        raise HTTPException(409, "This proposal is completed")
+
+
+def add_mark(project_id: str, user: str, source_id: str, quote: str, spots: list[dict[str, Any]], label: str, note: str, quoted: bool, package: str = "") -> dict[str, Any]:
+    """package: as a part of this proposal."""
     with db.tx() as con:
         projects.require(con, project_id, user)
-        _get(con, project_id, source_id)
-        stored = json.dumps(spots, ensure_ascii=False)
-        quota.check_quota(_owner(con, project_id), len((quote + stored + note).encode()), con)
-        if con.execute("SELECT COUNT(*) FROM source_marks m JOIN sources s ON s.id=m.source_id WHERE s.project_id=?", (project_id,)).fetchone()[0] >= MAX_MARKS:
-            raise HTTPException(409, "Too many highlights in this project")
-        mark_id = db.new_id("m_")
-        con.execute("INSERT INTO source_marks (id,source_id,username,page,label,quote,spots,note,quoted,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                    (mark_id, source_id, user, spots[0]["page"], label, quote, stored, note, 2 if quoted else 0, db.now_iso()))
-        _wake(con, project_id)
-        return _mark(_mark_row(con, project_id, source_id, mark_id))
+        _open_package(con, project_id, package)
+        mark_id = insert_mark(con, project_id, user, source_id, quote, spots, label, note, quoted, package)
+        return {**_mark(_mark_row(con, project_id, source_id, mark_id)), **_touch(con, project_id, package)}
 
 
 def _mark_row(con: sqlite3.Connection, project_id: str, source_id: str, mark_id: str) -> sqlite3.Row:
     _get(con, project_id, source_id)
-    row = con.execute("SELECT * FROM source_marks WHERE id=? AND source_id=?", (mark_id, source_id)).fetchone()
+    row: sqlite3.Row | None = con.execute("SELECT * FROM source_marks WHERE id=? AND source_id=?", (mark_id, source_id)).fetchone()
     if not row:
         raise HTTPException(404, "Highlight not found")
     return row
@@ -606,20 +653,47 @@ def update_mark(project_id: str, user: str, source_id: str, mark_id: str, note: 
     with db.tx() as con:
         projects.require(con, project_id, user)
         row = _mark_row(con, project_id, source_id, mark_id)
+        _open_package(con, project_id, row["package_id"])
         if note is not None and row["username"] != user:
             raise HTTPException(403, "Only its author can change a note")
         note = row["note"] if note is None else note
         quota.check_quota(_owner(con, project_id), len(note.encode()) - len(row["note"].encode()), con)
         con.execute("UPDATE source_marks SET note=?, quoted=? WHERE id=?", (note, row["quoted"] if quoted is None else max(1, row["quoted"]) if quoted else 0, mark_id))
-        _wake(con, project_id)
-        return _mark(_mark_row(con, project_id, source_id, mark_id))
+        return {**_mark(_mark_row(con, project_id, source_id, mark_id)), **_touch(con, project_id, row["package_id"])}
 
 
-def delete_mark(project_id: str, user: str, source_id: str, mark_id: str) -> None:
+def delete_mark(project_id: str, user: str, source_id: str, mark_id: str) -> dict[str, Any]:
+    """One of a proposal: whoever may accept it may turn it down too."""
     with db.tx() as con:
         role = projects.require(con, project_id, user)
         row = _mark_row(con, project_id, source_id, mark_id)
-        if row["username"] != user and role != "owner":
+        _open_package(con, project_id, row["package_id"])
+        if row["username"] != user and role != "owner" and not (row["package_id"] and role == "editor"):
             raise HTTPException(403, "Only its author or the project owner can delete a highlight")
         con.execute("DELETE FROM source_marks WHERE id=?", (mark_id,))
+        return {"ok": True, **_touch(con, project_id, row["package_id"])}
+
+
+def accept_mark(project_id: str, user: str, source_id: str, mark_id: str) -> dict[str, Any]:
+    """Take one highlight of a proposal into the project."""
+    from backend.services import notifications
+
+    with db.tx() as con:
+        projects.require(con, project_id, user, edit=True, note=False)
+        package = _mark_row(con, project_id, source_id, mark_id)["package_id"]
+        if not package:
+            raise HTTPException(409, "This highlight is no longer proposed")
+        _open_package(con, project_id, package)
+        con.execute("UPDATE source_marks SET package_id='' WHERE id=?", (mark_id,))
+        con.execute("UPDATE suggestion_packages SET accepted=accepted+1 WHERE id=?", (package,))
+        now = _touch(con, project_id, package)
+        of = con.execute("SELECT author, title, author_name, created_at FROM suggestion_packages WHERE id=?", (package,)).fetchone()
+        out = {**_mark(_mark_row(con, project_id, source_id, mark_id)), **now}
+    projects.notify(project_id)
+    notifications.notify_reviewed(project_id, user, of["author"], package, of["title"], "partly accepted" if now["package"]["open"] else "accepted", of["author_name"], of["created_at"])
+    return out
+
+
+def publish_marks(con: sqlite3.Connection, project_id: str, package: str) -> None:
+    if con.execute("UPDATE source_marks SET package_id='' WHERE package_id=?", (package,)).rowcount:
         _wake(con, project_id)

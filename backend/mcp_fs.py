@@ -381,11 +381,14 @@ def outline(node: dict, text: str, paths: set[str] | None = None) -> dict:
     return out
 
 
-def open_comments(doc_id: str, package: str = "") -> list[dict]:
+def open_comments(node: dict, package: str = "") -> list[dict]:
+    """Of a document, or of a text file: those are stored under any document of the project."""
+    on = "c.path='' AND c.doc_id=?" if node["kind"] == "doc" else "c.path=? AND d.project_id=?"
     con = db.connect()
     try:
-        rows = con.execute("SELECT id,username,author,anchor,quote,text,parent_id,created_at,suggestion_status,suggestion_old,replacement FROM comments "
-                           "WHERE doc_id=? AND package_id=? AND path='' AND resolved=0 ORDER BY created_at", (doc_id, package)).fetchall()
+        rows = con.execute("SELECT c.id,c.username,c.author,c.anchor,c.quote,c.text,c.parent_id,c.created_at,c.suggestion_status,c.suggestion_old,c.replacement "
+                           f"FROM comments c JOIN docs d ON d.id=c.doc_id WHERE {on} AND c.package_id=? AND c.resolved=0 ORDER BY c.created_at",
+                           ((node["doc_id"],) if node["kind"] == "doc" else (node["name"], node["project_id"])) + (package,)).fetchall()
     finally:
         con.close()
     threads: dict[str, dict] = {}
@@ -446,15 +449,17 @@ def read(ctx: Ctx, path: str, offset: int = 1, limit: int = 0, want_outline: boo
     out = {"path": node["path"], "kind": kind, "version": version(text), "total_lines": total, "content": content}
     if view:
         out.update(view.meta)
-        if kind == "doc" and "package" in view.meta:
-            out["comments"] = open_comments(node["doc_id"], view.meta["package"])
+        if kind in ("doc", "file") and "package" in view.meta:
+            out["comments"] = open_comments(node, view.meta["package"])
         if want_outline:
             out["outline"] = outline(node, text, {p for p, n in view.nodes.items() if n["kind"] == "file"})
     elif kind == "doc" and not snapshot:
         out["live"] = sync.room_text(node["doc_id"]) is not None
-        out["comments"] = open_comments(node["doc_id"])
+        out["comments"] = open_comments(node)
         if want_outline:
             out["outline"] = outline(node, text)
+    elif kind == "file" and node["role"] != "guest":
+        out["comments"] = open_comments(node)
     return out, None
 
 

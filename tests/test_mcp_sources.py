@@ -141,11 +141,13 @@ def test_rights(lab):
     attach(c, a)
     reader, proposer = make_agent(c, role="reader", name="r"), make_agent(c, mode="propose", name="p")
     assert reader("sources", project="/Report")["sources"] and reader.fail("source_edit", project="/Report", action="remove", source="hill2019")["code"] == "forbidden"
-    assert proposer.fail("source_edit", project="/Report", action="add", title="X")["code"] == "forbidden"
+    assert proposer.fail("source_edit", project="/Report", action="remove_pdf", source="hill2019")["code"] == "forbidden"
+    assert "proposal" in proposer("source_edit", project="/Report", action="add", title="X")
     assert proposer("source_edit", project="/Report", action="note", source="hill2019", quote="Deeper soil")["page"] == 2  # like a comment
     members(c, pid, "bob")
     login(c, "alice")
-    assert a.fail("source_edit", project="/Report", action="remove", source="hill2019")["code"] == "forbidden"  # auto: proposals in a shared project
+    assert "proposal" in a("source_edit", project="/Report", action="remove", source="hill2019")  # auto: proposals in a shared project
+    assert a("sources", project="/Report")["sources"]
     register_user(c, "eve")
     assert make_agent(c, name="e").fail("sources", project="/Report@alice")["code"] == "not_found"
 
@@ -183,3 +185,61 @@ def test_an_agent_cannot_break_a_bib_file(lab):
     assert put_file(c, pid, "old.bib", broken.encode()).status_code == 200  # came that way, for example with Git
     a("edit", path="/Report/old.bib", edits=[{"old": "{Open", "new": "{Still"}])  # not yet right, but no worse
     a("edit", path="/Report/old.bib", edits=[{"old": "{Still", "new": "{Closed}"}])
+
+
+def test_a_proposal_holds_sources_and_notes(lab):
+    c, pid, a = lab
+    attach(c, a)
+    p, edit = make_agent(c, mode="propose", name="p"), {"project": "/Report"}
+    made = p("source_edit", action="add", title="Lecture Notes", **edit)
+    package = {"package": made["proposal"], **edit}
+    assert (made["key"], made["file"], made["added"]) == ("lecture", "/Report/refs.bib", True)
+    p("source_edit", action="rename", source="lecture", title="Lecture Notes, Part 1", **package)
+    p("source_edit", action="rename", source="hill2019", to="hill", **package)
+    note = p("source_edit", action="note", source="hill", quote="Deeper soil", note="Compare", **package)
+    assert note["proposal"] == made["proposal"]
+    assert p.fail("source_edit", action="copy", source="hill", **package)["code"] == "bad_request"
+
+    assert [w["title"] for w in p("sources", **edit)["sources"]] == ["Green Roofs at Work"]  # nothing is live yet
+    roofs, lecture = p("sources", **package)["sources"]
+    assert [e["key"] for w in (roofs, lecture) for e in w["entries"]] == ["hill", "lecture"] and lecture["title"] == "Lecture Notes, Part 1"
+    assert [(n["note"], n["package"]) for n in roofs["notes"]] == [("Compare", made["proposal"])]
+    shown = p("read", path=f"/Report/.proposals/{made['proposal']}")
+    assert shown["notes"][0]["note"] == "Compare" and {f["path"] for f in shown["files"]} == {"/Report/refs.bib", "/Report/Main"}
+
+    assert p.fail("source_edit", action="accept_note", id=note["id"], **edit)["code"] == "forbidden"
+    assert a.fail("merge", project="/Report", package=made["proposal"], revision=note["revision"])["code"] == "forbidden"
+    direct = make_agent(c, mode="direct", name="d")
+    assert direct("source_edit", action="accept_note", id=note["id"], **edit)["open"] is True
+    p("source_edit", action="note", source="hill", quote="Deeper soil helped", quoted=True, **package)
+    revision = p("read", path=f"/Report/.proposals/{made['proposal']}")["revision"]
+    assert not direct("merge", project="/Report", package=made["proposal"], revision=revision)["open"]
+    roofs, lecture = a("sources", **edit)["sources"]
+    assert roofs["entries"][0] == {"key": "hill", "file": "/Report/refs.bib", "cite": "@hill", "cited": 1} and roofs["pdf"] and lecture["entries"][0]["key"] == "lecture"
+    assert [n["note"] for n in roofs["notes"]] == ["Compare"]  # the other one was a quote whose words are in no text
+
+
+def test_comments_on_an_entry(lab):
+    c, pid, a = lab
+    path = "/Report/refs.bib"
+    said = a("comment", path=path, text="Which Ann Hill?", quote="Hill, Ann")
+    assert said["line"] == 3
+    a("comment", path=path, text="The botanist", reply_to=said["id"])
+    a("comment", path=path, id=said["id"], text="Which Hill?")
+    thread, = a("read", path=path)["comments"]
+    assert (thread["line"], thread["quote"], thread["text"], [r["text"] for r in thread["replies"]]) == (3, "Hill, Ann", "Which Hill?", ["The botanist"])
+    did = c.get(f"/api/projects/{pid}").json()["documents"][0]["id"] if c.get(f"/api/projects/{pid}").status_code == 200 else ""
+    if did:
+        assert c.get(f"/api/docs/{did}/comments", params={"path": "refs.bib"}).json()["comments"][0]["text"] == "Which Hill?"
+    other = make_agent(c, name="o")
+    assert other.fail("comment", path=path, id=said["id"], text="Mine")["code"] == "forbidden"
+    a("comment", path=path, id=said["id"], resolved=True)
+    assert a("read", path=path)["comments"] == []
+    a("comment", path=path, id=said["id"], delete=True)
+    assert a.fail("comment", path=path, id=said["id"], delete=True)["code"] == "not_found"
+
+    made = a("propose", project="/Report", ops=[{"op": "edit", "path": path, "edits": [{"old": "{2019}", "new": "{2020}"}]}])
+    a("comment", path=path, text="Printed in 2020", quote="{2020}", package=made["proposal"])
+    assert a("read", path=path)["comments"] == []
+    assert a("read", path=path, package=made["proposal"])["comments"][0]["text"] == "Printed in 2020"
+    assert a("read", path=f"/Report/.proposals/{made['proposal']}")["comments_on"] == [path]

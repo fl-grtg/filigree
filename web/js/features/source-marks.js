@@ -4,7 +4,7 @@ const srcCardBox = el('div')
 srcCardBox.id = 'srcCard'; srcCardBox.hidden = true; srcCardBox.tabIndex = -1
 srcCardBox.setAttribute('role', 'dialog')
 const srcMarksOf = d => srcPdf(d.id)?.marks || []
-const srcMarkKind = mark => mark.quoted ? 'is-quoted' : mark.note ? 'is-note' : 'is-mark' // a quote with a note stays a quote
+const srcMarkKind = mark => (mark.quoted ? 'is-quoted' : mark.note ? 'is-note' : 'is-mark') + (mark.package_id ? ' is-proposed' : '') // a quote with a note stays a quote
 
 // --- Is a quote still in the text? What is on screen is read here, all other texts by the server ---
 const srcLetters = text => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
@@ -27,14 +27,14 @@ function srcSift() { // sets which highlights are quotes now; one made by quotin
   srcReadLive()
   for (const pdf of srcPdfs || []) {
     pdf.all ||= pdf.marks
-    for (const m of pdf.all) m.was = m.quoted = m.taken > 0 && (m.places.some(place => !srcLive.has(place)) || [...srcLive.values()].some(held => srcHolds(held, m.quote)))
-    pdf.marks = pdf.all.filter(m => m.quoted || m.note || m.taken !== 2)
+    for (const m of pdf.all) m.was = m.quoted = m.taken > 0 && (!!m.package_id || m.places.some(place => !srcLive.has(place)) || [...srcLive.values()].some(held => srcHolds(held, m.quote)))
+    pdf.marks = [...pdf.all.filter(m => (m.quoted || m.note || m.taken !== 2) && (!m.package_id || m.package_id === srcPackage())), ...srcDraftsOf(pdf.id)].sort(srcMarkOrder)
   }
   return before !== JSON.stringify((srcPdfs || []).map(p => p.marks.map(m => m.id + m.was)))
 }
 let srcSiftAt = 0
 window.queueQuoted = () => { // after a change of the text
-  if (!srcPdfs?.some(p => p.all?.some(m => m.taken))) return
+  if (!srcPdfs?.some(p => p.all?.some(m => m.taken)) && !window.changeSession?.draftMarks?.some(m => m.taken)) return
   clearTimeout(srcSiftAt)
   srcSiftAt = setTimeout(() => { if (srcSift()) { srcPdfRev++; paintSourceMarks(); paintSources() } }, 250)
 }
@@ -202,22 +202,22 @@ function srcMarksChanged(id, change) { // shown at once; the server's list follo
 async function addSourceMark(d, picked, extra = {}) {
   getSelection().removeAllRanges()
   try {
-    const mark = await api('POST', srcUrl(d.id, '/marks'), { quote: picked.quote, spots: picked.spots, label: String(d.labels[picked.spots[0].page - 1]).slice(0, 20), ...extra })
+    const mark = await storeSourceMark(d.id, { quote: picked.quote, spots: picked.spots, label: String(d.labels[picked.spots[0].page - 1]).slice(0, 20), ...extra })
     srcOpen.add(d.id)
-    srcMarksChanged(d.id, marks => [...marks.filter(m => m.id !== mark.id), mark])
+    srcMarksChanged(d.id, marks => mark.package_id === 'draft' ? marks : [...marks.filter(m => m.id !== mark.id), mark])
     return mark
   } catch (e) { toast(srcPdfError(e)); return null }
 }
 async function changeSourceMark(id, mark, changes) {
   try {
-    const now = await api('PATCH', srcUrl(id, '/marks/' + mark.id), changes)
+    const now = await saveSourceMark(id, mark, changes)
     srcMarksChanged(id, marks => marks.map(m => m.id === mark.id ? { ...now, places: m.places } : m))
     return true
   } catch (e) { toast(srcPdfError(e)); return false }
 }
 async function dropSourceMark(id, mark) {
   try {
-    await api('DELETE', srcUrl(id, '/marks/' + mark.id))
+    await eraseSourceMark(id, mark)
     if (srcCard?.id === mark.id) closeSourceCard()
     srcMarksChanged(id, marks => marks.filter(m => m.id !== mark.id))
     return true
@@ -228,9 +228,9 @@ async function deleteSourceMark(id, mark) { // an own one comes back with Undo; 
   if (!own && !await ask(t(mark.note ? 'sources.deleteNoteAsk' : 'sources.deleteMarkAsk'), { noInput: true, ok: t('common.delete'), danger: true })) return
   if (!own) return dropSourceMark(id, mark)
   if (srcDoc?.id === id && !srcFile.hidden) srcDoc.panes.focus({ preventScroll: true })
-  const { quote, spots, label, note, quoted } = mark, url = srcUrl(id, '/marks')
+  const { quote, spots, label, note, quoted, package_id: pkg = '' } = mark
   const work = dropSourceMark(id, mark).then(done => done || Promise.reject(new Error('kept'))) // it has said why
-  await srcUndoable(project, { title: t(note ? 'sources.noteDeleted' : 'sources.markDeleted') }, work, () => api('POST', url, { quote, spots, label, note, quoted })).catch(() => {})
+  await srcUndoable(project, { title: t(note ? 'sources.noteDeleted' : 'sources.markDeleted') }, work, () => storeSourceMark(id, { quote, spots, label, note, quoted }, pkg).then(() => { if (pkg) window.sourceProposal() })).catch(() => {})
 }
 async function citeSourceMark(id, mark, words) { // words: the quote itself, else only its page
   if (srcDoc?.id !== id && !await openSourceTab(id)) return
@@ -242,11 +242,12 @@ async function citeSourceMark(id, mark, words) { // words: the quote itself, els
   closeSourceCard()
   await quoteSource(d, words ? mark.quote : '', pages.map(p => p.n), () => { if (words && !mark.taken) changeSourceMark(id, mark, { quoted: true }) })
 }
-const srcMayDrop = mark => mark.username === user || projects.find(p => p.id === docProject)?.role === 'owner'
+const srcMayDrop = mark => mark.username === user || srcMayDecide(mark) || projects.find(p => p.id === docProject)?.role === 'owner'
 function sourceMarkItems(id, mark) {
   const items = []
   if (srcMayCite()) items.push({ label: t('sources.quoteWords'), icon: SRC_QUOTE_ICON, run: () => citeSourceMark(id, mark, true) }, { label: t('sources.citePage'), icon: navIcons.citations, run: () => citeSourceMark(id, mark, false) })
   if (mark.username === user) items.push({ label: t(mark.note ? 'sources.editNote' : 'sources.addNote'), icon: ICO_EDIT, run: () => openSourceTab(id, { mark: mark.id, edit: true }) })
+  if (srcMayDecide(mark)) items.push({ label: t('packages.acceptMark'), icon: ICO_CHECK, run: () => acceptSourceMark(id, mark) })
   if (srcMayDrop(mark)) items.push({ sep: true }, { label: t('common.delete'), icon: ICO_TRASH, danger: true, run: () => deleteSourceMark(id, mark) })
   return items
 }
@@ -291,6 +292,7 @@ function paintSourceCard() {
     meta.append(el('b', 'nm', mark.username), el('span', 'tm', ago(mark.created_at)))
     if (srcMayCite()) tool(SRC_QUOTE_ICON, 'sources.quoteWords', () => citeSourceMark(d.id, mark, true))
     if (mark.username === user && mark.note && !edit) tool(ICO_EDIT, 'sources.editNote', () => { srcCard.edit = true; paintSourceCard() })
+    if (srcMayDecide(mark)) tool(ICO_CHECK, 'packages.acceptMark', () => acceptSourceMark(d.id, mark))
     if (srcMayDrop(mark)) tool(ICO_TRASH, 'common.delete', () => deleteSourceMark(d.id, mark)).classList.add('danger')
     head.append(av, meta, tools); body.append(head)
   } else body.className = 'nw'

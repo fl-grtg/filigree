@@ -79,7 +79,7 @@ function sessionStash(immediate = false) {
   if (!s || s.busy) return
   clearTimeout(sessionStashTimer)
   const save = async () => {
-    const key = sessionStashKey(s), value = { package: s.package && { id: s.package.id, revision: s.package.revision }, title: s.title, files: sessionFiles(s), comments: s.draftComments }
+    const key = sessionStashKey(s), value = { package: s.package && { id: s.package.id, revision: s.package.revision }, title: s.title, files: sessionFiles(s), comments: s.draftComments, marks: s.draftMarks }
     try {
       await packageDraft('put', key, value)
       try { localStorage.removeItem(key) } catch (e) {}
@@ -123,6 +123,7 @@ function sessionMainText() {
   return s && !s.original && item ? item.content : activeFile ? shadow : getT()
 }
 async function postReviewComment(s, doc, body, target = null) {
+  body = { path: commentScope(), ...body }
   if (s.package) return api('POST', `/api/docs/${doc}/comments`, { ...body, package_id: s.package.id })
   const id = 'draft-comment-' + crypto.randomUUID()
   s.draftComments.push({
@@ -135,10 +136,10 @@ async function postReviewComment(s, doc, body, target = null) {
 
 function sessionDraftComments(s) {
   return (s.draftComments || []).map(th => {
-    const base = { client_id: th.id, doc_id: th.doc_id, quote: th.quote || '', text: th.text || '', parent_id: th.parent_id }
+    const base = { client_id: th.id, doc_id: th.doc_id, path: th.path || '', quote: th.quote || '', text: th.text || '', parent_id: th.parent_id }
     if (th.replaces_id) return { ...base, quote: '', replaces_id: th.replaces_id, deleted: !!th.deleted, resolved: th.resolve ?? null, base: th.base, anchor: 1, anchor_quote: '' }
     if (th.parent_id) return { ...base, anchor: Math.max(1, th.anchor || 1), anchor_quote: '' }
-    const file = s.files.get(sessionKey({ kind: 'document', doc_id: th.doc_id, path: '' }))
+    const file = s.files.get(sessionKey(th.path ? { kind: 'file', path: th.path } : { kind: 'document', doc_id: th.doc_id, path: '' }))
     const content = file?.content ?? file?.base, mapped = content != null && th.a != null
     const anchor = mapped ? content.slice(0, th.a).split('\n').length : Math.max(1, th.anchor || 1)
     const anchor_quote = mapped && th.b > th.a ? content.slice(th.a, th.b).slice(0, 500) : th.anchor_quote || ''
@@ -178,8 +179,8 @@ function sessionRemote(old, current, delta) {
     range.to = point ? range.from : Math.max(range.from, incoming.mapPos(range.to, -1))
     if (replacement) { range.from = Math.min(range.from, replacement.from); range.to = Math.max(range.to, replacement.to) }
   }
-  for (const range of s.commentRanges.values()) if (range.doc === docId) map(range)
-  for (const th of s.draftComments || []) if (th.doc_id === docId && th.a != null) {
+  for (const range of s.commentRanges.values()) if (range.doc === docId && !range.path) map(range)
+  for (const th of s.draftComments || []) if (th.doc_id === docId && !th.path && th.a != null) {
     const range = { from: th.a, to: th.b }
     map(range); th.a = range.from; th.b = range.to
   }
@@ -193,8 +194,9 @@ function sessionRemote(old, current, delta) {
 function sessionRecord(changes, oldLen) {
   const s = window.changeSession, f = s?.files.get(sessionKey(sessionCurrent()))
   if (!f || s.original || s.busy) return
-  if (!activeFile) {
-    for (const th of threads) if (th.package_id && th.a != null && !s.commentRanges.has(th.id)) s.commentRanges.set(th.id, { doc: docId, from: th.a, to: th.b })
+  if (!activeFile || mainThreads !== null) {
+    const path = commentScope()
+    for (const th of threads) if (th.package_id && th.a != null && !s.commentRanges.has(th.id)) s.commentRanges.set(th.id, { doc: docId, path, from: th.a, to: th.b })
     const len = oldLen ?? changes.length
     const map = range => {
       const point = range.from === range.to
@@ -204,9 +206,9 @@ function sessionRecord(changes, oldLen) {
       if (replacement) { range.from = Math.min(range.from, replacement.from); range.to = Math.max(range.to, replacement.to) }
     }
     for (const range of s.commentRanges.values()) {
-      if (range.doc === docId) map(range)
+      if (range.doc === docId && (range.path || '') === path) map(range)
     }
-    for (const th of s.draftComments || []) if (th.doc_id === docId) {
+    for (const th of s.draftComments || []) if (th.doc_id === docId && (th.path || '') === path) {
       const range = s.commentRanges.get(th.id)
       if (range) { th.a = range.from; th.b = range.to }
     }
@@ -223,7 +225,10 @@ function sessionRecord(changes, oldLen) {
 async function sessionActivate(preserveView = false) {
   const s = window.changeSession
   if (!s || s.project !== docProject) return
-  if (sessionCurrent().path?.startsWith('@source/')) return window.sessionNotes?.() // the PDF of a source is no part of a proposal
+  if (sessionCurrent().path?.startsWith('@source/')) { // the PDF of a source is no part of a proposal, what one marks in it is
+    window.sessionNotes?.(); window.sourceProposal?.(); paintSuggestionControls(); paintSessionSidebar()
+    return
+  }
   const identity = sessionCurrent(), key = sessionKey(identity)
   let item
   try { item = await sessionEnsure(identity) }
@@ -231,7 +236,7 @@ async function sessionActivate(preserveView = false) {
     if (window.changeSession !== s || key !== sessionKey(sessionCurrent())) return
     toast(e.message)
     if (window.changeSession === s && identity.kind !== 'document' && s.files.has(key)) { s.files.delete(key); s.dirty = true; sessionStash(); return sessionActivate() } // drop the broken file/resource entry once, keep the rest of the session
-    if (identity.kind !== 'document' && (s.files.size || s.draftComments?.length)) return void cm.dispatch({ effects: editableComp.reconfigure(editMode(false)) }) // the rest of the draft stays
+    if (identity.kind !== 'document' && (s.files.size || s.draftComments?.length || s.draftMarks?.length)) return void cm.dispatch({ effects: editableComp.reconfigure(editMode(false)) }) // the rest of the draft stays
     if (window.changeSession === s) await endChangeSession(true) // document entry unreadable: close the session without prompts and reopen the plain doc
     return
   }
@@ -242,7 +247,7 @@ async function sessionActivate(preserveView = false) {
   const zlink = identity.kind === 'file' && window.projectZoteroLink?.(docProject, identity.path)
   if (zlink) toast(t(zlink.direction === 'both' ? 'zotero.proposalPushes' : 'zotero.mirrorReadonly', { name: zlink.linked_by }), null, null, 6000)
   tabDirty = false
-  window.sessionNotes?.()
+  window.sessionNotes?.(); window.sourceProposal?.()
   if ((s.package || s.draftComments) && !activeFile) loadComments().catch(() => {})
   paintFileExtras(); paintCsv(); fmtSync(); sessionPaint(); paintSuggestionControls(); paintSessionSidebar(); queueRender()
 }
@@ -265,7 +270,7 @@ async function startChangeSession(proposal = null, project = docProject) { // pr
     if (window.suggestionDraft || window.changeSession) return
     if (!await flushTab() || !await flushTpl()) return
     await api('GET', '/api/projects/' + project + '/proposals') // membership, not document-only guest access
-    const s = { project, files: new Map(), commentRanges: new Map(), draftComments: [], package: proposal, title: proposal?.title || '', original: false, dirty: false, busy: false, previewRevision: ++sessionSequence }
+    const s = { project, files: new Map(), commentRanges: new Map(), draftComments: [], draftMarks: [], package: proposal, title: proposal?.title || '', original: false, dirty: false, busy: false, previewRevision: ++sessionSequence }
     if (proposal) {
       proposal.files.forEach(f => s.files.set(sessionKey(f), sessionRuntime(f)))
       try {
@@ -278,10 +283,10 @@ async function startChangeSession(proposal = null, project = docProject) { // pr
     else {
       try {
         const saved = await readSessionDraft(s)
-        if ((saved?.files?.length || saved?.comments?.length) && !saved.package && await ask(t('comments.draftRestore'), { noInput: true })) {
+        if ((saved?.files?.length || saved?.comments?.length || saved?.marks?.length) && !saved.package && await ask(t('comments.draftRestore'), { noInput: true })) {
           for (const f of saved.files || []) s.files.set(sessionKey(f), sessionRuntime(f))
           s.title = saved.title || ''; s.dirty = true
-          s.draftComments = saved.comments || []
+          s.draftComments = saved.comments || []; s.draftMarks = saved.marks || []
         }
       } catch (e) {}
     }
@@ -302,7 +307,7 @@ async function refreshSessionPackage() { // accepted or discarded elsewhere: an 
   if (!s?.package || s.busy || !s.package.open) return
   const fresh = await api('GET', sessionUrl(s)).catch(e => { if (e.status === 404) return { ...s.package, open: false }; throw e })
   if (window.changeSession !== s || fresh.open) return
-  Object.assign(s.package, { open: false, comment_changes: fresh.comment_changes, accepted: fresh.accepted })
+  Object.assign(s.package, { open: false, comment_changes: fresh.comment_changes, mark_count: fresh.mark_count ?? fresh.marks?.length, accepted: fresh.accepted })
   sessionStash(); paintSuggestionControls(); invalidateCommentCache(); await loadComments(true)
 }
 async function saveSessionCorrections() {
@@ -322,12 +327,13 @@ async function submitChangeSession() {
   if (!s || s.busy) return false
   if (s.package) return saveSessionCorrections()
   const files = sessionFiles(s)
-  if (!files.length && !s.draftComments?.length) return endChangeSession(true)
+  const marks = window.sourceProposal ? sessionDraftMarks(s) : []
+  if (!files.length && !s.draftComments?.length && !marks.length) return endChangeSession(true)
   const title = await ask(t('packages.title'), { value: s.title || docTitle, maxLen: 100 })
   if (title == null || window.changeSession !== s) return false
   s.busy = true; cm.dispatch({ effects: editableComp.reconfigure(editMode(false)) }); paintFileExtras(); paintSuggestionControls()
   try {
-    await api('POST', sessionUrl(s), { title: title.trim() || t('packages.untitled'), files, comments: sessionDraftComments(s) })
+    await api('POST', sessionUrl(s), { title: title.trim() || t('packages.untitled'), files, comments: sessionDraftComments(s), marks })
     s.dirty = false; await endChangeSession(true); toast(t('comments.draftSent')); return true
   } catch (e) { toast(e.status === 409 && /^Original (file|passage) changed/.test(e.message) ? t('packages.sourceConflict') : e.message); return false }
   finally { s.busy = false; if (window.changeSession === s) { sessionStash(); await sessionActivate() } paintSuggestionControls() }
@@ -337,7 +343,7 @@ async function endChangeSession(discard = false, preserveView = false, mainText 
   if (!s) return true
   if (s.busy && !discard) return false
   if (!discard && s.package && !await saveSessionCorrections()) return false
-  if (!discard && !s.package && (sessionFiles(s).length || s.draftComments?.length)) {
+  if (!discard && !s.package && (sessionFiles(s).length || s.draftComments?.length || s.draftMarks?.length)) {
     const choice = await askPick(t('comments.draftLeave'), [[t('comments.draftSend'), ''], [t('comments.draftDiscard'), ''], [t('projects.stay'), '']])
     if (window.changeSession !== s || choice !== 0 && choice !== 1) return false
     if (choice === 0) return submitChangeSession()
@@ -352,6 +358,7 @@ async function endChangeSession(discard = false, preserveView = false, mainText 
   filesDirty = true; fileCache.clear(); shadowSig = ''; if (typeof pvResetShadowState === 'function') pvResetShadowState(); tabSig = ''
   const current = docId, key = addedTab ? '' : activeFile
   if (addedTab) activeFile = ''
+  window.sourceProposal?.()
   if (current) {
     if (key) {
       activeFile = ''
@@ -364,7 +371,7 @@ async function endChangeSession(discard = false, preserveView = false, mainText 
   paintSuggestionControls(); await sidebar(); return true
 }
 function packageSummary(p) {
-  const n = p.change_count + p.comment_changes
+  const n = p.change_count + p.comment_changes + (p.mark_count || 0)
   return [agentLabel(p.author_name, p.author), n === 1 ? t('comments.draftCountOne') : n > 1 ? t('comments.draftCountMany', { n }) : '',
     new Date(p.updated_at).toLocaleString(window.I18N_LANG), !p.open ? t('comments.completedPackage') : p.accepted ? t('packages.partial') : ''].filter(Boolean).join(' · ')
 }
@@ -520,7 +527,7 @@ class PackageDeletion extends WidgetType {
 function sessionPaint() {
   const s = window.changeSession, f = s?.files.get(sessionKey(sessionCurrent()))
   if (!s) return
-  const marks = !activeFile ? threadHighlights() : []
+  const marks = !activeFile || mainThreads !== null ? threadHighlights() : []
   // Opening a document briefly installs an empty buffer before its session text.
   // Decorations belong to the session buffer, never to that intermediate state.
   if (!s.original && f && !f.binary && getT() === (f.content || '')) sessionChangeRanges(f).forEach((r, i) => {
@@ -603,7 +610,7 @@ function sessionCard(box) {
   const lineNumber = Math.min(cm.state.doc.lines, box.line || cm.state.doc.lineAt(ranges[box.index]?.a ?? 0).number)
   const line = cm.state.doc.line(lineNumber)
   const indexes = box.cell || box.bibField ? [box.index].filter(i => ranges[i]) : ranges.map((_, i) => i).filter(i => sessionRangeOnLine(ranges[i], line))
-  const lineThreads = activeFile ? [] : threads.filter(th => {
+  const lineThreads = activeFile && mainThreads === null ? [] : threads.filter(th => {
     if (th.a == null) return false
     const r = threadEditorRange(th)
     return r.from <= line.to && r.to >= line.from
@@ -706,7 +713,7 @@ function sessionCard(box) {
           const quote = (range.next || range.old || '').slice(0, 500)
           const res = await postReviewComment(s, doc, { anchor, text, quote, anchor_quote: range.next.trim() ? range.next.slice(0, 500) : '', package_id: pkgId }, { from: range.a, to: range.b })
           if (doc === docId && epoch === openN && window.changeSession === s) {
-            s.commentRanges.set(res.id, { doc, from: range.a, to: range.b })
+            s.commentRanges.set(res.id, { doc, path: commentScope(), from: range.a, to: range.b })
             await loadComments(true)
           }
         } catch (e) { inp.value = text; toast(e.message) } finally { ok.disabled = false }
@@ -773,6 +780,13 @@ function paintSessionSidebar() {
     sessionActionButton(row, file)
     group.append(row)
   })
+  for (const { key, name, n, run } of window.sessionSourceRows?.(s) || []) {
+    const row = el('div', 'doc sub package-file')
+    row.dataset.packageKey = key; row.title = name
+    row.append(el('span', 't', name), el('small', 'package-count', n))
+    row.onclick = () => Promise.resolve(run()).catch(e => toast(e.message))
+    group.append(row)
+  }
   // kept drafts belong to the project they were made in (never the top root): attach under that project's group, own or shared
   const home = [...document.querySelectorAll(ws ? '#wsFiles .project-group' : '#own .project-group, #shared .project-group')].find(g => g.dataset.projectId === s.project)
   if (home) {
@@ -904,20 +918,21 @@ paintSuggestionControls = () => {
     const label = bar.querySelector('b')
     if (label) { label.hidden = false; label.textContent = s.package ? t('packages.reviewMode') : t('packages.draftMode') }
     const n = sessionFiles(s).reduce((sum, f) => sum + Math.max(1, f.changes?.length || 0), 0) + sessionCommentChanges(s)
-    const comments = s.package ? 0 : (s.draftComments || []).filter(c => !c.replaces_id).length
+    const comments = s.package ? 0 : (s.draftComments || []).filter(c => !c.replaces_id).length, marked = window.sourceProposal ? sessionMarkCount(s) : 0
     $('sugCount').textContent = [
       s.package?.title,
       n === 1 ? t('comments.draftCountOne') : n > 1 ? t('comments.draftCountMany', { n }) : '',
       comments === 1 ? t('packages.commentCountOne') : comments > 1 ? t('packages.commentCountMany', { n: comments }) : '',
+      marked === 1 ? t('packages.markCountOne') : marked > 1 ? t('packages.markCountMany', { n: marked }) : '',
     ].filter(Boolean).join(' · ')
     const send = $('sugSend'), disc = $('sugDiscard')
     send.disabled = !!s.busy
     if (s.package) {
       send.hidden = !packageOpen(s.package) || !['owner', 'editor'].includes(docRole)
-      send.textContent = t(s.package.files.length || s.package.comment_changes ? 'packages.acceptPackage' : 'comments.done')
+      send.textContent = t(s.package.files.length || s.package.comment_changes || marked ? 'packages.acceptPackage' : 'comments.done')
       send.onclick = () => acceptSessionSelection()
     } else {
-      send.hidden = !n && !comments
+      send.hidden = !n && !comments && !marked
       send.textContent = t('comments.draftSend')
       send.onclick = () => submitChangeSession()
     }
@@ -925,7 +940,7 @@ paintSuggestionControls = () => {
     disc.disabled = !!s.busy
     disc.onclick = async () => {
       if (s.package) return endChangeSession()
-      if (!sessionFiles(s).length && !s.draftComments?.length || await ask(t('packages.discardConfirm'), { noInput: true, danger: true })) await endChangeSession(true)
+      if (!sessionFiles(s).length && !s.draftComments?.length && !s.draftMarks?.length || await ask(t('packages.discardConfirm'), { noInput: true, danger: true })) await endChangeSession(true)
     }
   }
   if (available) {
@@ -1153,7 +1168,7 @@ editorToSource = (pos, end = false) => {
 const sessionSourceApi = api
 api = async (method, url, body, tries) => {
   if (window.changeSession && method !== 'GET' && /^\/api\/(docs|projects|templates|library)(\/|$)/.test(url)
-      && !/\/proposals(?:\/|$)/.test(url) && !/\/comments(?:\/|$)/.test(url) && !/\/suggestions\/[^/]+\/(accept|reject)$/.test(url) && !/\/(render|export)(?:\/|$)/.test(url)) {
+      && !/\/proposals(?:\/|$)/.test(url) && !/\/comments(?:\/|$)/.test(url) && !/\/suggestions\/[^/]+\/(accept|reject)$/.test(url) && !/\/source-pdfs\/[^/]+\/marks(?:\/|$)/.test(url) && !/\/(render|export)(?:\/|$)/.test(url)) {
     throw Error(t('packages.sourceBlocked'))
   }
   return sessionSourceApi(method, url, body, tries)

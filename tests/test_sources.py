@@ -283,6 +283,79 @@ def test_every_member_sees_highlights_and_only_the_author_edits_a_note(c):
     assert c.post(url, json=mark()).status_code in (403, 404)
 
 
+def test_highlights_are_part_of_a_proposal_until_it_is_accepted(c):
+    pid = setup_project(c, "own9", ("rev9", "reviewer"), ("ed9", "editor"))
+    sid = put(c, pid).json()["id"]
+    url, base = f"/api/projects/{pid}/proposals", f"/api/projects/{pid}/source-pdfs"
+
+    def seen(package: str = "") -> list[str]:
+        return [m["note"] for m in c.get(base, params={"package_id": package}).json()["sources"][0]["marks"]]
+
+    def suggest(*notes: str) -> str:
+        login(c, "rev9")
+        r = c.post(url, json={"title": "Notes", "files": [], "marks": [{**mark(note=n), "source_id": sid} for n in notes]})
+        assert r.status_code == 200, r.text
+        assert r.json()["open"] and [m["note"] for m in r.json()["marks"]] == list(notes)
+        return r.json()["id"]
+
+    login(c, "rev9")
+    assert c.post(url, json={"title": "None", "files": []}).status_code == 400
+    assert c.post(url, json={"title": "Empty", "files": [], "marks": [{**mark(spots=[{**SPOT, "end": 5}]), "source_id": sid}]}).status_code == 422
+    first = suggest("one", "two")
+    more = c.post(f"{base}/{sid}/marks", json=mark(note="three", package_id=first)).json()
+    assert more["package"] == {"revision": 2, "comment_changes": 0, "mark_count": 3, "open": True}
+    assert seen() == [] and seen(first) == ["one", "two", "three"]
+    one, two, _ = c.get(f"{url}/{first}").json()["marks"]
+    assert c.post(f"{base}/{sid}/marks/{one['id']}/accept").status_code == 403
+    login(c, "ed9")
+    assert c.get(url).json()["packages"][0]["mark_count"] == 3
+    assert c.delete(f"{base}/{sid}/marks/{two['id']}").json()["package"]["mark_count"] == 2  # turned down
+    assert c.post(f"{base}/{sid}/marks/{one['id']}/accept").json()["package"]["open"] is True
+    assert c.post(f"{base}/{sid}/marks/{one['id']}/accept").status_code == 409
+    assert seen() == ["one"]
+    assert c.post(f"{url}/{first}/accept", json={"revision": 1}).status_code == 409  # the notes changed since
+    done = c.post(f"{url}/{first}/accept", json={"revision": c.get(f"{url}/{first}").json()["revision"]})
+    assert done.status_code == 200 and not done.json()["open"] and seen() == ["one", "three"]
+    assert c.post(f"{base}/{sid}/marks", json=mark(package_id=first)).status_code == 409
+    assert c.get(base).json()["sources"][0]["marks"][0]["username"] == "rev9"
+
+    second = suggest("never")
+    assert c.delete(f"{url}/{second}").status_code == 200 and seen(second) == ["one", "three"]
+    third = suggest("last")
+    login(c, "own9")
+    assert not c.post(f"{base}/{sid}/marks/{c.get(f'{url}/{third}').json()['marks'][0]['id']}/accept").json()["package"]["open"]
+    assert c.get(url).json()["packages"] == []
+
+
+def test_comments_on_a_source_are_part_of_a_proposal(c):
+    pid = setup_project(c, "own10", ("rev10", "reviewer"))
+    path, url = "refs.bib", f"/api/projects/{pid}/proposals"
+    docs = [c.post(f"/api/projects/{pid}/docs", json={"title": t}).json()["id"] for t in ("One", "Two")]
+    assert c.put(f"/api/projects/{pid}/files/{path}", content=b"@misc{a,\n  title = {A},\n}\n").status_code == 200
+
+    def notes(package: str = "", doc: str = docs[1]) -> dict[str, Any]:
+        return c.get(f"/api/docs/{doc}/comments", params={"path": path, "package_id": package}).json()
+
+    live = c.post(f"/api/docs/{docs[0]}/comments", json={"text": "Which A?", "anchor": 2, "path": path}).json()["id"]
+    login(c, "rev10")
+    comments = [{"client_id": "x", "doc_id": docs[1], "anchor": 2, "text": "Sure?", "path": path}, {"doc_id": docs[1], "anchor": 1, "text": "Yes", "path": path, "parent_id": "x"},
+                {"doc_id": docs[1], "anchor": 1, "text": "The first", "path": path, "parent_id": live}]
+    assert c.post(url, json={"title": "T", "files": [], "comments": [{**comments[0], "path": "no.bib"}]}).status_code == 400
+    package = c.post(url, json={"title": "T", "files": [], "comments": comments}).json()
+    assert package["open"] and package["file_comments"] == [{"path": path, "line": 2}]
+    assert [(t["text"], t["replies"]) for t in notes()["comments"]] == [("Which A?", [])]  # nothing goes live
+    there = notes(package["id"])
+    assert [(t["text"], [r["text"] for r in t["replies"]]) for t in there["comments"]] == [("Sure?", ["Yes"])] and [r["text"] for r in there["changes"]] == ["The first"]
+    assert c.post(f"/api/docs/{docs[0]}/comments", json={"text": "More", "anchor": 2, "path": path, "package_id": package["id"]}).status_code == 200
+    assert len(notes(package["id"], docs[0])["comments"]) == 2
+
+    login(c, "own10")
+    own = c.post(url, json={"title": "Edit", "files": [], "comments": [{"doc_id": docs[1], "anchor": 1, "text": "Which one?", "path": path, "replaces_id": live}]}).json()
+    assert own["comment_changes"] == 1 and notes()["comments"][0]["text"] == "Which A?"
+    assert not c.post(f"{url}/{own['id']}/accept", json={"revision": own["revision"]}).json()["open"]
+    assert notes()["comments"][0]["text"] == "Which one?"
+
+
 def test_a_quote_counts_while_its_words_stand_in_the_text(c):
     pid = setup_project(c, "own6")
     sid = put(c, pid).json()["id"]

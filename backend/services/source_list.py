@@ -92,15 +92,15 @@ def bib_files(project_id: str) -> list[str]:
     return sorted(paths, key=lambda p: -sum(p.rsplit("/", 1)[-1] in t for t in texts))
 
 
-def works(project_id: str, user: str) -> list[dict[str, Any]]:
-    """[{entries, pdf, name}]: pdf with its marks or None; entries is empty for a PDF that belongs to none."""
+def works(project_id: str, user: str, package: str = "", bibs: dict[str, str] | None = None) -> list[dict[str, Any]]:
+    """package: with its highlights; bibs: the .bib files as they are there. [{entries, pdf, name}]: pdf with its marks or None; entries is empty for a PDF that belongs to none."""
     con = db.connect()
     try:
         projects.require(con, project_id, user)
-        texts = project_files.texts(con, project_id, (".bib",))
+        texts = project_files.texts(con, project_id, (".bib",)) if bibs is None else bibs
     finally:
         con.close()
-    held = sources.list_all(project_id, user)
+    held = sources.list_all(project_id, user, package)
     for s in held["sources"]:
         s["marks"] = [m for m in s["marks"] if sources.shown(m)]
     entries = _entries(texts)

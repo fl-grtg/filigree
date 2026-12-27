@@ -24,6 +24,9 @@
   "draftMode": "Suggestiemodus",
   "commentCountOne": "1 reactie",
   "commentCountMany": "{n} reacties",
+  "markCountOne": "1 markering",
+  "markCountMany": "{n} markeringen",
+  "acceptMark": "Markering accepteren",
   "discardConfirm": "Alle niet-verstuurde wijzigingen en reacties verwerpen?",
   "draftBadge": "Concept"
 }

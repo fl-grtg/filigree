@@ -767,12 +767,14 @@ function paintBib() {
   footer.append(asText, remove); formInner.append(footer)
 }
 function bibFace(k) { // the source whose details the tab of a .bib file shows: { entry, pdf, tab: of its PDF, name }; null for all others
-  if (!k || !/\.bib$/i.test(k) || !bibAlone() || k === activeFile && bibRaw) return null
-  const live = k === activeFile && bibIdentity === [docId, tplName, k].join('/'), text = k === activeFile ? getT() : cachedText(k) || ''
-  const at = live ? bibSelected : bibPicked.get(k) || 0, sig = [srcPdfRev, at, k === activeFile ? '' : JSON.stringify(srcTitles), text].join('|')
+  if (!k || !/\.bib$/i.test(k) || k === activeFile && bibRaw) return null
+  if (!bibAlone()) return !tplName && docProject && srcProject !== docProject && projects.find(p => p.id === docProject)?.role !== 'guest' ? { entry: null, pdf: null, tab: '', name: '' } : null // its sources are not read yet
+  const live = k === activeFile && bibIdentity === [docId, tplName, k].join('/'), text = live ? getT() : cachedText(k) || srcTexts.get(k)?.text || ''
+  const at = live ? bibSelected : bibPicked.get(k) || 0, sig = [srcPdfRev, at, live, k === activeFile ? '' : JSON.stringify(srcTitles), text].join('|')
   if (bibFaces.get(k)?.sig !== sig) {
-    const all = citeEntriesOf(text, k, true), entry = all.find(e => e.at === at) || null, pdf = entry && matchSourcePdfs(all, srcPdfs || []).map.get(entry) || null
-    bibFaces.set(k, { sig, entry, pdf, tab: pdf ? '@source/' + pdf.id : '', name: entry ? !live && k !== activeFile && srcTitles[entry.key] || srcNameOf(entry) : k })
+    const all = citeEntriesOf(text, k, true), found = all.find(e => e.at === at), before = live || found ? null : bibFaces.get(k) // while its text loads, what one knew of it
+    const entry = found || before?.entry || null, pdf = found ? matchSourcePdfs(all, srcPdfs || []).map.get(found) || null : before?.pdf || null
+    bibFaces.set(k, { sig, entry, pdf, tab: pdf ? '@source/' + pdf.id : '', name: entry ? !live && k !== activeFile && srcTitles[entry.key] || srcNameOf(entry) : live ? t('sources.title') : '' })
   }
   return bibFaces.get(k)
 }

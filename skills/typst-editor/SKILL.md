@@ -38,6 +38,8 @@ The `.bib` files hold the entries; PDFs and notes hang on them. Everything goes 
 - Read: `sources(project)` lists; `action="text"` with `query` finds a passage and its page, with `pages="3-5"` reads; `action="pages"` shows figures, tables and scans; `action="download"` gives a link.
 - PDFs: `source_edit(action="upload_pdf")` returns a one-time curl link, without `source` it makes a new source; also `get_pdf`, `assign_pdf`, `remove_pdf`.
 - Notes: `source_edit(action="note", source, quote, note)` marks a passage of one page, quoted exactly as `text` shows it.
+- Without direct rights `add`, `rename` and `remove` become a proposal by themselves. `package=<id>` puts them and `note` into your open proposal; `sources(project, package=<id>)` shows its entries and notes. A reviewer takes one note with `action="accept_note"`, or all with `merge`. PDFs, `move` and `copy` need direct rights.
+- `comment` works on `.bib` and `.typ` files too, for example at the line of an entry.
 - `source_edit(action="rename", source, to="newkey")` changes the citation key and every citation of it; with `title` it changes the title. Do not rename keys by hand.
 - `source_edit(action="move" or "copy", source, to="other.bib" or "/Other project")`; `copy` without `to` duplicates under a new key. Another project gets its own copy of the PDF with your notes.
 - A `.bib` you write or edit must be valid for Typst, else `bib_invalid` names the line; a file that is broken already may be repaired step by step.

@@ -776,7 +776,7 @@ function newBox() {
   const selection = popFresh ? cm.state.selection.main : null
   const target = selection ? { from: selection.from, to: selection.to } : { from: cm.state.doc.line(popAnchor).from, to: cm.state.doc.line(popAnchor).from }
   const live = !pkg && (session || suggestion)
-  const file = window.sourceNotes?.(), own = file && window.sourceNoteRange(target, true)
+  const file = pkg ? null : window.sourceNotes?.(), own = file && window.sourceNoteRange(target, true)
   const from = own ? own.from : live ? editorToSource(target.from) : target.from
   const to = own ? own.to : live ? editorToSource(target.to, true) : target.to
   const source = file ? file.base || '' : live ? shadow : getT()
@@ -797,8 +797,8 @@ function newBox() {
     if (doc !== docId || epoch !== openN || session !== window.changeSession || suggestion !== window.suggestionDraft || pkg !== commentPackage() || !inp.value.trim() || commentTooLong(inp) || ok.disabled) return
     ok.disabled = true
     try {
-      if (draft) { target.doc = doc; draft.commentRanges.set(target, target) }
-      const body = { anchor, text: inp.value, quote, anchor_quote: anchorQuote.trim() ? anchorQuote : '', anchor_range: anchorRange, package_id: pkg, path: mainThreads !== null ? activeFile : '' }
+      if (draft) { target.doc = doc; target.path = commentScope(); draft.commentRanges.set(target, target) }
+      const body = { anchor, text: inp.value, quote, anchor_quote: anchorQuote.trim() ? anchorQuote : '', anchor_range: anchorRange, package_id: pkg, path: commentScope() }
       const result = draft ? await postReviewComment(draft, doc, body, target) : await api('POST', `/api/docs/${doc}/comments`, body)
       if (draft) { draft.commentRanges.delete(target); draft.commentRanges.set(result.id, target) }
       if (doc === docId && epoch === openN && pkg === commentPackage()) {
@@ -864,7 +864,7 @@ function commentField({ id, placeholder, ariaLabel, draft = false, value = '', m
 }
 function commentProposal() { // the session that collects comment changes: a draft, or the author's own open proposal
   const s = window.changeSession
-  return s && !s.original && !window.sourceNotes?.() && (!s.package || s.package.author === user && s.package.open) ? s : null
+  return s && !s.original && (!s.package || s.package.author === user && s.package.open) ? s : null
 }
 function commentsReadOnly() { // a completed proposal is a record
   const s = window.changeSession
@@ -873,12 +873,12 @@ function commentsReadOnly() { // a completed proposal is a record
 function syncPackageMeta(s, meta) {
   if (!meta || !s.package) return
   if (meta.revision === s.package.revision + 1) s.package.revision = meta.revision // only our own bump: anything else needs a reopen
-  s.package.comment_changes = meta.comment_changes; s.package.open = meta.open
+  s.package.comment_changes = meta.comment_changes; s.package.mark_count = meta.mark_count; s.package.open = meta.open
   sessionStash(); paintSuggestionControls()
 }
 function proposeCommentChange(s, doc, item, change) { // change: { text } | { resolved } | { deleted: true }; one change per comment, like the server
   if (s.package) {
-    return api('POST', `/api/docs/${doc}/comments`, { anchor: 1, text: change.text || '', resolved: change.resolved, deleted: !!change.deleted, replaces_id: item.id, package_id: s.package.id, base: (item._live || item).text })
+    return api('POST', `/api/docs/${doc}/comments`, { anchor: 1, text: change.text || '', resolved: change.resolved, deleted: !!change.deleted, replaces_id: item.id, package_id: s.package.id, path: commentScope(), base: (item._live || item).text })
       .then(res => syncPackageMeta(s, res.package))
   }
   const live = item._live || { text: item.text, resolved: !!item.resolved }
@@ -891,7 +891,7 @@ function proposeCommentChange(s, doc, item, change) { // change: { text } | { re
   }
   s.draftComments = s.draftComments.filter(c => c !== prev)
   if (next.deleted || next.text || next.resolve != null) {
-    s.draftComments.push({ ...next, id: 'draft-comment-' + crypto.randomUUID(), package_id: 'draft', replaces_id: item.id, doc_id: doc, username: user, created_at: new Date().toISOString(), replies: [] })
+    s.draftComments.push({ ...next, id: 'draft-comment-' + crypto.randomUUID(), package_id: 'draft', replaces_id: item.id, doc_id: doc, path: commentScope(), username: user, created_at: new Date().toISOString(), replies: [] })
   }
   sessionStash(); paintSuggestionControls()
   return Promise.resolve()
@@ -925,7 +925,7 @@ function keepButton(session, doc, item, done, part) { // part: revert only that,
 }
 function threadCard(th) {
   const doc = docId, epoch = openN
-  const session = window.changeSession && !window.changeSession.original && !window.sourceNotes?.() ? window.changeSession : null
+  const session = window.changeSession && !window.changeSession.original ? window.changeSession : null
   const proposal = commentProposal() // null: actions on live comments apply live
   const fresh = () => { if (doc === docId && epoch === openN) return refresh(''); return Promise.resolve() }
   const current = () => doc === docId && epoch === openN && proposal === commentProposal()
@@ -1066,8 +1066,9 @@ function proposalComments(live, items) {
 }
 function commentPackage() {
   const s = window.changeSession
-  return s && !s.original && !window.sourceNotes?.() ? s.package?.id || 'draft' : ''
+  return s && !s.original ? s.package?.id || 'draft' : ''
 }
+const commentScope = () => mainThreads !== null ? activeFile : '' // the project file whose comments are on screen, '' for the document's
 let commentsSeq = 0, commentsShown = 0 // live events, polls and own refreshes overlap: an older answer never wins
 async function loadComments(force) {
   const doc = docId, epoch = openN, seq = ++commentsSeq
@@ -1075,14 +1076,14 @@ async function loadComments(force) {
   const session = window.changeSession, pkg = commentPackage()
   const scoped = threads.filter(th => !th.package_id || th.package_id === pkg)
   if (scoped.length !== threads.length) { threads = scoped; paintBadge() }
-  const url = `/api/docs/${doc}/comments`, scope = mainThreads !== null ? activeFile : ''
-  const liveRequest = api('GET', scope ? url + '?path=' + encodeURIComponent(scope) : url)
+  const url = `/api/docs/${doc}/comments`, scope = commentScope(), asked = scope ? 'path=' + encodeURIComponent(scope) : ''
+  const liveRequest = api('GET', asked ? url + '?' + asked : url)
   const [live, proposed] = await Promise.all([
     pkg === 'draft' ? liveRequest.catch(() => ({ comments: scoped.filter(th => !th.package_id) })) : liveRequest,
-    pkg === 'draft' ? (session.draftComments || []).filter(th => th.doc_id === doc)
-      : pkg ? api('GET', `${url}?package_id=${encodeURIComponent(pkg)}`).then(data => [...data.comments, ...(data.changes || [])]) : [],
+    pkg === 'draft' ? (session.draftComments || []).filter(th => (th.path || '') === scope && (scope || th.doc_id === doc))
+      : pkg ? api('GET', `${url}?package_id=${encodeURIComponent(pkg)}${asked && '&' + asked}`).then(data => [...data.comments, ...(data.changes || [])]) : [],
   ])
-  if (doc !== docId || epoch !== openN || session !== window.changeSession || pkg !== commentPackage() || scope !== (mainThreads !== null ? activeFile : '')) return
+  if (doc !== docId || epoch !== openN || session !== window.changeSession || pkg !== commentPackage() || scope !== commentScope()) return
   const paintPop = () => {
     const draft = [...$('pop').querySelectorAll('input,textarea,[data-comment-input]')].some(i => i.value.trim())
     if (popAnchor != null && !draft && (force || !$('pop').contains(document.activeElement))) renderPop()
@@ -1095,7 +1096,7 @@ async function loadComments(force) {
   const prevById = new Map(threads.map(th => [th.id, th]))
   lastC = s; threads = combined
   for (const th of threads) {
-    const docLen = (window.sourceNotes?.() ? window.sourceNotes().base || '' : !th.package_id && ((activeFile && !scope) || window.suggestionDraft || session) ? shadow : getT()).length
+    const docLen = (!th.package_id && window.sourceNotes?.() ? window.sourceNotes().base || '' : !th.package_id && ((activeFile && !scope) || window.suggestionDraft || session) ? shadow : getT()).length
     th.anchor = Math.max(1, +th.anchor || 1) // heal legacy anchor 0 -> 1
     const prev = prevById.get(th.id)
     if (prev && !th.suggestion_status && th.quote === prev.quote && th.anchor_quote === prev.anchor_quote) {

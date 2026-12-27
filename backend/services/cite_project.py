@@ -82,6 +82,10 @@ async def _find(q: str, title: str) -> tuple[dict[str, Any], bool]:
 
 async def cite(project_id: str, user: str, q: str, path: str, title: str = "") -> dict[str, Any]:
     target = bib_append.bib_path(path)
+    return await bib_append.add_entry(project_id, user, target, await plan(project_id, q, target, title))
+
+
+async def plan(project_id: str, q: str, target: str, title: str = "") -> bib_append.Pick:
     found, known = await _find(q, title)
     used = set() if known else await asyncio.to_thread(sources.keys, project_id)
     parsed = zotero_bib.parse(found["biblatex"])[0]
@@ -101,7 +105,7 @@ async def cite(project_id: str, user: str, q: str, path: str, title: str = "") -
         key = free_key(found["key"], taken)
         return key, target, found["biblatex"].replace("{" + found["key"] + ",", "{" + key + ",", 1)
 
-    return await bib_append.add_entry(project_id, user, target, pick)
+    return pick
 
 
 async def paste(project_id: str, user: str, text: str, path: str) -> dict[str, Any]:

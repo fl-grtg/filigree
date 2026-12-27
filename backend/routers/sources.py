@@ -71,6 +71,7 @@ class NewMark(BaseModel):
     label: str = Field(min_length=1, max_length=20)
     note: str = Field("", max_length=5000)
     quoted: bool = False
+    package_id: str = Field("", max_length=80)  # as a part of this open proposal
 
 
 class MarkChange(BaseModel):
@@ -79,9 +80,9 @@ class MarkChange(BaseModel):
 
 
 @router.get("")
-def list_sources(project_id: str, req: Request, user: str = Depends(deps.me)) -> dict:
+def list_sources(project_id: str, req: Request, package_id: str = Query("", max_length=80), user: str = Depends(deps.me)) -> dict:
     deps.limited(req, "files_list")
-    return sources.list_all(project_id, user)
+    return sources.list_all(project_id, user, package_id)
 
 
 @router.put("")
@@ -164,11 +165,7 @@ def pdf(project_id: str, source_id: str, req: Request, user: str = Depends(deps.
 @router.post("/{source_id}/marks")
 def add_mark(project_id: str, source_id: str, b: NewMark, req: Request, user: str = Depends(deps.me)) -> dict:
     deps.limited(req, "comments")
-    if any(s.end <= s.start for s in b.spots):
-        raise HTTPException(422, "Empty highlight")
-    if len(b.quote) + sum(len(s.text) for s in b.spots) > sources.MAX_MARK_TEXT:
-        raise HTTPException(413, "This highlight is too long")
-    return sources.add_mark(project_id, user, source_id, b.quote, [s.model_dump() for s in b.spots], b.label, b.note.strip(), b.quoted)
+    return sources.add_mark(project_id, user, source_id, b.quote, [s.model_dump() for s in b.spots], b.label, b.note, b.quoted, b.package_id)
 
 
 @router.patch("/{source_id}/marks/{mark_id}")
@@ -180,5 +177,10 @@ def update_mark(project_id: str, source_id: str, mark_id: str, b: MarkChange, re
 @router.delete("/{source_id}/marks/{mark_id}")
 def delete_mark(project_id: str, source_id: str, mark_id: str, req: Request, user: str = Depends(deps.me)) -> dict:
     deps.limited(req, "comments")
-    sources.delete_mark(project_id, user, source_id, mark_id)
-    return {"ok": True}
+    return sources.delete_mark(project_id, user, source_id, mark_id)
+
+
+@router.post("/{source_id}/marks/{mark_id}/accept")
+def accept_mark(project_id: str, source_id: str, mark_id: str, req: Request, user: str = Depends(deps.me)) -> dict:
+    deps.limited(req, "comments")
+    return sources.accept_mark(project_id, user, source_id, mark_id)

@@ -1,12 +1,12 @@
 // Comments on a source. Each stands at a line of the .bib file and shows at the part of the details that line holds.
 const BIB_BOXES = ['.bibPart', '.bibTitle', '.bibNames'].join()
 const bibNoteMay = () => mainThreads !== null && !commentsReadOnly()
-// Comments on a source belong to the .bib file, also while one suggests changes: they stand there at once, for all, and no part of the proposal.
+// While one suggests changes, the comments on the open project file are those of the project and those of the proposal.
 let bibNotesOf = '' // the file whose comments the session shows
 const sourceNotes = () => window.changeSession && mainThreads !== null ? window.changeSession.files.get(sessionKey(sessionCurrent())) || null : null
 function sessionNotes() { // called with each tab a session shows
-  const path = window.changeSession && bibAlone() && /\.bib$/i.test(activeFile) && fileCommentsOk() ? activeFile : ''
-  if (!path) { if (bibNotesOf) leaveFileComments() } else if (path !== bibNotesOf || mainThreads === null) enterFileComments()
+  const path = window.changeSession && activeFile && TEXT_EXT.test(activeFile) && fileCommentsOk() ? activeFile : ''
+  if (!path) { if (bibNotesOf) leaveFileComments() } else if (path !== bibNotesOf || mainThreads === null) enterFileComments(); else loadComments().catch(() => {})
   bibNotesOf = path
 }
 function sourceNoteRange(range, back = false) { // between the text of the file and that of the proposal
@@ -250,8 +250,6 @@ function bibComment() { // on the words one marked, else on the part one is in, 
   if (!now) return
   const node = bibTouched?.isConnected ? bibTouched : null
   const at = { ...bibCm?.marked() || node && bibPlace(now, node, mark?.node === node && mark) || bibWhole(now, bibPanel.querySelector('.bibTitle .bibPiece')) || bibWhole(now, null) }
-  const old = sourceNoteRange(at, true)
-  if (old.from === old.to) Object.assign(at, bibWhole(now, bibCm ? null : node) || at) // only the proposal has these words: the comment goes to the whole field
   cm.dispatch({ selection: { anchor: at.from, head: at.to } })
   openPop(lineOf(at.from), true)
   paintBibMarks()
@@ -260,7 +258,10 @@ function bibComment() { // on the words one marked, else on the part one is in, 
 // --- Suggestions: the same details, with the changed parts marked ---
 const bibProposalFile = () => window.changeSession && !window.changeSession.original ? window.changeSession.files.get(sessionKey(sessionCurrent())) || null : null
 const bibBefore = entry => { const file = bibProposalFile(); return file ? parseBib(file.base || '').find(e => e.key === entry.key) || null : null }
-const bibChanged = file => parseBib(file.content || '').flatMap((e, i) => sessionBibEntryPending(file, e) ? [i] : [])
+const bibChanged = file => { // also those the proposal only says something about
+  const said = window.changeSession?.package ? threads.filter(th => th.package_id && th.a != null) : []
+  return parseBib(file.content || '').flatMap((e, i) => sessionBibEntryPending(file, e) || said.some(th => th.a < e.to && th.b >= e.from) ? [i] : [])
+}
 function bibLostEntries() { // sources a proposal removes stand nowhere in the details: only the text shows them
   const file = bibProposalFile()
   if (!file) return false

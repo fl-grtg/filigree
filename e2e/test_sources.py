@@ -915,26 +915,147 @@ def test_comments_and_suggestions_stand_at_the_source(page):
     _edit(page, page.locator(".bibKey .bibPiece"), "roofs")  # nor in the citations
     assert file_text(page.request, project, "refs.bib") == more
     expect(names).to_have_text("Anna Hill, Bo Moor, and Kim Lee")
-    names.press("Escape")
-    page.evaluate(
-        """() => { const node = document.querySelector('.bibPiece[data-field="author"]').firstChild
-        getSelection().setBaseAndExtent(node, 14, node, 17) }"""
-    )  # a part of a name, as one reads it
+    left, right, y = page.evaluate(
+        """() => { const node = document.querySelector('.bibPiece[data-field="author"]').firstChild, r = new Range()
+        r.setStart(node, 14); r.setEnd(node, 17); const b = r.getBoundingClientRect(); return [b.left, b.right, b.top + b.height / 2] }"""
+    )
+    page.mouse.move(left + 1, y)
+    page.mouse.down()
+    page.mouse.move(right, y, steps=4)
+    page.mouse.up()  # a part of a name, as one reads it
     page.locator(".srcBar").get_by_role("button", name="Comment", exact=True).click()  # also while one suggests
     page.keyboard.type("Is that all?")
     page.keyboard.press("Enter")
-    wait_until(page, lambda: ("Is that all?", 3) in [(c["text"], c["anchor"]) for c in comments()], "the comment on the file")
-    wait_until(page, lambda: "Bo Moor" in _marks(page, "bib-note"), "its mark")
+    wait_until(page, lambda: "Moor" in " ".join(_marks(page, "bib-note")), "its mark")
+    assert "Is that all?" not in [c["text"] for c in comments()]  # it waits in the draft like every change
+    expect(page.locator("#sugCount")).to_contain_text("1 comment")
     page.keyboard.press("Escape")
-    page.evaluate("async id => { await loadSourcePdfs(); await openSourceTab(id) }", _attach(page, project))
+    _attach(page, project, "roofs")
+    page.locator('.srcRow[data-key="roofs"] .srcPdf').click()
     expect(page.locator(".srcPage").first).to_be_visible()
     assert page.locator("#paperBar").bounding_box()["y"] < page.locator("#sugBar").bounding_box()["y"]  # below the tools, as everywhere
-    page.evaluate("switchTab('')")
-    page.evaluate("switchTab('refs.bib')")
+    page.locator("#tabs button.tab", has_text="Paper.typ").click()
+    page.locator("#tabs button.tab", has_text="Greener Roofs").click()
+    if page.locator("#sourceFile").is_visible():
+        page.locator(".srcBar").get_by_role("button", name="Details").click()
     expect(title).to_contain_text("Greener Roofs")  # the proposal outlasts every change of the tab
     expect(page.locator("#tabs .tabw", has_text="Greener Roofs")).to_have_count(1)  # one tab for the paper and its details
     page.locator("#sugSend").click()
-    wait_until(page, lambda: page.request.get(f"/api/projects/{project}/proposals").json(), "the suggestion")
+    page.locator("#mYes").click()
+    wait_until(page, lambda: page.request.get(f"/api/projects/{project}/proposals").json()["packages"], "the suggestion")
+    sent = page.request.get(f"/api/projects/{project}/proposals").json()["packages"][0]["id"]
+    talk = page.request.get(f"/api/docs/{doc}/comments", params={"path": "refs.bib", "package_id": sent}).json()["comments"]
+    assert [(c["text"], c["anchor"]) for c in talk] == [("Is that all?", 3)]
+
+
+def test_highlights_notes_and_comments_go_along_with_a_proposal(page, browser, base_url):
+    doc, project = _open(page, "src_owner")
+    _attach(page, project)
+
+    def live():
+        return [m["note"] for m in page.request.get(f"/api/projects/{project}/source-pdfs").json()["sources"][0]["marks"]]
+
+    with browser.new_context(base_url=base_url, locale="en-US") as context:
+        other = context.new_page()
+        register_api(other, "src_reader")
+        assert page.request.post(f"/api/projects/{project}/members", data={"username": "src_reader", "role": "reviewer"}).ok
+        other.goto("/")
+        other.locator(".wDocTile", has_text="Paper").click()
+        wait_doc_sync(other)
+        other.locator("#suggestionToggle").click()
+        expect(other.locator("#suggestionToggle")).to_have_attribute("aria-pressed", "true")
+        _open_paper(other)
+        _select(other, 1, "A planted roof", "water down")
+        other.get_by_role("button", name="Note", exact=True).click()
+        other.keyboard.type("Say how much")
+        other.keyboard.press("Enter")
+        expect(other.locator(".srcMark.is-proposed")).to_have_count(1)
+        _select(other, 1, "Green", "Work")
+        other.get_by_role("button", name="Highlight", exact=True).click()
+        expect(other.locator(".srcMarkRow.is-proposed")).to_have_count(2)
+        expect(other.locator("#sugCount")).to_have_text("2 highlights")
+        assert live() == []
+        other.wait_for_function("""() => new Promise(done => { const open = indexedDB.open('typst-proposal-drafts', 1); open.onsuccess = () => {
+            const all = open.result.transaction('drafts').objectStore('drafts').getAll(); all.onsuccess = () => { open.result.close(); done(all.result[0]?.marks?.length === 2) } } })""")
+        other.reload()  # they wait in the draft
+        wait_doc_sync(other)
+        other.locator("#suggestionToggle").click()
+        other.locator("#mYes").click()
+        expect(other.locator("#sugCount")).to_have_text("2 highlights")
+        other.locator('.sbRail [data-rail="sources"]').click()
+        other.locator(".srcRow").click()
+        other.locator(".srcBar").get_by_role("button", name="Details").click()
+        other.locator('.bibPiece[data-field="title"]').dblclick()
+        other.locator(".srcBar").get_by_role("button", name="Comment", exact=True).click()
+        other.keyboard.type("The right paper?")
+        other.keyboard.press("Enter")
+        expect(other.locator("#sugCount")).to_have_text("1 comment · 2 highlights")
+        other.locator("#sugSend").click()
+        other.locator("#mYes").click()
+        expect(other.locator("#sugBar")).to_be_hidden()
+        expect(other.locator(".srcMark.is-proposed")).to_have_count(0)
+    assert live() == [] and page.request.get(f"/api/docs/{doc}/comments", params={"path": "refs.bib"}).json()["comments"] == []
+
+    package, = page.request.get(f"/api/projects/{project}/proposals").json()["packages"]
+    assert (package["file_count"], package["mark_count"]) == (0, 2)
+    page.evaluate("a => window.openTopPackage({ project: a[0], id: a[1] })", [project, package["id"]])
+    expect(page.locator("#sugCount")).to_contain_text("2 highlights")
+    page.locator('.sbRail [data-rail="ws"]').click()
+    rows = page.locator("#wsFiles .package-file")
+    expect(rows).to_have_text(["Green Roofs at Work2", "Green Roofs at Work · Details1"])  # the paper and its entry: no changed file leads there
+    rows.last.click()
+    wait_until(page, lambda: _marks(page, "bib-note") != [], "the mark of the comment")
+    _marked(page, "bib-note").click()
+    expect(page.locator("#pop")).to_contain_text("The right paper?")
+    page.keyboard.press("Escape")
+    rows.first.click()
+    expect(page.locator(".srcMark.is-proposed")).to_have_count(2)
+    page.keyboard.press("Escape")
+    page.locator(".srcMark.is-note i").first.click(force=True)
+    page.get_by_role("dialog", name="Note").get_by_role("button", name="Accept highlight").click()
+    wait_until(page, lambda: live() == ["Say how much"], "the note")
+    expect(page.locator(".srcMark.is-proposed")).to_have_count(1)
+    page.locator("#sugSend").click()
+    expect(page.locator("#sugBar")).to_be_hidden()
+    wait_until(page, lambda: sorted(live()) == ["", "Say how much"], "the highlight")
+    expect(page.locator(".srcMark")).to_have_count(2)
+    assert page.request.get(f"/api/projects/{project}/proposals").json()["packages"] == []
+
+
+def test_no_tab_ever_shows_the_name_of_a_bib_file(page):
+    _, project = _open(page, "src_tabs")
+    more = BIB + "@book{lake2016,\n  title = {Sponge City},\n  year = {2016},\n}\n"
+    _write(page, project, "refs.bib", more)
+    page.add_init_script("""window.tabNames = new Set()
+      new MutationObserver(() => { for (const n of [...document.querySelectorAll('#tabs .tn'), document.querySelector('#title')]) if (n) tabNames.add(n.textContent) })
+        .observe(document, { subtree: true, childList: true, characterData: true })""")
+    page.reload()
+    wait_doc_sync(page)
+    page.locator('.sbRail [data-rail="sources"]').click()
+    page.locator('.srcRow[data-key="hill2019"]').click()
+    tab = page.locator("#tabs .tabw", has_text="Green Roofs at Work")
+    expect(tab).to_have_count(1)
+    text = page.locator("#tabs button.tab", has_text="Paper.typ")
+    text.click()
+    page.locator('.srcRow[data-key="lake2016"]').click()
+    expect(page.locator("#tabs .tabw", has_text="Sponge City")).to_have_count(1)
+    page.reload()
+    wait_doc_sync(page)
+    page.locator('.sbRail [data-rail="sources"]').click()
+    page.locator('.srcRow[data-key="lake2016"]').click()
+    expect(page.locator("#tabs .tabw", has_text="Sponge City")).to_have_count(1)
+    text.click()
+    page.locator("#tabs button.tab", has_text="Sponge City").click()
+    page.locator("#suggestionToggle").evaluate("b => b.click()")
+    expect(page.locator("#suggestionToggle")).to_have_attribute("aria-pressed", "true")
+    text.click()
+    page.locator("#tabs button.tab", has_text="Sponge City").click()
+    _edit(page, page.locator(".bibTitle .bibPiece"), "Sponge Cities")
+    expect(page.locator("#tabs .tabw", has_text="Sponge Cities")).to_have_count(1)
+    page.locator("#sugDiscard").click()
+    page.locator("#mYes").click()
+    expect(page.locator("#tabs .tabw", has_text="Sponge City")).to_have_count(1)
+    assert [n for n in page.evaluate("[...tabNames]") if ".bib" in n] == []
 
 
 def test_a_proposal_leads_from_one_changed_source_to_the_next(page):

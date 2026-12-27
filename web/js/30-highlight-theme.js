@@ -398,7 +398,7 @@ function initRanges() { // ranges from quote (once; then mapping keeps them aliv
     }
     if (th._deleted) continue
     const s = window.changeSession
-    const src = window.sourceNotes?.() ? window.sourceNotes().base || '' : th.package_id || !(window.suggestionDraft || s) ? getT() : shadow
+    const src = !th.package_id && window.sourceNotes?.() ? window.sourceNotes().base || '' : th.package_id || !(window.suggestionDraft || s) ? getT() : shadow
     if (th.package_id && th.anchor_quote === '' && th.quote) {
       const file = s?.files.get(sessionKey(sessionCurrent()))
       const matches = file && sessionChangeRanges(file).filter(r => !r.next && r.old.startsWith(th.quote) && lineOf(r.a) === th.anchor)

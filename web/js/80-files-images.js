@@ -253,7 +253,7 @@ function paintTabs(revealActive = true) {
     return
   }
   tabSig = sig
-  if (items.some(k => isSourceTab(k) || bibFace(k)) && srcPdfProject !== docProject) Promise.all([loadSourcePdfs(), srcProjectEntries()]).catch(() => {}) // their names
+  if (items.some(k => isSourceTab(k) || bibFace(k)) && srcPdfProject !== docProject) Promise.all([loadSourcePdfs(), srcProjectEntries()]).then(() => paintTabs(false)).catch(() => {}) // their names
   const fk = bar.contains(document.activeElement) && document.activeElement.dataset ? (document.activeElement.dataset.k ?? null) : null // repaint drops focus: give it back below
   bar.style.display = ''
   bar.setAttribute('role', 'tablist'); bar.setAttribute('aria-label', t('files.tabsAria'))
@@ -261,7 +261,7 @@ function paintTabs(revealActive = true) {
   bar.replaceChildren()
   for (const k of items) {
     const face = bibFace(k) // people see the source, not its .bib file
-    if (face?.tab && items.includes(face.tab)) continue // the tab of its paper stands for both
+    if (face?.tab && items.includes(face.tab) || face && !face.name && k !== activeFile) continue // the tab of its paper stands for both; not read yet
     const entry = projectTabEntry(k), main = !entry.name
     const document = typeof projects !== 'undefined' && projects.find(p => p.id === docProject)?.documents?.find(d => d.id === entry.document)
     const proposed = window.changeSession?.files.get(['document', entry.document, ''].join(':'))
@@ -706,7 +706,7 @@ function updateFileView() {
   for (const id of ['dlPdf', 'dlPng', 'dlSvg']) $(id).style.display = file || !docId ? 'none' : ''
   if (docId && !openedTrashed) $('histBtn').style.display = ''
   if (!tplName && docId) { // topbar shows the active file, doc title stays in docTitle
-    const face = activeFile && !source ? bibFace(activeFile) : null, want = face?.entry ? face.name : activeFile ? tabName(activeFile) : docTitle
+    const face = activeFile && !source ? bibFace(activeFile) : null, want = face ? face.name : activeFile ? tabName(activeFile) : docTitle
     if (want && $('title').textContent !== want) {
       if (activeFile && !source && !face?.entry) { // split spans keep the extension visible no matter how long the stem is
         $('title').classList.add('nameSplit')

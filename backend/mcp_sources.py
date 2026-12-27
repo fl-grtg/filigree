@@ -10,11 +10,11 @@ from typing import Any, Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
-from backend import db, render
+from backend import db, mcp_view, render
 from backend import mcp_fs as fs
 from backend.routers import projects as projects_router
 from backend.routers import sources as router
-from backend.services import cite_project, paper_search, pdf_text, source_list, sources
+from backend.services import bib_append, cite_project, paper_search, pdf_text, source_list, sources, zotero_bib
 
 TEXT_MAX = 60_000  # characters of one answer
 Work = dict[str, Any]
@@ -45,7 +45,24 @@ def _node(c: fs.Ctx, path: str) -> dict[str, Any]:
 def _need_direct(c: fs.Ctx, node: dict[str, Any]) -> None:
     fs.need_write(node)
     if fs._proposing(c, {**node, "kind": "doc"}):
-        raise fs.err(403, "forbidden", "This key hands changes in as proposals, and sources change live", hint="propose an edit of the .bib file, or use a key with direct editing")
+        raise fs.err(403, "forbidden", "This key hands changes in as proposals, and PDFs, moves and copies change live",
+                     hint="add, rename, remove, note and edits of the .bib file work as proposals; the rest needs a key with direct editing")
+
+
+def _view(c: fs.Ctx, node: dict[str, Any], package: str) -> dict[str, dict[str, Any]]:
+    """The project's files and documents as they are, or as a proposal makes them."""
+    return mcp_view.View(c, node["path"], package).nodes
+
+
+def _bibs(c: fs.Ctx, nodes: dict[str, dict[str, Any]]) -> dict[str, str]:
+    return {n["name"]: fs.text_of(c, n) for n in nodes.values() if n["kind"] == "file" and n["name"].lower().endswith(".bib")}
+
+
+async def _works(c: fs.Ctx, node: dict[str, Any], package: str = "") -> list[Work]:
+    def read() -> list[Work]:
+        bibs = _bibs(c, _view(c, node, package)) if package else None
+        return source_list.works(node["project_id"], c.user, package, bibs)
+    return await asyncio.to_thread(read)
 
 
 def _pick(works: list[Work], node: dict[str, Any], source: str, file: str = "") -> Work:
@@ -83,7 +100,8 @@ def _show(work: Work, node: dict[str, Any], usage: dict[str, int]) -> dict[str, 
            "entries": [{"key": e["key"], "file": _agent_path(node, e["path"]), "cite": _cite(e["key"]), "cited": usage.get(e["key"], 0)} for e in work["entries"]]}
     if pdf:
         out["pdf"] = {"id": pdf["id"], "size_bytes": pdf["size"], "added_by": pdf["added_by"]}
-        out["notes"] = [{"id": m["id"], "page": m["spots"][0]["page"], "label": m["label"], "quote": m["quote"], "note": m["note"], "by": m["username"], **({"quoted": True} if m["quoted"] else {})} for m in pdf["marks"]]
+        out["notes"] = [{"id": m["id"], "page": m["spots"][0]["page"], "label": m["label"], "quote": m["quote"], "note": m["note"], "by": m["username"], **({"quoted": True} if m["quoted"] else {}),
+                         **({"package": m["package_id"]} if m.get("package_id") else {})} for m in pdf["marks"]]
     return out
 
 
@@ -139,7 +157,7 @@ async def _pages(path: Path, pages: str, scale: float) -> Any:
     return render._view_result(shots, False, fs.version(data), count, ",".join(map(str, wanted)), float(scale))
 
 
-async def look(c: fs.Ctx, base: str, project: str, action: str, source: str, query: str, file: str, pages: str, scale: float, filters: PaperFilter | None) -> Any:
+async def look(c: fs.Ctx, base: str, project: str, action: str, source: str, query: str, file: str, pages: str, scale: float, filters: PaperFilter | None, package: str = "") -> Any:
     from backend.mcp_render import _link
     from backend.routers import transfer
 
@@ -149,7 +167,7 @@ async def look(c: fs.Ctx, base: str, project: str, action: str, source: str, que
         return {**found, "hint": "source_edit(action='add', query=<id or doi>) puts one into the project"}
     node = _node(c, project)
     pid = node["project_id"]
-    works = await asyncio.to_thread(source_list.works, pid, c.user)
+    works = await _works(c, node, package)
     if action == "list":
         usage = (await asyncio.to_thread(projects_router.bib_usage, pid, c.user))["usage"]
         words, only = query.lower().split(), _file(node, file)
@@ -174,8 +192,8 @@ async def _add(c: fs.Ctx, node: dict[str, Any], query: str, title: str, file: st
     return await cite_project.cite(node["project_id"], c.user, query, target, title)
 
 
-async def _find_work(c: fs.Ctx, node: dict[str, Any], key: str, path: str) -> Work:
-    return _pick(await asyncio.to_thread(source_list.works, node["project_id"], c.user), node, key, path)
+async def _find_work(c: fs.Ctx, node: dict[str, Any], key: str, path: str, package: str = "") -> Work:
+    return _pick(await _works(c, node, package), node, key, path)
 
 
 async def _fetch(c: fs.Ctx, node: dict[str, Any], work: Work, query: str = "") -> dict[str, Any]:
@@ -254,15 +272,16 @@ async def _copy(c: fs.Ctx, node: dict[str, Any], work: Work, file: str, to: str)
     return {"key": done["key"], "file": _agent_path(goal, done["path"]), "added": done["added"]}
 
 
-async def _note(c: fs.Ctx, node: dict[str, Any], work: Work, quote: str, note: str, page: int, label: str) -> dict[str, Any]:
+async def _note(c: fs.Ctx, node: dict[str, Any], work: Work, quote: str, note: str, page: int, label: str, quoted: bool, package: str) -> dict[str, Any]:
     pid, pdf = node["project_id"], _pdf(work)
     path, _ = await asyncio.to_thread(sources.pdf_path, pid, c.user, pdf["id"])
     info = await asyncio.to_thread(pdf_text.read, path, page or 1, page)
     for n, text in info["text"].items():
         if at := pdf_text.locate(text, quote):
-            mark = router.NewMark(quote=" ".join(quote.split()), note=note, label=label or info["labels"][n - 1][:20] or str(n), spots=[router.Spot(page=n, start=at[0], end=at[1], text=text[at[0]:at[1]])])
+            mark = router.NewMark(quote=" ".join(quote.split()), note=note, label=label or info["labels"][n - 1][:20] or str(n), spots=[router.Spot(page=n, start=at[0], end=at[1], text=text[at[0]:at[1]])],
+                                  quoted=quoted, package_id=package)
             done = await asyncio.to_thread(router.add_mark, pid, pdf["id"], mark, fs.fake_request(c.user), c.user)
-            return {"id": done["id"], "page": n, "label": done["label"], "quote": done["quote"], "note": done["note"]}
+            return {"id": done["id"], "page": n, "label": done["label"], "quote": done["quote"], "note": done["note"], **({"proposal": package, "revision": done["package"]["revision"]} if package else {})}
     raise fs.err(404, "not_found", "The PDF does not have this passage", hint="quote words of one page as sources(action='text') shows them")
 
 
@@ -278,28 +297,85 @@ async def _restore(c: fs.Ctx, node: dict[str, Any], trash_id: str) -> dict[str, 
     return {"restored": done["name"]}
 
 
-async def _mark_source(c: fs.Ctx, node: dict[str, Any], mark_id: str) -> str:
-    for s in (await asyncio.to_thread(sources.list_all, node["project_id"], c.user))["sources"]:
-        if any(m["id"] == mark_id for m in s["marks"]):
-            return str(s["id"])
-    raise fs.err(404, "not_found", "No such note")
+async def _suggest(c: fs.Ctx, node: dict[str, Any], action: str, source: str, query: str, title: str, file: str, to: str, package: str) -> dict[str, Any]:
+    """add, rename and remove as a proposal: they change nothing but texts."""
+    from backend import mcp_review
+
+    pid, nodes = node["project_id"], await asyncio.to_thread(_view, c, node, package)
+    bibs = await asyncio.to_thread(_bibs, c, nodes)
+    out: dict[str, Any] = {}
+    new: dict[str, str] = {}  # canonical path -> text
+    if action == "add":
+        if not query and not title:
+            raise fs.err(400, "bad_request", "query (DOI, arXiv ID, ISBN or an id from sources find) or title is needed")
+        target = bib_append.bib_path(_file(node, file) or next(iter(await asyncio.to_thread(source_list.bib_files, pid)), "") or next(iter(bibs), "references.bib"))
+        key, path, entry = (await cite_project.plan(pid, query, target, title))({p: t.encode() for p, t in bibs.items()})
+        out = {"key": key, "cite": _cite(key), "file": _agent_path(node, path), "added": entry is not None}
+        if entry is None:
+            return out
+        old = bibs.get(target, "")
+        new[_agent_path(node, target)] = old + bib_append.tail(old, entry)
+    else:
+        work = await _find_work(c, node, source, file, package)
+        entries = [e for e in work["entries"] if _file(node, file) in ("", e["path"])]
+        if not entries:
+            raise fs.err(400, "bad_request", "This PDF has no entry yet", hint="removing or renaming it needs a key with direct editing")
+        if action == "remove":
+            if len(entries) > 1:
+                raise fs.err(409, "ambiguous", "Several .bib files have this source", hint="pass file", candidates=[_agent_path(node, e["path"]) for e in entries])
+            cut = zotero_bib.cut_entry(bibs[entries[0]["path"]], entries[0]["key"])
+            if cut is None:
+                raise fs.err(404, "not_found", "Entry not found")
+            new[_agent_path(node, entries[0]["path"])] = cut[0]
+            out = {"removed": work["name"]}
+        else:
+            if not title and not to:
+                raise fs.err(400, "bad_request", "title, or to (a new citation key), is needed")
+            if title:
+                for e in entries:
+                    bibs[e["path"]] = zotero_bib.set_field(bibs[e["path"]], e["key"], "title", title) or bibs[e["path"]]
+                    new[_agent_path(node, e["path"])] = bibs[e["path"]]
+                out["title"] = title
+            if key := to.removeprefix("@"):
+                if work["pdf"] and not source_list.facts(entries[0])["doi"]:
+                    raise fs.err(409, "conflict", "Without a DOI its PDF would not follow a proposed new key", hint="a key with direct editing can change it")
+                texts = bibs | {n["name"]: fs.text_of(c, n) for n in nodes.values() if n["kind"] == "file" and n["name"].lower().endswith(".typ")}
+                docs = {p: fs.text_of(c, n) for p, n in nodes.items() if n["kind"] == "doc"}
+                files, named, _ = sources.rekeyed(texts, docs, set(), entries[0]["path"], entries[0]["key"], key)
+                new |= {_agent_path(node, p): t for p, t in (files | named).items()}
+                out["key"] = key
+    ops = [{"op": "write", "path": p, "data": t.encode(), "text": True} for p, t in new.items()]
+    return {**out, **await mcp_review.propose(c, pid, ops, "" if package else f"{action.capitalize()} {out.get('key') or work['name']}"[:100], package)}
 
 
 async def change(c: fs.Ctx, base: str, project: str, action: str, source: str, query: str, title: str, file: str, to: str,
-                 quote: str, note: str, page: int, label: str, id: str) -> dict[str, Any]:
+                 quote: str, note: str, page: int, label: str, id: str, quoted: bool = False, package: str = "") -> dict[str, Any]:
     from backend.mcp_render import _link
     from backend.routers import transfer
 
     node = _node(c, project)
     pid, req = node["project_id"], fs.fake_request(c.user)
-    if action in ("edit_note", "delete_note"):  # like comments: whoever may read the project may write notes
-        owner = await _mark_source(c, node, id)
+    if action in ("edit_note", "delete_note", "accept_note"):  # like comments: whoever may read the project may write notes
+        home = await asyncio.to_thread(sources.mark_home, pid, c.user, id)
+        if home is None:
+            raise fs.err(404, "not_found", "No such note")
+        owner = home[0]
+        if action == "accept_note":
+            fs.need_write(node)
+            if c.mode != "direct":
+                raise fs.err(403, "forbidden", "Requires direct editing rights")
+            done = await asyncio.to_thread(router.accept_mark, pid, owner, id, req, c.user)
+            return {"id": id, "package": home[1], "revision": done["package"]["revision"], "open": done["package"]["open"]}
         if action == "delete_note":
             return await asyncio.to_thread(router.delete_mark, pid, owner, id, req, c.user)
         done = await asyncio.to_thread(router.update_mark, pid, owner, id, router.MarkChange(note=note), req, c.user)
         return {"id": id, "note": done["note"]}
     if action == "note":
-        return await _note(c, node, await _find_work(c, node, source, file), quote, note, page, label)
+        return await _note(c, node, await _find_work(c, node, source, file, package), quote, note, page, label, quoted, package)
+    if action in ("add", "rename", "remove") and (package or fs._proposing(c, {**node, "kind": "doc"})):
+        return await _suggest(c, node, action, source, query, title, file, to, package)
+    if package:
+        raise fs.err(400, "bad_request", "In a proposal: add, rename, remove, note", hint="PDFs, moves and copies change live; leave out package")
     if action == "copy":  # only its goal must be writable
         return await _copy(c, node, await _find_work(c, node, source, file), file, to)
     _need_direct(c, node)

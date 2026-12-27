@@ -54,7 +54,7 @@ test('session edits remap every comment range, including popover targets keyed w
   const target = { doc: 'd1', from: 10, to: 14 } // newBox keeps a posting comment under the object key it stored while awaiting the POST
   commentRanges.set(target, target)
   const s = { files: new Map([['current', file]]), commentRanges, original: false, busy: false, dirty: false, previewRevision: 0 }
-  const c = vm.createContext({ mainThreads: null, window: { changeSession: s }, docId: 'd1', activeFile: '', threads: [{ id: 'comment-old', package_id: 'pkg' }, { id: 'c-new', package_id: 'pkg', a: 4, b: 8 }], popAnchor: null,
+  const c = vm.createContext({ mainThreads: null, commentScope: () => '', window: { changeSession: s }, docId: 'd1', activeFile: '', threads: [{ id: 'comment-old', package_id: 'pkg' }, { id: 'c-new', package_id: 'pkg', a: 4, b: 8 }], popAnchor: null,
     sessionKey: () => 'current', sessionCurrent: () => ({ kind: 'document', doc_id: 'd1' }),
     getT: () => cs.apply(EditorState.create({ doc: base }).doc).toString(),
     queueRender: () => {}, queueMicrotask: () => {}, sessionStash: () => {},
@@ -67,7 +67,7 @@ test('session edits remap every comment range, including popover targets keyed w
   vm.runInContext(pkg.slice(pkg.indexOf('function sessionRecord'), pkg.indexOf('async function sessionActivate')), c)
   c.sessionRecord(cs)
   assert.deepEqual(commentRanges.get('comment-old'), { doc: 'd1', from: 5, to: 9 })
-  assert.deepEqual({ ...commentRanges.get('c-new') }, { doc: 'd1', from: 7, to: 11 })
+  assert.deepEqual({ ...commentRanges.get('c-new') }, { doc: 'd1', path: '', from: 7, to: 11 })
   assert.deepEqual(commentRanges.get('other-doc'), { doc: 'd2', from: 2, to: 6 })
   assert.equal(commentRanges.get(target), target) // object-keyed entry keeps its key and its value is the same mutated object
   assert.deepEqual(commentRanges.get(target), { doc: 'd1', from: 13, to: 17 })
@@ -267,14 +267,14 @@ test('review comments are stashed locally and publish the latest text at their d
   const pkg = fs.readFileSync('web/js/features/zz-change-packages.js', 'utf8')
   const session = { files: new Map([['d1', { content: 'Header\nbefore revised text after' }]]), draftComments: [] }
   let stashed = 0
-  const c = vm.createContext({ mainThreads: null, user: 'author', crypto: { randomUUID: () => 'test' },
+  const c = vm.createContext({ mainThreads: null, commentScope: () => '', user: 'author', crypto: { randomUUID: () => 'test' },
     api: () => assert.fail('an unsent comment must not call the live comment API'),
     sessionStash: () => stashed++, paintSuggestionControls() {}, sessionKey: f => f.doc_id })
   vm.runInContext(pkg.slice(pkg.indexOf('async function postReviewComment'), pkg.indexOf('function sessionRecord')), c)
   await c.postReviewComment(session, 'd1', { anchor: 1, quote: 'before original text', anchor_quote: 'before original text', text: '  Note  ' }, { from: 7, to: 26 })
   assert.equal(stashed, 1)
   const payload = c.sessionDraftComments(session)[0]
-  assert.deepEqual({ ...payload }, { client_id: 'draft-comment-test', doc_id: 'd1', anchor: 2, quote: 'before original text',
+  assert.deepEqual({ ...payload }, { client_id: 'draft-comment-test', doc_id: 'd1', path: '', anchor: 2, quote: 'before original text',
     anchor_quote: 'before revised text', text: 'Note', parent_id: undefined })
 })
 
@@ -504,7 +504,7 @@ test('replies to an unsent draft thread stay on that thread', () => {
 })
 
 test('an unsent proposal keeps one change per comment: text and done state combine, the live state withdraws', async () => {
-  const c = vm.createContext({ mainThreads: null, user: 'u', crypto: { randomUUID: () => 'x' }, sessionStash() {}, paintSuggestionControls() {} })
+  const c = vm.createContext({ mainThreads: null, commentScope: () => '', user: 'u', crypto: { randomUUID: () => 'x' }, sessionStash() {}, paintSuggestionControls() {} })
   vm.runInContext(source.slice(source.indexOf('function proposeCommentChange'), source.indexOf('function saveCommentChange')), c)
   const s = { draftComments: [] }, live = { id: 'c', text: 'old', resolved: 0 }
   const change = () => JSON.stringify(s.draftComments.map(x => [x.replaces_id, x.text, x.resolve, x.deleted, x.base]))
