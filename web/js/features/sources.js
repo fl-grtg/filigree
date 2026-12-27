@@ -14,7 +14,8 @@ async function srcProjectEntries(fresh = false) { // of every .bib file as it is
   const paths = lastFiles.filter(f => /\.bib$/i.test(f.path))
   const texts = await Promise.all(paths.map(async f => {
     if (f.path === activeFile) return getT()
-    if (window.changeSession) return cachedText(f.path)
+    const s = window.changeSession, staged = s?.files.get(sessionKey({ kind: 'file', path: f.path }))
+    if (staged) return (s.original ? staged.base : staged.content) || ''
     const held = srcTexts.get(f.path)
     if (held && held.version === f.version && held.project === docProject) return held.text
     const project = docProject, { text, version } = await fileRead(f.path)
@@ -90,6 +91,7 @@ function showBibSources(path) { // the panel, with only this file when there are
 }
 async function openSourceEntry(entry) { // its details
   if (!await openBibAt(entry.path, entry.at) || activeFile !== entry.path) return
+  if (bibHeld() && bibShown() === entry.path + '|' + entry.at && bibFace(activeFile)?.entry?.key === entry.key) return autoCloseDrawer() // one already writes in it
   bibQuery = ''; bibRaw = false; bibModes.delete(bibIdentity)
   window.refreshBibAfterSync?.(entry.key, entry.at)
   autoCloseDrawer()
@@ -269,7 +271,7 @@ function srcMenuItems(entry, pdf, row = null) { // one menu for the row (row), t
   items.push(...all.map(e => ({ label: all.length > 1 ? t('sources.showEntryIn', { file: e.path }) : t('sources.showEntry'), icon: navIcons.citations, shows: e.path, run: () => openSourceEntry(e) })))
   const mine = srcMayAdd() ? all.filter(e => !srcLink(e)) : []
   if (all.length && !entry.wrong) {
-    const from = all[0], near = srcMayAdd() ? srcBibs().filter(p => !all.some(e => e.path === p)) : [], away = projects.filter(p => p.id !== docProject && projectEditable(p))
+    const from = all[0], near = srcMayAdd() ? srcBibs().filter(p => !all.some(e => e.path === p)) : [], away = window.changeSession ? [] : projects.filter(p => p.id !== docProject && projectEditable(p))
     const goals = run => { // the other .bib files here, then the other projects; one with several .bib files asks which
       const list = [...near.map(to => ({ label: to, run: () => run({ to }) })), ...near.length && away.length ? [{ sep: true }] : [], ...away.map(p => {
         const bibs = (p.files || []).filter(f => /\.bib$/i.test(f.path) && !f.zotero).map(f => f.path), go = to => run({ to_project: p.id, to }, p.title)
@@ -287,10 +289,12 @@ function srcMenuItems(entry, pdf, row = null) { // one menu for the row (row), t
     { label: t('sources.replace') + ' …', icon: ICO_PUT, run: () => pickSourcePdf({ ...entry ? srcFacts(entry) : { key: pdf.key, doi: pdf.doi, title: pdf.title }, source_id: pdf.id }) },
     !entry && { label: t('sources.moveTo'), icon: ICO_LINK, run: async () => { const entries = await srcProjectEntries(); chooseSource(entries, e => assignSourcePdf(pdf, e, entries), !entry && srcMayAdd() ? { title: pdf.title } : null) } },
     { label: t('sources.removePdf'), icon: ICO_NO_PDF, run: () => removeSource(null, pdf) }].filter(Boolean))
+  if (window.changeSession && entry && bibShown() && entry.path === activeFile && !srcLocked(entry)) items.push({ label: t('sources.remove'), icon: ICO_TRASH, danger: true, run: () => deleteBibEntry(entry) })
   if (paper.length) items.push(...entry ? [{ label: pdf ? 'PDF' : t('sources.addPdf'), icon: pdf ? ICO_FILE_PDF : ICO_PUT, submenu: plain(paper) }] : [{ sep: true }, ...paper]) // a PDF without an entry has nothing else
   if (mine.length) items.push({ sep: true }, ...mine.map(e => ({ label: all.length > 1 ? t('sources.removeFrom', { file: e.path }) : t('sources.remove'), icon: ICO_TRASH, danger: true, run: () => removeSource(e, pdf) })))
   return items
 }
+const srcMayPropose = () => !!window.changeSession && !window.changeSession.original && cm.state.facet(EditorView.editable) && !!srcBibs().length // a source as part of a proposal
 const srcBibs = () => lastFiles.map(f => f.path).filter(zoteroCiteTarget) // the .bib files one may write a source into
 async function moveSource(entry, to) { // into another .bib file; its PDF, notes and citations stay
   const project = docProject, shown = activeFile === entry.path && bibFace(activeFile)?.entry?.key === entry.key
@@ -321,6 +325,7 @@ async function copySource(entry, goal, name = '') { // its PDF and one's own not
 }
 const srcTwins = entry => srcEntries && !tplName ? srcSiblings({ ...entry, path: activeFile }).filter(e => !srcSame(e, { key: entry.key, path: activeFile }) && !srcLocked(e) && !e.wrong) : [] // the same work in the other .bib files
 async function titleTwins(twins, title) { // one work has one title: with two it would fall apart into two sources
+  if (window.changeSession) return // these are written at once
   const plain = srcPlain(title), project = docProject
   try {
     for (const e of twins) if (plain && srcPlain(e.title) !== plain) { await api('PUT', `/api/projects/${project}/source-pdfs/names`, { path: e.path, key: e.key, name: plain }); e.title = plain }
@@ -330,6 +335,7 @@ async function titleTwins(twins, title) { // one work has one title: with two it
 async function renameSource(entry, pdf, head = null) { // in its row, or in the top bar (head); this is the title in the .bib file
   try {
     entry ||= srcEntryOf(await srcProjectEntries(), pdf.id)
+    if (window.changeSession && entry) { await openSourceEntry(entry); bibPanel.querySelector('.bibTitle .bibPiece')?.focus(); return } // part of the proposal, so not from the list
     const rowOf = () => { const ids = [pdf?.id, ...entry ? srcSiblings(entry).map(e => e.path + '|' + e.key) : []]; return [...srcList.querySelectorAll('.srcRow')].find(r => ids.includes(r.dataset.item)) }
     if (!srcOn && !head) window.setSide(false, false, 'sources')
     if (!srcEntries && !head) { clearTimeout(srcTimer); await loadSources() }
@@ -360,7 +366,7 @@ function paintSources(now = false) {
   if (!srcEntries || !srcOn || srcList.querySelector('.renameInput')) return // renameSource() paints when it is done
   const q = srcQuery.value.trim(), words = q.toLowerCase().split(/\s+/).filter(Boolean)
   $('srcQClear').hidden = !srcQuery.value
-  $('srcAdd').hidden = !srcMayAdd() && !srcMayAttach()
+  $('srcAdd').hidden = !srcMayAdd() && !srcMayAttach() && !srcMayPropose()
   const files = [...new Set(srcEntries.map(e => e.path))]
   const sig = JSON.stringify([q, srcEntries, srcEntries.map(e => !!bibDraft(e)), srcCited, srcPdfRev, docProject, [...srcBusy], langCur, srcMayAttach(), srcMayCite(), srcMayAdd(), Object.values(srcPicks).map(s => [...s]), isSourceTab(activeFile) && activeFile, bibShown(), files.map(f => srcLink({ path: f }))])
   if (sig === srcSig && !now) return
@@ -423,5 +429,8 @@ $('srcQClear').onclick = () => { srcQuery.value = ''; paintSources(); srcQuery.f
 $('srcSearch').onsubmit = e => e.preventDefault()
 $('srcAdd').onclick = e => {
   e.stopPropagation()
-  if (srcMayAdd()) openPaperSearch(); else pickSourcePdf()
+  if (srcMayAdd()) return openPaperSearch()
+  if (!srcMayPropose()) return pickSourcePdf()
+  const into = async add => { if (!srcBibs().includes(activeFile) && !await openBibAt(srcBibs()[0], 0)) return; if (bibRaw) bibSwitch.click(); add() }
+  window.showMenuAt($('srcAdd'), [{ label: t('cite.title') + ' …', run: () => into(openCiteLookup) }, { label: t('editor.newEntry'), run: () => into(() => bibAddEntry?.()) }, ...srcMayAttach() ? [{ label: t('sources.uploadPdf') + ' …', run: () => pickSourcePdf() }] : []], 'right')
 }

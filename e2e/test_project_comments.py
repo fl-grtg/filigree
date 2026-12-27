@@ -73,7 +73,7 @@ def test_review_structured_files(page):
         page.locator("#reviewList .cRow", has_text=path).click()
         expect(page.locator("#pop")).to_contain_text(path)
         expect(page.locator("#pop")).to_be_visible()
-        expect(page.locator("#commentPopTitle")).to_contain_text("Line 2")
+        expect(page.locator("#commentPopTitle")).to_contain_text("Title" if path == "refs.bib" else "Line 2")
 
 
 def test_comment_on_text_files(page):

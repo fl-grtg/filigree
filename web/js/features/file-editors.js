@@ -1,6 +1,7 @@
 const fileLanguages = { typ: projectTypst, json: CMV.json(), yaml: CMV.yaml(), yml: CMV.yaml(), xml: CMV.xml(), csl: CMV.xml(), toml: CMV.StreamLanguage.define(CMV.toml) }
 const fileStatus = el('div', 'fileStatus'); fileStatus.hidden = true; $('leftCol').insertBefore(fileStatus, $('editWrap'))
 const bibPanel = el('div', 'bibEditor'); bibPanel.hidden = true; $('editWrap').append(bibPanel)
+const bibBarBox = el('div'); bibBarBox.id = 'bibBar'; bibBarBox.hidden = true; $('tools').after(bibBarBox) // the bar of the details, in the place of the text's toolbar
 const emptyFileLanguage = []
 let bibEditing = false
 let bibQuery = ''
@@ -295,13 +296,14 @@ function paintBib() {
   $('cmWrap').hidden = !bibRaw
   bibPanel.hidden = bibRaw
   const alone = bibAlone() // the Sources panel is the list
-  if (alone) paintBibBar()
   const source = getT(), locked = alone && srcLocked({ path: activeFile }), editable = cm.state.facet(EditorView.editable) && !locked
-  const proposal = window.changeSession?.files.get(sessionKey(sessionCurrent())) || null, original = !!window.changeSession?.original
+  const proposal = window.changeSession?.files.get(sessionKey(sessionCurrent())) || null, original = window.changeSession ? !!window.changeSession.original : null
+  if (alone && proposal) bibToChange(proposal)
+  if (alone) paintBibBar()
   if (source === bibSource && alone === bibWasAlone && editable === bibEditable && proposal === bibProposal && original === bibOriginal) return
   if (alone && bibWasAlone && editable === bibEditable && source !== bibSource && bibSource !== null && bibCm?.follow()) { bibSource = source; paintBibBar(); paintTabs(); srcFollow(); return }
   if (alone && bibWasAlone && bibHeld() && editable) { bibLate = true; return } // not under someone's hands
-  bibLate = false; bibCm = null
+  bibLate = false; bibCm = null; bibBarBox.querySelector('.bibState')?.replaceChildren()
   const listScroll = bibPanel.querySelector('.bibEntries')?.scrollTop || 0
   bibSource = source; bibWasAlone = alone; bibEditable = editable; bibProposal = proposal; bibOriginal = original; bibPanel.replaceChildren()
   if (alone) { bibPicked.set(activeFile, bibSelected); paintBibBar(); paintTabs(); srcFollow() }
@@ -391,7 +393,7 @@ function paintBib() {
   }
   bibAddEntry = () => {
     const identity = bibIdentity
-    const host = (!bibRaw && bibPanel.querySelector('.bibList')) || bibTools
+    const host = (!bibRaw && (bibPanel.querySelector('.bibList') || bibBarBox.querySelector('.bibState'))) || bibTools
     bibInlinePrompt(host, 'author2026', t('editor.entryKey'), 100, key => {
       if (identity !== bibIdentity || !cm.state.facet(EditorView.editable)) return
       const clean = key.replace(/[^\w:.-]/g, '_')
@@ -452,7 +454,7 @@ function paintBib() {
   if (!entry) { const empty = el('div', 'bibEmpty'); empty.append(el('p', null, t('editor.emptyEntries'))); if (editable && (tplName || !window.projectZoteroLink?.(docProject, activeFile))) { const find = el('button', 'btn', t(alone ? 'sources.addSource' : 'cite.title')); find.onclick = () => alone ? openPaperSearch() : openCiteLookup(); empty.append(find) } formInner.append(empty); return }
   if (locked) formInner.append(el('p', 'bibLocked', t('sources.ofZotero')))
   if (entry.invalid || alone && (bibAsText || bibDraft(entry))) { bibEntryText(formInner, entry, editable); return }
-  const labels = new Map([
+  const labels = bibLabels = new Map([
     ['title', t('editor.field_title')], ['author', t('editor.field_author')], ['year', t('editor.field_year')], ['date', t('editor.field_date')],
     ['doi', t('editor.field_doi')], ['url', t('editor.field_url')], ['editor', t('editor.field_editor')], ['booktitle', t('editor.field_booktitle')],
     ['publisher', t('editor.field_publisher')], ['journaltitle', t('editor.field_journal')], ['journal', t('editor.field_journal')],
@@ -775,10 +777,11 @@ function bibFace(k) { // the source whose details the tab of a .bib file shows: 
   return bibFaces.get(k)
 }
 const bibFaces = new Map()
+let bibLabels = new Map() // names of the fields as people read them
 function paintBibBar() { // the bar of the paper, with the details switched on
-  const face = bibFace(activeFile), old = bibPanel.querySelector('.srcBar')
+  const face = bibFace(activeFile), old = bibBarBox.firstElementChild
   if (!face?.entry) return old?.remove()
-  const { entry, pdf } = face, sig = [entry.path, entry.key, entry.at, pdf?.id, langCur, srcMayAttach(), bibAsText, !!bibDraft(entry), !!entry.wrong].join('|')
+  const { entry, pdf } = face, sig = [entry.path, entry.key, entry.at, pdf?.id, langCur, srcMayAttach(), bibAsText, !!bibDraft(entry), !!entry.wrong, bibReviewSig()].join('|')
   if (old?.dataset.sig === sig) return
   const bar = el('div', 'srcBar'), end = el('div', 'srcSizes'), more = icoBtn('ibtn', ICO_MORE)
   bar.dataset.sig = sig
@@ -788,7 +791,8 @@ function paintBibBar() { // the bar of the paper, with the details switched on
     const now = bibFace(activeFile), link = now?.entry && srcLink(now.entry)
     if (now?.entry) window.showMenuAt(more, [...srcMenuItems(now.entry, now.pdf).filter(item => item.shows !== activeFile), ...link ? [{ sep: true }, { label: t('zotero.syncNow'), run: () => window.syncZoteroFile(docProject, activeFile) }, ...window.zoteroMenuItems(docProject, activeFile)] : []], 'right')
   }
-  const ways = pdf || !srcMayAttach() ? [] : srcPdfWays(entry).filter(i => !i.disabled)
+  end.append(...bibReviewButtons())
+  const ways = pdf || !srcMayAttach() || window.changeSession ? [] : srcPdfWays(entry).filter(i => !i.disabled)
   if (!entry.wrong || entry.wrong.kind === 'double') {
     const code = icoBtn('ibtn', svgI('<path d="M6 3c-1.700 0-2 .7-2 2v1.400C4 7.400 3.500 8 2.600 8 3.500 8 4 8.600 4 9.600V11c0 1.300.3 2 2 2M10 3c1.700 0 2 .7 2 2v1.400c0 1 .5 1.600 1.400 1.600-.9 0-1.400.6-1.400 1.600V11c0 1.300-.3 2-2 2"/>'))
     code.type = 'button'; code.title = 'BibTeX'; code.setAttribute('aria-label', code.title); code.setAttribute('aria-pressed', String(bibAsText || !!bibDraft(entry)))
@@ -801,10 +805,11 @@ function paintBibBar() { // the bar of the paper, with the details switched on
     get.type = 'button'; get.onclick = e => { e.stopPropagation(); ways.length > 1 ? window.showMenuAt(get, ways, 'right') : ways[0].run() }
     end.append(get)
   }
-  end.append(more); const state = el('div', 'bibState')
+  end.append(more); const state = el('div', 'bibState'), steps = bibSteps()
+  if (steps) end.prepend(steps)
   if (bibCm) state.append(bibCm.foot)
   bar.classList.add('bibBar'); bar.append(state, end)
-  if (old) old.replaceWith(bar); else bibPanel.prepend(bar)
+  bibBarBox.replaceChildren(bar)
 }
 let bibAsText = false // like the details themselves: stays on from source to source
 let bibGo = '' // the .bib file whose source is being opened
@@ -813,11 +818,7 @@ async function openBibAt(path, at) { // the details of one source: the number of
   bibPicked.set(path, at); bibGo = path
   try { return await switchTab(path) } finally { bibGo = '' }
 }
-async function openBibText(path) { // a comment stands at a line, so only it still shows the file itself
-  bibGo = path
-  try { return await switchTab(path) } finally { bibGo = '' }
-}
-const bibAlone = () => !tplName && !!srcProject && srcProject === docProject && !window.changeSession
+const bibAlone = () => !tplName && !!srcProject && srcProject === docProject
 async function rekeySource(key, next) { // of the open .bib file, with every citation of it in the project
   const project = docProject, path = activeFile, doc = docId
   if (!await flushTab()) throw new Error(t('nav.stale'))
@@ -925,8 +926,8 @@ function syncFileToolbar(ext) {
   toolIcon(gridSwitch, csvRaw ? 'editor.cells' : 'editor.source', csvRaw ? 'cells' : 'source')
   toolIcon(gridClear, 'editor.clearCell', 'clear'); gridClear.disabled = !editable; gridClear.hidden = csvRaw
   toolIcon(bibSwitch, bibRaw ? 'editor.entries' : 'editor.source', bibRaw ? 'entries' : 'source')
-  const alone = bib && bibAlone() // sources are added in their panel; the text of the file only shows where a comment leads to it
-  bibSwitch.hidden = alone && !bibRaw; bibNew.hidden = alone
+  const alone = bib && bibAlone() // sources are added in their panel; the text of the file only shows for a comment between them
+  bibSwitch.hidden = alone && !bibRaw && !bibLostEntries(); bibNew.hidden = alone
   toolIcon(bibNew, 'editor.newEntry', 'new'); bibNew.disabled = !editable
   const projectBib = bib && !tplName && !!docProject && !!activeFile && !window.changeSession // Zotero writes go live, past a change package
   const zlink = projectBib ? window.projectZoteroLink?.(docProject, activeFile) : null
@@ -935,7 +936,7 @@ function syncFileToolbar(ext) {
     toolIcon(bibZoteroAdd, 'zotero.importCitation', 'zotero')
     bibZoteroAdd.disabled = !editable
   }
-  toolIcon(bibLookup, 'cite.title', 'lookup'); bibLookup.disabled = !editable; bibLookup.hidden = alone || !tplName && !!window.projectZoteroLink?.(docProject, activeFile) // also in a proposal, which cannot change a Zotero mirror
+  toolIcon(bibLookup, 'cite.title', 'lookup'); bibLookup.disabled = !editable; bibLookup.hidden = alone || !tplName && !!window.projectZoteroLink?.(docProject, activeFile)
   bibSync.hidden = bibZoteroMenu.hidden = !zlink
   if (zlink) {
     const busy = !!window.isZoteroSyncing?.(docProject, activeFile)

@@ -2,6 +2,8 @@
 const srcSide = $('srcSide') // the panel, filled by sources.js
 const srcFile = el('div', 'sourceFile')
 srcFile.id = 'sourceFile'; srcFile.hidden = true
+const srcBarBox = el('div') // its bar, in the place of the text's toolbar: the line of the suggestion mode stands below
+srcBarBox.id = 'paperBar'; srcBarBox.hidden = true; $('tools').after(srcBarBox)
 $('editWrap').append(srcFile)
 let srcInto = {} // { project, path }: the .bib file chosen for new sources
 let srcTitles = {} // key -> title in the .bib files

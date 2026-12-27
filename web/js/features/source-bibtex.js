@@ -3,7 +3,7 @@
 const BIB_DRAFTS_KEY = 'typst_bib_drafts'
 let bibCm = null // { view, follow, faulty } of the editor on screen
 const bibDrafts = (() => { try { return new Map(JSON.parse(localStorage.getItem(BIB_DRAFTS_KEY) || '[]')) } catch { return new Map() } })()
-const bibSlot = (path, key) => [user, docProject || docId, path, key].join('|')
+const bibSlot = (path, key) => [user, docProject || docId, path, key, ...window.changeSession ? ['draft'] : []].join('|')
 const bibDraft = entry => entry?.key && bibDrafts.get(bibSlot(entry.path || activeFile, entry.key)) // its text while it cannot be saved, '' or undefined without
 function setBibDraft(slot, text) {
   if (text ? bibDrafts.get(slot) === text : !bibDrafts.has(slot)) return
@@ -40,7 +40,13 @@ function bibEntryText(host, entry, editable) {
     },
     provide: f => EditorView.decorations.from(f)
   })
-  const text = () => view.state.doc.toString()
+  const noted = StateEffect.define()
+  const noteField = StateField.define({
+    create: () => Decoration.none,
+    update(marks, tr) { marks = marks.map(tr.changes); for (const e of tr.effects) if (e.is(noted)) marks = e.value; return marks },
+    provide: f => EditorView.decorations.from(f)
+  })
+  const text = () => view.state.doc.toString(), same = () => text() === was.trim() // else its places are not those of the file
   const write = value => {
     const now = getT(), at = now.slice(entry.from, entry.from + was.length) === was ? entry.from : now.indexOf(was)
     if (at < 0) { said.textContent = t('nav.stale'); return false }
@@ -61,9 +67,10 @@ function bibEntryText(host, entry, editable) {
     return !wrong
   }
   const typed = () => {
+    if (window.changeSession) paintBibMarks()
     if (!check(true)) return setBibDraft(slot, text().trim() === was.trim() ? '' : text())
     setBibDraft(slot, '')
-    const value = text(), next = parseBib(value)[0], late = bibAlone() && key && next.key !== key // the citations follow the new key, so not with each letter
+    const value = text(), next = parseBib(value)[0], late = bibAlone() && !window.changeSession && key && next.key !== key // the citations follow the new key, so not with each letter
     if (!write(late ? value.slice(0, next.keyFrom) + key + value.slice(next.keyTo) : value)) return
     if (!key) { key = next.key; bibAsText = true; paintBibBar() } // repaired: it stays open while one types
   }
@@ -71,7 +78,7 @@ function bibEntryText(host, entry, editable) {
     if (moving || !key || !box.isConnected || bibTextWrong(text(), others())) return
     titleTwins(twins, bibField(parseBib(text())[0], 'title')?.value)
     const next = parseBib(text())[0].key
-    if (next === key || !bibAlone()) return
+    if (next === key || !bibAlone() || window.changeSession) return
     moving = rekeySource(key, next).then(() => { bibCm = null; bibSource = null; paintBib() }, e => { foot.hidden = false; drop.hidden = true; said.textContent = bibKeyWrong(e, key) }).finally(() => { moving = null })
   }
   const set = value => { setting = true; try { view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } }) } finally { setting = false } check() }
@@ -79,7 +86,8 @@ function bibEntryText(host, entry, editable) {
     keymap.of([{ key: 'Tab', run: v => acceptCompletion(v) || nextSnippetField(v) || (v.state.selection.main.empty ? (v.dispatch(v.state.replaceSelection('  '), { userEvent: 'input', scrollIntoView: true }), true) : indentMore(v)), shift: v => prevSnippetField(v) || indentLess(v) }]),
     lineNumbers(), cmHistory(), drawSelection(), highlightSpecialChars(), closeBrackets(), bracketMatching(), autocompletion({ override: [bibWords] }),
     keymap.of([...defaultKeymap, ...historyKeymap]), EditorView.lineWrapping, EditorState.tabSize.of(2), indentUnit.of('  '),
-    EditorView.decorations.compute(['doc'], bibInk), faultField, EditorView.editable.of(editable), EditorView.contentAttributes.of({ 'aria-label': 'BibTeX', spellcheck: 'false' }),
+    EditorView.decorations.compute(['doc'], bibInk), faultField, noteField,
+     EditorView.editable.of(editable), EditorView.contentAttributes.of({ 'aria-label': 'BibTeX', spellcheck: 'false' }),
     EditorView.updateListener.of(u => {
       if (u.docChanged && !setting) queueMicrotask(typed) // not inside the update itself
       if (u.focusChanged) { if (u.view.hasFocus) twins = srcTwins(entry); else left() }
@@ -90,6 +98,30 @@ function bibEntryText(host, entry, editable) {
   drop.title = t('sources.dropDraft'); foot.append(said, drop); host.append(box, foot); check()
   bibCm = {
     view, entry, foot,
+    lineAt(at) { // the line that shows this place of the file
+      const node = view.domAtPos(Math.max(0, Math.min(at - entry.from, view.state.doc.length))).node
+      return (node.nodeType === 1 ? node : node.parentElement).closest('.cm-line') || box
+    },
+    marked() { // what a comment is put on: the marked text, else the field the cursor is in
+      const s = view.state.selection.main, now = parseBib(getT())[bibSelected]
+      if (!same() || !now) return null
+      if (!s.empty) return { from: entry.from + s.from, to: entry.from + s.to }
+      const field = bibFieldAt(now, entry.from + s.from, entry.from + s.from)
+      return field && bibWhole(now, { dataset: { field: field.name } })
+    },
+    notes(list, old) { // the marked words; old: the entry before the proposal
+      const end = view.state.doc.length, at = n => Math.max(0, Math.min(n - entry.from, end))
+      const mark = (cls, from, to, id = '') => Decoration.mark({ class: cls, attributes: { 'data-note': String(id) } }).range(from, to)
+      const all = same() ? list.filter(r => at(r.from) < at(r.to)).map(r => mark('bibNoted', at(r.from), at(r.to), r.th?.id)) : []
+      if (old != null) all.push(...bibDiff(old.trim(), text()).map(r => mark('bibAltered', r.from, r.to)))
+      queueMicrotask(() => { if (box.isConnected) view.dispatch({ effects: noted.of(Decoration.set(all.filter(r => r.to <= view.state.doc.length), true)) }) }) // not inside an update
+    },
+    spotAt(target) {
+      const node = target.closest('.bibNoted, .bibAltered'), id = node?.closest('.bibNoted')?.dataset.note || node?.querySelector('.bibNoted')?.dataset.note
+      const th = id && threads.find(x => String(x.id) === id)
+      if (th) return { th, node }
+      return node?.matches('.bibAltered') || node?.closest('.bibAltered') ? { node, change: () => openSessionLine(lineOf(entry.from + view.posAtDOM(node)), null, [node.closest('.cm-line')]) } : null
+    },
     faulty: () => bibDrafts.has(slot),
     follow() { // someone else changed the file: the cursor stays; true when this entry is still here
       if (!box.isConnected || slot !== bibSlot(activeFile, entry.key)) return false
@@ -103,5 +135,6 @@ function bibEntryText(host, entry, editable) {
       return true
     }
   }
-  if (bibAlone()) bibPanel.querySelector('.srcBar .bibState')?.replaceChildren(foot) // in the bar, not in the way of the text
+  if (bibAlone()) bibBarBox.querySelector('.bibState')?.replaceChildren(foot) // in the bar, not in the way of the text
+  paintBibMarks()
 }

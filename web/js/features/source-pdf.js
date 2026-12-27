@@ -16,13 +16,13 @@ function projectPdf(path) { // a PDF among the project's files opens in the same
 function paintSourceFile(key) { // from updateFileView(): key of the PDF's tab on screen, '' for any other tab
   if (!key) {
     if (srcFile.hidden) return
-    srcFile.hidden = true
+    srcFile.hidden = srcBarBox.hidden = true
     if (!/\.(bib|csv|tsv)$/i.test(activeFile)) $('cmWrap').hidden = false
     return
   }
   $('cmWrap').hidden = true
   const pdf = isSourceTab(key) ? srcPdf(key) : projectPdf(key), back = srcFile.hidden
-  srcFile.hidden = false
+  srcFile.hidden = srcBarBox.hidden = false
   if (!pdf) { if (srcPdfProject !== docProject) loadSourcePdfs().catch(e => srcFile.replaceChildren(el('div', 'srcNote', e.message))); return }
   if (srcDoc?.id === pdf.id && srcDoc.version === pdf.version) {
     if (back) srcDoc.panes.scrollTop = srcDoc.top || 0
@@ -38,7 +38,7 @@ function closeSourceDoc(unlessOpen = false) { // a paper holds up to hundreds of
   srcDoc.observer?.disconnect(); srcDoc.resize?.disconnect()
   srcDoc.task?.destroy()
   srcDoc = null; srcCard = null; srcCardBox.hidden = true
-  srcFile.replaceChildren()
+  srcFile.replaceChildren(); srcBarBox.replaceChildren()
 }
 
 function srcDetailsButton(on, run) {
@@ -71,7 +71,7 @@ async function openSourceDoc(info) {
   pager.append(page, total); sizes.append(out, fit, inn); bar.append(pager, sizes, end)
   const seen = srcSeen.get(info.id) // its numbers are there from the start, so the bar stands still while the PDF loads
   page.value = seen?.label || ''; total.textContent = seen ? '/ ' + seen.last : ''; page.style.width = `calc(${seen?.size || 1}ch + 2px)`
-  srcFile.replaceChildren(bar, d.panes, srcCardBox)
+  srcBarBox.replaceChildren(bar); srcFile.replaceChildren(d.panes, srcCardBox)
   mountSourceMarks(d)
   d.panes.tabIndex = 0
   d.panes.append(el('div', 'srcNote', t('sources.opening')))

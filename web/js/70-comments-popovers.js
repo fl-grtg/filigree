@@ -534,6 +534,7 @@ function updPos() { // cursor line/column into the hover card (no aria-live: no 
 }
 const lineOf = pos => getT().slice(0, pos).split('\n').length
 function gutter() { // refresh markers: CM paints numbers itself (wrap-safe), only new marks need refresh
+  window.paintBibNotes?.() // not there yet while the page starts
   let m = new Set()
   const suggestions = new Set()
   if (docId && !tplName && !activeFile) {
@@ -586,7 +587,7 @@ function openPop(anchor, fresh, suggestion = null, focusId = null) {
   movePop()
 }
 function closePop(force) { if (!force && $('pop').classList.contains('errs') && $('pop').style.display !== 'none') return // error list: only its x closes it
-  if ($('pop').contains(document.activeElement)) try { cm.focus() } catch (e) {}; popAnchor = null; popThreadId = popHomeId = popUp = null; popDrafts.clear(); window.suggestionPopup = null; cm.contentDOM.style.paddingTop = ''; $('pop').style.display = 'none'; const c = $('cNew'); if (c) c.setAttribute('aria-expanded', 'false'); const eb = $('eBadge'); if (eb) eb.setAttribute('aria-expanded', 'false'); paintCardView() }
+  if ($('pop').contains(document.activeElement)) try { cm.focus() } catch (e) {}; popAnchor = null; popThreadId = popHomeId = popUp = null; popDrafts.clear(); window.suggestionPopup = null; cm.contentDOM.style.paddingTop = ''; $('pop').style.display = 'none'; window.paintBibMarks?.(); const c = $('cNew'); if (c) c.setAttribute('aria-expanded', 'false'); const eb = $('eBadge'); if (eb) eb.setAttribute('aria-expanded', 'false'); paintCardView() }
 const popTriggers = id => document.querySelectorAll(`[aria-controls="${id}"]`)
 function closeHeaderPops(inside = null) { // inside: keep the popover holding this element (a row menu opened from it)
   if (!inside && typeof cancelHistOpen === 'function') cancelHistOpen()
@@ -649,7 +650,7 @@ function movePop() {
   const to = target?.to ?? from
   const r = $('editWrap').getBoundingClientRect(), editor = cm.scrollDOM.getBoundingClientRect()
   const first = cm.coordsAtPos(Math.min(from, text.length)), last = cm.coordsAtPos(Math.min(to, text.length))
-  const nodes = window.suggestionPopup?.nodes || []
+  const nodes = window.suggestionPopup?.nodes || [window.bibNoteAt?.(from, to)].filter(Boolean)
   const boxes = nodes.map(connectedNode).filter(Boolean).map(node => node.getBoundingClientRect())
   if ($('cmWrap').hidden && boxes.length) {
     const anchor = boxes[0], above = Math.max(0, anchor.top - r.top - 8), below = Math.max(0, r.bottom - anchor.bottom - 8)
@@ -725,7 +726,7 @@ function renderPop() {
   if (popAnchor != null) popAnchor = Math.max(1, Math.min(cm.state.doc.lines || 1, popAnchor)) // doc shrank while open: never address a dead line
   const bar = el('div', 'bar') // fixed header: X overlaps nothing
   const title = el('span', 'barTitle'); title.id = 'commentPopTitle'
-  title.append(el('b', null, window.suggestionPopup?.label || t('comments.lineHead', { n: popAnchor })))
+  title.append(el('b', null, window.suggestionPopup?.label || window.bibNoteName?.() || t('comments.lineHead', { n: popAnchor })))
   const barActs = el('span', 'barActs')
   const x = icoBtn('ib', ICO_X); x.title = t('common.close'); x.setAttribute('aria-label', x.title); x.onclick = closePop
   bar.append(title, barActs); pop.appendChild(bar)
@@ -775,9 +776,10 @@ function newBox() {
   const selection = popFresh ? cm.state.selection.main : null
   const target = selection ? { from: selection.from, to: selection.to } : { from: cm.state.doc.line(popAnchor).from, to: cm.state.doc.line(popAnchor).from }
   const live = !pkg && (session || suggestion)
-  const from = live ? editorToSource(target.from) : target.from
-  const to = live ? editorToSource(target.to, true) : target.to
-  const source = live ? shadow : getT()
+  const file = window.sourceNotes?.(), own = file && window.sourceNoteRange(target, true)
+  const from = own ? own.from : live ? editorToSource(target.from) : target.from
+  const to = own ? own.to : live ? editorToSource(target.to, true) : target.to
+  const source = file ? file.base || '' : live ? shadow : getT()
   const anchor = source.slice(0, from).split('\n').length
   const quote = selection ? visibleSelectionQuote(target.from, target.to) : ''
   const anchorQuote = source.slice(from, to).slice(0, 500)
@@ -862,7 +864,7 @@ function commentField({ id, placeholder, ariaLabel, draft = false, value = '', m
 }
 function commentProposal() { // the session that collects comment changes: a draft, or the author's own open proposal
   const s = window.changeSession
-  return s && !s.original && (!s.package || s.package.author === user && s.package.open) ? s : null
+  return s && !s.original && !window.sourceNotes?.() && (!s.package || s.package.author === user && s.package.open) ? s : null
 }
 function commentsReadOnly() { // a completed proposal is a record
   const s = window.changeSession
@@ -923,7 +925,7 @@ function keepButton(session, doc, item, done, part) { // part: revert only that,
 }
 function threadCard(th) {
   const doc = docId, epoch = openN
-  const session = window.changeSession && !window.changeSession.original ? window.changeSession : null
+  const session = window.changeSession && !window.changeSession.original && !window.sourceNotes?.() ? window.changeSession : null
   const proposal = commentProposal() // null: actions on live comments apply live
   const fresh = () => { if (doc === docId && epoch === openN) return refresh(''); return Promise.resolve() }
   const current = () => doc === docId && epoch === openN && proposal === commentProposal()
@@ -1064,7 +1066,7 @@ function proposalComments(live, items) {
 }
 function commentPackage() {
   const s = window.changeSession
-  return s && !s.original ? s.package?.id || 'draft' : ''
+  return s && !s.original && !window.sourceNotes?.() ? s.package?.id || 'draft' : ''
 }
 let commentsSeq = 0, commentsShown = 0 // live events, polls and own refreshes overlap: an older answer never wins
 async function loadComments(force) {
@@ -1093,7 +1095,7 @@ async function loadComments(force) {
   const prevById = new Map(threads.map(th => [th.id, th]))
   lastC = s; threads = combined
   for (const th of threads) {
-    const docLen = (!th.package_id && ((activeFile && !scope) || window.suggestionDraft || session) ? shadow : getT()).length
+    const docLen = (window.sourceNotes?.() ? window.sourceNotes().base || '' : !th.package_id && ((activeFile && !scope) || window.suggestionDraft || session) ? shadow : getT()).length
     th.anchor = Math.max(1, +th.anchor || 1) // heal legacy anchor 0 -> 1
     const prev = prevById.get(th.id)
     if (prev && !th.suggestion_status && th.quote === prev.quote && th.anchor_quote === prev.anchor_quote) {
@@ -1253,6 +1255,7 @@ async function jumpThread(t) {
   let { from: a, to: b } = threadEditorRange(t)
   if (b < a) b = a
   b = Math.min(doc.length, b)
+  if (window.bibShowAt && bibShown() && !bibShowAt(a, b)) bibSwitch.click() // between the sources: only the text has this line
   cm.dispatch({ selection: { anchor: a, head: b },
     effects: EditorView.scrollIntoView(b, { y: 'center' }) })
   cm.focus()

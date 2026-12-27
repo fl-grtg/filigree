@@ -809,13 +809,154 @@ def test_a_pdf_among_the_project_files_opens_in_the_viewer(page):
     expect(page.locator("#cm")).to_be_visible()
 
 
-def test_a_comment_in_a_bib_file_opens_at_its_line(page):
+def _marks(page, kind):  # the marked words
+    return page.evaluate("kind => [...CSS.highlights.get(kind) || []].map(String)", kind)
+
+
+class _marked:  # a mark is no element: the pointer goes to its place
+    def __init__(self, page, kind, words=None):
+        self.page = page
+        wait_until(page, lambda: words in _marks(page, kind) if words else _marks(page, kind), "the mark")
+        self.at = page.evaluate(
+            "([kind, words]) => { const r = [...CSS.highlights.get(kind)].find(r => !words || String(r) === words).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] }",
+            [kind, words],
+        )
+
+    def click(self):
+        self.page.mouse.click(*self.at)
+
+    def hover(self):
+        self.page.mouse.move(*self.at)
+
+
+def test_comments_and_suggestions_stand_at_the_source(page):
     doc, project = _open(page, "src_comment")
-    assert page.request.post(f"/api/docs/{doc}/comments", data={"path": "refs.bib", "text": "Which year?", "anchor": 2}).ok
+    more = BIB + "@book{lake2016,\n  title = {Sponge City},\n  year = {2016},\n}\n"
+    assert page.request.put(f"/api/projects/{project}/files/refs.bib?force=true", data=more).ok
+    assert page.request.post(f"/api/docs/{doc}/comments", data={"path": "refs.bib", "text": "Which year?", "anchor": 8}).ok
     page.reload()
     wait_doc_sync(page)
     page.locator("#reviewRail").click()
-    page.locator("#reviewList .cRow", has_text="Which year?").click()
+    page.locator("#reviewList .cRow", has_text="Which year?").click()  # opens the source, not the file
     expect(page.locator("#pop")).to_contain_text("Which year?")
-    expect(page.locator("#commentPopTitle")).to_contain_text("Line 2")
-    expect(page.locator("#cm .cm-content")).to_contain_text("@article{hill2019")
+    expect(page.locator("#commentPopTitle")).to_contain_text("Year")
+    expect(page.locator(".bibKey .bibPiece")).to_have_text("lake2016")
+    expect(page.locator("#cmWrap")).to_be_hidden()
+    page.keyboard.press("Escape")
+    _marked(page, "bib-note").click()
+    expect(page.locator("#pop")).to_contain_text("Which year?")
+    page.locator('#pop button[title="Done"]').click()
+    wait_until(page, lambda: _marks(page, "bib-note") == [], "the mark to go")
+
+    page.locator('.sbRail [data-rail="sources"]').click()
+    page.locator('.srcRow[data-key="hill2019"]').click()
+    page.locator('.bibPiece[data-field="author"]').click(position={"x": 12, "y": 8})
+    page.locator(".srcBar").get_by_role("button", name="Comment", exact=True).click()
+    page.keyboard.type("A good one")
+    page.keyboard.press("Enter")
+    wait_until(page, lambda: _marks(page, "bib-note") == ["Ann Hill"], "the mark on the name one was in")
+
+    def comments():
+        return page.request.get(f"/api/docs/{doc}/comments", params={"path": "refs.bib"}).json()["comments"]
+
+    wait_until(page, lambda: ("A good one", 3) in [(c["text"], c["anchor"]) for c in comments()], "the comment")
+    page.keyboard.press("Escape")
+    title = page.locator('.bibPiece[data-field="title"]')
+    title.click()
+    page.keyboard.press("End")
+    page.keyboard.press("Control+Shift+ArrowLeft")  # only one word
+    page.locator(".srcBar").get_by_role("button", name="Comment", exact=True).click()
+    page.keyboard.type("Rather: in use")
+    page.keyboard.press("Enter")
+    wait_until(page, lambda: "Work" in _marks(page, "bib-note"), "the mark on the word")
+    wait_until(page, lambda: ("Rather: in use", "Work") in [(c["text"], c["quote"]) for c in comments()], "the comment on the word")
+    page.keyboard.press("Escape")
+    _marked(page, "bib-note", "Work").hover()
+    expect(page.locator(".bibTip")).to_contain_text("Rather: in use")
+    page.locator('.srcBar [title="BibTeX"]').click()
+    page.locator(".bibNoted", has_text="Work").click()
+    expect(page.locator("#pop")).to_contain_text("Rather: in use")
+    page.keyboard.press("Escape")
+    page.locator('.srcBar [title="BibTeX"]').click()
+
+    page.locator(".srcBar").get_by_role("button", name="Suggest", exact=True).click()
+    expect(page.locator("#suggestionToggle")).to_have_attribute("aria-pressed", "true")
+    title = page.locator(".bibTitle")
+    title.locator(".bibPiece").click()
+    page.keyboard.press("End")
+    page.keyboard.type(" and Home")
+    assert _marks(page, "bib-change") == [" and Home"]  # at once, and only what is new
+    _edit(page, title.locator(".bibPiece"), "Greener Roofs")  # the same place, and nothing is written yet
+    expect(title).to_have_class(re.compile("bib-proposed"))
+    assert file_text(page.request, project, "refs.bib") == more
+    _edit(page, page.locator('.bibPiece[data-field="author"]'), "Hill, Ann and Moor, Bo and Lee, Kim")
+    wait_until(page, lambda: "Kim Lee" in _marks(page, "bib-change"), "the new name")
+    assert not any("Moor" in words for words in _marks(page, "bib-change"))  # who was there before is no change
+    _marked(page, "bib-change", "Kim Lee").hover()
+    expect(page.locator(".bibTip")).to_have_text("Kim Lee")  # nor does the hint repeat the others
+    names = page.locator('.bibPiece[data-field="author"]')
+    left, right, y = page.evaluate(
+        """() => { const node = document.querySelector('.bibPiece[data-field="author"]').firstChild, r = new Range()
+        r.setStart(node, 0); r.setEnd(node, 3); const b = r.getBoundingClientRect(); return [b.left, b.right, b.top + b.height / 2] }"""
+    )
+    page.mouse.move(left + 1, y)  # a word is marked as one reads it, and typed over
+    page.mouse.down()
+    page.mouse.move(right, y, steps=4)
+    page.mouse.up()
+    assert page.evaluate("getSelection().toString()") == "Ann"
+    page.keyboard.type("Anna")
+    page.keyboard.press("Enter")
+    expect(names).to_have_text("Anna Hill, Bo Moor, and Kim Lee")
+    original = page.locator(".srcBar").get_by_role("button", name="Original")
+    original.click()
+    expect(title).to_have_text("Green Roofs at Work")
+    original.click()
+    expect(title).to_contain_text("Greener Roofs")
+    _edit(page, page.locator(".bibKey .bibPiece"), "roofs")  # nor in the citations
+    assert file_text(page.request, project, "refs.bib") == more
+    expect(names).to_have_text("Anna Hill, Bo Moor, and Kim Lee")
+    names.press("Escape")
+    page.evaluate(
+        """() => { const node = document.querySelector('.bibPiece[data-field="author"]').firstChild
+        getSelection().setBaseAndExtent(node, 14, node, 17) }"""
+    )  # a part of a name, as one reads it
+    page.locator(".srcBar").get_by_role("button", name="Comment", exact=True).click()  # also while one suggests
+    page.keyboard.type("Is that all?")
+    page.keyboard.press("Enter")
+    wait_until(page, lambda: ("Is that all?", 3) in [(c["text"], c["anchor"]) for c in comments()], "the comment on the file")
+    wait_until(page, lambda: "Bo Moor" in _marks(page, "bib-note"), "its mark")
+    page.keyboard.press("Escape")
+    page.evaluate("async id => { await loadSourcePdfs(); await openSourceTab(id) }", _attach(page, project))
+    expect(page.locator(".srcPage").first).to_be_visible()
+    assert page.locator("#paperBar").bounding_box()["y"] < page.locator("#sugBar").bounding_box()["y"]  # below the tools, as everywhere
+    page.evaluate("switchTab('')")
+    page.evaluate("switchTab('refs.bib')")
+    expect(title).to_contain_text("Greener Roofs")  # the proposal outlasts every change of the tab
+    expect(page.locator("#tabs .tabw", has_text="Greener Roofs")).to_have_count(1)  # one tab for the paper and its details
+    page.locator("#sugSend").click()
+    wait_until(page, lambda: page.request.get(f"/api/projects/{project}/proposals").json(), "the suggestion")
+
+
+def test_a_proposal_leads_from_one_changed_source_to_the_next(page):
+    _, project = _open(page, "src_review")
+    base = BIB + "@book{lake2016,\n  title = {Sponge City},\n  eprint = {1},\n}\n@book{sea, title = {Sea}, isbn = {9}}\n"
+    new = base.replace("{1}", "{2}").replace(", isbn = {9}", "")
+    assert page.request.put(f"/api/projects/{project}/files/refs.bib?force=true", data=base).ok
+    change = {"kind": "file", "path": "refs.bib", "action": "modify", "base": base, "content": new, "changes": [{"old_string": base, "new_string": new}]}
+    package = page.request.post(f"/api/projects/{project}/proposals", data={"title": "Two fixes", "files": [change]}).json()["id"]
+    page.reload()
+    wait_doc_sync(page)
+    page.evaluate("entry => window.openTopPackage(entry)", {"project": project, "id": package})
+    page.wait_for_function("window.changeSession?.package")
+    page.locator("#wsFiles .doc .t", has_text="refs.bib").click()
+    title, changed = page.locator(".bibTitle"), page.locator(".bibSheet .bib-proposed")
+    expect(title).to_have_text("Sponge City")
+    expect(changed).to_contain_text("eprint")  # also a field that has no place of its own
+    page.locator(".srcBar").get_by_role("button", name="Next item").click()
+    expect(title).to_have_text("Sea")
+    changed.click()
+    expect(page.locator("#pop .sugDel")).to_have_text("9")
+    page.locator("#pop .sugAccept").click()
+    expect(changed).to_have_count(0)
+    wait_until(page, lambda: "isbn" not in file_text(page.request, project, "refs.bib"), "the accepted change")
+    assert "eprint = {1}" in file_text(page.request, project, "refs.bib")

@@ -10,6 +10,9 @@ const BIB_KINDS = ['article', 'book', 'inbook', 'incollection', 'inproceedings',
 const BIB_WHERE = ['journaltitle', 'booktitle', 'series', 'volume', 'number', 'issue', 'edition', 'version', 'publisher', 'institution', 'organization', 'howpublished', 'location', 'year', 'chapter', 'pages'] // the line below the names, in this order
 const BIB_NAMED = new Set(['series', 'volume', 'number', 'issue', 'edition', 'version', 'chapter', 'pages']) // a bare number says nothing
 const BIB_REST = ['editor', 'venue', 'type', 'holder', 'volumes', 'pagetotal', 'isbn', 'issn', 'urldate', 'entryset', 'note']
+let bibDown = false // the pointer marks text: what it reads stays until it is up
+bibPanel.addEventListener('pointerdown', () => { bibDown = true }, true)
+for (const end of ['pointerup', 'pointercancel']) addEventListener(end, () => setTimeout(() => { bibDown = false }), true)
 let bibLate = false // someone else changed the file while a piece was being edited
 const bibHeld = () => { const a = document.activeElement; return a?.classList.contains('bibPiece') && bibPanel.contains(a) ? a : null }
 const bibKindName = type => { const lower = type.toLowerCase(), key = BIB_KIND[lower] || BIB_TYPE_DESC_KEYS[lower]; return key ? t(key) : type }
@@ -29,6 +32,14 @@ function bibDay(raw) { // 2024-05-01 as people write it
   return day && !isNaN(day) ? day.toLocaleDateString(langCur, { year: 'numeric', month: 'long', ...m[3] && { day: 'numeric' } }) : srcPlain(raw)
 }
 const bibKeyWrong = (e, key) => e.detail?.code === 'key_used' ? t('sources.keyUsed') : e.detail?.code === 'key_twice' ? t('sources.keyTwice', { key }) : e.message // why the key stays as it was
+function bibCaret(read, at, raw, people) { // where the cursor stands once the text shows as it is written
+  if (people) return bibPersons(raw, read).find(p => p.end >= at)?.to ?? raw.length
+  const letters = text => (text.match(/[\p{L}\p{N}]/gu) || []).length, n = letters(read.slice(0, at))
+  if (at >= read.length) return raw.length
+  let i = 0
+  while (i < raw.length && letters(raw.slice(0, i)) < n) i++
+  return i
+}
 function bibBraces(value) {
   let depth = 0
   for (let i = 0; i < value.length; i++) {
@@ -44,9 +55,9 @@ function bibSheet(host, entry, editable, labels, saveField) {
   said.setAttribute('role', 'status')
   const again = () => { bibSource = null; paintBib() }
   // One piece of text. `show` is how it reads, `raw` how it is written: that is what one edits
-  const piece = (cls, label, raw, show, save, wrong = () => '') => {
+  const piece = (cls, label, raw, show, save, wrong = () => '', people = false) => {
     const node = el('span', 'bibPiece ' + cls); let was = raw
-    node.textContent = show(raw); node.dataset.empty = label
+    node.textContent = show(raw); node.dataset.empty = label; node.bibShow = show
     if (!editable || !save) return node
     node.contentEditable = 'plaintext-only'
     if (node.contentEditable !== 'plaintext-only') node.contentEditable = 'true'
@@ -54,11 +65,34 @@ function bibSheet(host, entry, editable, labels, saveField) {
     const typed = () => node.textContent.replace(/\s+/g, ' ').trim()
     const flag = message => { said.textContent = message; node.classList.toggle('wrong', !!message); node.setAttribute('aria-invalid', String(!!message)) }
     node.onfocus = () => {
+      bibTouched = node
       if (node.classList.contains('wrong') || node.textContent === was) return
-      node.textContent = was
-      requestAnimationFrame(() => { if (bibHeld() === node) { const s = getSelection(); s.selectAllChildren(node); s.collapseToEnd() } })
+      node.bibReading = true // one is in it, and it still shows how it reads
+      if (bibDown) return addEventListener('pointerup', () => setTimeout(() => { if (node.bibReading && getSelection().isCollapsed) write(true) }), { once: true })
+      write()
     }
-    node.oninput = () => { if (!node.textContent) node.replaceChildren(); flag(wrong(typed())) }
+    const write = (now = false) => { // from here on it shows what the file says
+      node.bibReading = false
+      if (bibHeld() !== node) return
+      const s = getSelection(), read = node.textContent, at = bibDown || now ? bibCaret(read, s.anchorNode === node.firstChild ? s.anchorOffset : read.length, was, people) : was.length
+      node.textContent = was; paintBibMarks()
+      const end = () => { if (bibHeld() === node && node.firstChild) getSelection().collapse(node.firstChild, Math.min(at, was.length)) }
+      end(); if (!now) requestAnimationFrame(end)
+    }
+    node.onbeforeinput = e => { // the marked words are the same ones in what the file says
+      if (!node.bibReading) return
+      e.preventDefault()
+      const said = getSelection().toString(), all = said.length >= node.textContent.length, name = people && bibPeople(was).list.find(p => p.text === said)?.raw
+      const part = all ? was : was.includes(said) ? said : name, text = e.data ?? e.dataTransfer?.getData('text/plain')
+      write(true)
+      if (said) {
+        if (!part) return
+        const at = was.indexOf(part), words = node.firstChild
+        getSelection().setBaseAndExtent(words, at, words, at + part.length)
+      }
+      if (text) document.execCommand('insertText', false, text); else if (/^delete/.test(e.inputType)) document.execCommand('delete')
+    }
+    node.oninput = () => { if (node.bibReading) return write(); if (!node.textContent) node.replaceChildren(); flag(wrong(typed())); if (popAnchor != null) closePop(true); /* the card would cover the next fields */ paintBibMarks() }
     node.onkeydown = e => {
       if (e.isComposing) return
       if (e.key === 'Enter') { e.preventDefault(); node.blur() }
@@ -66,6 +100,7 @@ function bibSheet(host, entry, editable, labels, saveField) {
     }
     node.onblur = () => {
       if (!node.isConnected) return
+      if (node.bibReading) { node.bibReading = false; return }
       const next = typed(), bad = next === was ? '' : wrong(next)
       flag(bad)
       if (bad) return
@@ -75,7 +110,7 @@ function bibSheet(host, entry, editable, labels, saveField) {
         was = next; if (!bibLate) bibSource = getT()
         paintTabs(); paintBibBar()
       }
-      node.textContent = show(was)
+      node.textContent = show(was); paintBibMarks()
       if (!was && node.dataset.field) bibPending.get(entry.key)?.delete(nameOf(node.dataset.field))
       if (node.closest('.bibBlanks') ? was : !was && node.closest('.bibWhere, .bibRest')) bibLate = true // it belongs to the other group now
       if (bibLate) setTimeout(() => { if (!bibHeld()) again() }, 200) // after the click that ended it
@@ -83,7 +118,8 @@ function bibSheet(host, entry, editable, labels, saveField) {
     return node
   }
   const nameOf = name => bibResolveName(entry, name), rawOf = name => bibField(entry, nameOf(name))?.value || ''
-  const has = name => !!rawOf(name) || [...pending].some(p => bibAliasKey(p) === bibAliasKey(name))
+  const before = bibBefore(entry) // in a proposal: also what it takes away
+  const has = name => !!rawOf(name) || !!before?.fields.some(f => bibAliasKey(f.name) === bibAliasKey(name)) || [...pending].some(p => bibAliasKey(p) === bibAliasKey(name))
   const fieldPiece = (name, cls = '') => {
     const real = nameOf(name), found = bibField(entry, real), people = /^(author|editor)$/.test(name)
     const raw = found?.value || '' // one edits what the file says
@@ -94,7 +130,7 @@ function bibSheet(host, entry, editable, labels, saveField) {
       bibPending.get(entry.key)?.delete(real)
       if (name === 'title') titleTwins(twins, value)
     }
-    const node = piece(cls, labels.get(real) || real, raw, show, found && !found.simple ? null : save, bibBraces)
+    const node = piece(cls, labels.get(real) || real, raw, show, found && !found.simple ? null : save, bibBraces, people)
     node.dataset.field = name
     if (found && !found.simple) node.title = t('editor.complexValue')
     return node
@@ -106,14 +142,16 @@ function bibSheet(host, entry, editable, labels, saveField) {
     box.append(fieldPiece(name, cls)); box.classList.toggle('named', !!named); box.classList.toggle('bibUsual', usual.has(name))
     return box
   }
-  const kind = el('button', 'bibKind', bibKindName(entry.type)); kind.type = 'button'; kind.disabled = !editable; kind.title = t('editor.entryType')
+  const kind = el('button', 'bibKind', bibKindName(entry.type)); kind.type = 'button'; kind.disabled = !editable && !(before && before.type !== entry.type); kind.title = t('editor.entryType')
   kind.insertAdjacentHTML('beforeend', svgI('<path d="M5 6.500l3 3 3-3"/>'))
   kind.onclick = e => {
     e.stopPropagation()
+    const changed = kind.classList.contains('bib-proposed')
+    if (changed && !editable) return openBibChange(kind)
     window.showMenuAt(kind, BIB_KINDS.map(type => ({ label: bibKindName(type), checked: type === entry.type.toLowerCase(), run: () => {
       const latest = now()
       if (latest && type !== latest.type.toLowerCase()) { replaceBib(latest.typeFrom, latest.typeTo, type); again() }
-    } })), 'left')
+    } })).concat(changed ? [{ sep: true }, { label: t('comments.suggestionpending') + ' …', run: () => openBibChange(kind) }] : []), 'left')
   }
   const title = el('h2', 'bibTitle'), names = el('p', 'bibNames'), where = el('p', 'bibWhere'), rest = el('div', 'bibRest'), foot = el('div', 'bibFoot')
   title.append(fieldPiece('title')); names.append(fieldPiece('author'))
@@ -129,13 +167,13 @@ function bibSheet(host, entry, editable, labels, saveField) {
     }
     rest.append(line)
   }
-  rest.append(...BIB_REST.filter(has).map(name => part('p', name, true)))
+  rest.append(...BIB_REST.filter(has).map(name => part('p', name, true)), ...bibChangedExtra(entry, before, known).map(name => part('p', name, true)))
   const blanks = el('div', 'bibBlanks')
   blanks.append(...[...BIB_WHERE, 'doi', 'url', ...BIB_REST].filter(name => usual.has(name) && !has(name)).map(name => part('span', name, BIB_NAMED.has(name) || BIB_REST.includes(name), /^(journal|book)title$/.test(name) ? 'bibIn' : '')))
   const twin = parseBib(getT()).some((x, i) => i !== bibSelected && x.key === entry.key), key = el('span', 'bibPart bibKey')
   key.append('@', piece('', t('editor.entryKey'), entry.key, x => x, value => {
     const latest = now()
-    if (twin) { if (latest) replaceBib(latest.keyFrom, latest.keyTo, value); return setTimeout(again) }
+    if (twin || window.changeSession) { if (latest) replaceBib(latest.keyFrom, latest.keyTo, value); return setTimeout(again) }
     rekeySource(entry.key, value).then(again, e => { again(); const line = bibPanel.querySelector('.bibSheet .bibWrong'); if (line) line.textContent = bibKeyWrong(e, entry.key) }) // every citation follows
   }, value => !/^[\w:.-]+$/.test(value) ? t('editor.entryKeyInvalid') : parseBib(getT()).some((x, i) => i !== bibSelected && x.key === value) ? t('common.nameExists') : ''))
   const cited = el('button', 'bibCited'); cited.type = 'button'; cited.dataset.key = entry.key; cited.onclick = () => projectTools('citations', entry.key)
@@ -149,18 +187,19 @@ function bibSheet(host, entry, editable, labels, saveField) {
     } })), 'left')
   }
   const file = el('button', 'bibFile', activeFile), others = srcBibs().filter(p => p !== activeFile)
-  file.type = 'button'; file.disabled = !editable || !others.length; file.title = file.disabled ? activeFile : t('sources.moveFile')
+  file.type = 'button'; file.disabled = !editable || !others.length || !!window.changeSession; file.title = file.disabled ? activeFile : t('sources.moveFile')
   file.onclick = e => { e.stopPropagation(); const mine = srcEntries?.find(x => x.path === activeFile && x.key === entry.key) || { ...entry, path: activeFile }; window.showMenuAt(file, [activeFile, ...others].map(path => ({ label: path, checked: path === activeFile, run: () => path !== activeFile && moveSource(mine, path) })), 'left') }
   foot.append(key, file, cited)
   sheet.classList.toggle('edits', editable)
   sheet.onmousedown = e => { // the ground around a text belongs to it
     const field = e.target.closest('.bibPart, .bibTitle, .bibNames'), node = field?.querySelector('.bibPiece[contenteditable]')
-    if (!node || e.target === node || node.contains(e.target) || e.target.closest('a')) return
+    if (!node || e.target === node || node.contains(e.target) || e.target.closest('a, button')) return
     e.preventDefault(); node.focus(); const s = getSelection(); s.selectAllChildren(node); s.collapseToEnd()
   }
   blanks.append(add)
   sheet.append(kind, title, names, where, rest, blanks, foot, said); host.append(sheet)
   paintBibCited()
+  paintBibNotes()
 }
 function paintBibCited() {
   const node = bibPanel.querySelector('.bibCited'), n = node && bibUsage.get(node.dataset.key) || 0

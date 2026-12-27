@@ -267,7 +267,7 @@ function paintTabs(revealActive = true) {
     const proposed = window.changeSession?.files.get(['document', entry.document, ''].join(':'))
     const title = (!window.changeSession?.original && proposed?.target) || document?.title || (typeof docTitle !== 'undefined' && docTitle) || $('title').textContent
     const twin = k && shownBib?.tab === k ? activeFile : '', on = k === activeFile || !!twin, source = isSourceTab(k) || !!face, nm = main ? title.replace(/\.typ$/i, '') + '.typ' : face ? face.name : source ? srcTabName(k) : entry.name
-    const staged = window.changeSession?.files.get(main ? ['document', entry.document, ''].join(':') : ['file', '', entry.name].join(':'))
+    const staged = window.changeSession?.files.get(main ? ['document', entry.document, ''].join(':') : ['file', '', items.find(i => bibFace(i)?.tab === k) || entry.name].join(':'))
     const deleted = staged?.action === 'delete'
     const w = el('span', 'tabw' + (on ? ' on' : ''))
     w.classList.toggle('package-deleted', deleted)
@@ -695,7 +695,9 @@ function updateFileView() {
   if (!paper && $('sourceFile')) paintSourceFile('')
   paintImageFile(paper ? '' : filename)
   if (paper) paintSourceFile(activeFile)
-  $('tools').hidden = paper || !!bibFace(activeFile)?.entry // nothing to format in a paper or its details
+  const details = !paper && tab && !!bibFace(activeFile)?.entry
+  $('tools').hidden = paper || details // nothing to format in a paper or its details
+  if ($('bibBar')) $('bibBar').hidden = !details
   $('fontBtn').classList.toggle('type-hidden', $('cmWrap').hidden) // font slider belongs to the source view, not the rendered files
   $('dlTyp').dataset.extension = extension
   $('dlTyp').dataset.kind = file ? 'file' : 'document'

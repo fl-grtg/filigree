@@ -223,6 +223,7 @@ function sessionRecord(changes, oldLen) {
 async function sessionActivate(preserveView = false) {
   const s = window.changeSession
   if (!s || s.project !== docProject) return
+  if (sessionCurrent().path?.startsWith('@source/')) return window.sessionNotes?.() // the PDF of a source is no part of a proposal
   const identity = sessionCurrent(), key = sessionKey(identity)
   let item
   try { item = await sessionEnsure(identity) }
@@ -230,6 +231,7 @@ async function sessionActivate(preserveView = false) {
     if (window.changeSession !== s || key !== sessionKey(sessionCurrent())) return
     toast(e.message)
     if (window.changeSession === s && identity.kind !== 'document' && s.files.has(key)) { s.files.delete(key); s.dirty = true; sessionStash(); return sessionActivate() } // drop the broken file/resource entry once, keep the rest of the session
+    if (identity.kind !== 'document' && (s.files.size || s.draftComments?.length)) return void cm.dispatch({ effects: editableComp.reconfigure(editMode(false)) }) // the rest of the draft stays
     if (window.changeSession === s) await endChangeSession(true) // document entry unreadable: close the session without prompts and reopen the plain doc
     return
   }
@@ -240,6 +242,7 @@ async function sessionActivate(preserveView = false) {
   const zlink = identity.kind === 'file' && window.projectZoteroLink?.(docProject, identity.path)
   if (zlink) toast(t(zlink.direction === 'both' ? 'zotero.proposalPushes' : 'zotero.mirrorReadonly', { name: zlink.linked_by }), null, null, 6000)
   tabDirty = false
+  window.sessionNotes?.()
   if ((s.package || s.draftComments) && !activeFile) loadComments().catch(() => {})
   paintFileExtras(); paintCsv(); fmtSync(); sessionPaint(); paintSuggestionControls(); paintSessionSidebar(); queueRender()
 }
@@ -341,6 +344,7 @@ async function endChangeSession(discard = false, preserveView = false, mainText 
   }
   const addedTab = [...s.files.values()].some(f => f.action === 'add' && sessionKey(f) === sessionKey(sessionCurrent()))
   closePop(true)
+  window.leaveSourceNotes?.()
   window.changeSession = null
   clearTimeout(sessionStashTimer)
   packageDraft('delete', sessionStashKey(s)).catch(() => {})
@@ -548,7 +552,7 @@ function openSessionChange(index, anchors = null, cell = null, bibField = null) 
   const s = window.changeSession, file = s?.files.get(sessionKey(sessionCurrent())), range = file && sessionChangeRanges(file)[index]
   if (!range || s.original) return
   const nodes = anchors || [...cm.dom.querySelectorAll('[data-package-change]')].filter(n => n.dataset.packageChange === String(index))
-  const label = cell ? csvColumn(cell.column) + (cell.row + 1) : anchors ? anchors[0].querySelector('label')?.textContent || anchors[0].querySelector('span')?.textContent : ''
+  const label = cell ? csvColumn(cell.column) + (cell.row + 1) : anchors?.[0].dataset.label ? anchors[0].dataset.label : anchors ? anchors[0].querySelector('label')?.textContent || anchors[0].querySelector('span')?.textContent : ''
   openPop(cm.state.doc.lineAt(range.a).number, false, { session: true, index, from: range.a, to: range.b, nodes, cell, label, bibField })
 }
 function openSessionLine(lineNumber, focus = null, nodes = []) {
@@ -650,8 +654,9 @@ function sessionCard(box) {
       sugWrap.append(table)
     } else if (box.bibField) {
       const field = sessionBibField(file, box.bibField), diff = el('div', 'sugDiff')
-      if (field.before?.value) diff.append(el('div', 'sugDel', field.before.value))
-      if (field.after?.value) diff.append(el('div', 'sugAdd', field.after.value))
+      const [gone, come] = bibTurned(box.bibField.name, field.before?.value || '', field.after?.value || '')
+      if (gone) diff.append(el('div', 'sugDel', gone))
+      if (come) diff.append(el('div', 'sugAdd', come))
       if (diff.children.length) sugWrap.append(diff)
     } else if (range.old || range.next) {
       const diff = el('div', 'sugDiff')
@@ -930,6 +935,7 @@ paintSuggestionControls = () => {
     $('suggestionToggle').classList.toggle('on', !!s); $('suggestionToggle').setAttribute('aria-pressed', String(!!s))
     $('suggestionToggle').onclick = () => s ? endChangeSession() : startChangeSession().catch(e => toast(e.message))
   }
+  window.paintBibNotes?.()
 }
 const sessionOriginalSwitchTab = switchTab
 switchTab = async (name, nosave, preserveView = false) => {
@@ -950,6 +956,7 @@ switchTab = async (name, nosave, preserveView = false) => {
   if (!s.files.has(sessionKey(identity))) {
     const switched = await sessionOriginalSwitchTab(name, nosave, preserveView)
     if (!switched || window.changeSession !== s) return false
+    if (!name?.startsWith('@source/')) cm.dispatch({ effects: editableComp.reconfigure(editMode(false)) }) // until the text of the proposal is there: what one types now would be lost
   } else { tabSaveState(activeFile); activeFile = name; tabDirty = false; tabSig = '' }
   await sessionActivate(preserveView); paintTabs(); return true
 }
@@ -963,6 +970,7 @@ openDoc = async (id, opts) => {
     if (my !== sessionNav || window.changeSession !== s) return
     if (target.project_id !== s.project && (!await endChangeSession() || my !== sessionNav)) return
   }
+  window.leaveSourceNotes?.()
   await sessionOriginalOpenDoc(id, opts)
   if (window.changeSession) await sessionActivate()
 }
@@ -1126,7 +1134,7 @@ paintOwn = () => { sessionOriginalPaintOwn(); paintSessionSidebar() }
 const sessionOriginalPaintShared = paintShared
 paintShared = list => { sessionOriginalPaintShared(list); paintSessionSidebar() } // shared projects rebuild their rows too: keep the draft group attached
 const sessionOriginalCloseView = closeView
-closeView = () => { if (window.changeSession) { sessionStash(true); window.changeSession = null } sessionOriginalCloseView(); paintSuggestionControls() }
+closeView = () => { if (window.changeSession) { sessionStash(true); window.leaveSourceNotes?.(); window.changeSession = null } sessionOriginalCloseView(); paintSuggestionControls() }
 const sessionOriginalSourceMap = sourceToEditor, sessionOriginalEditorMap = editorToSource
 sourceToEditor = (pos, end = false) => {
   const s = window.changeSession, f = s?.files.get(sessionKey(sessionCurrent()))
