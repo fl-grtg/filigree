@@ -166,5 +166,11 @@
   "copiedTo": "Gekopieerd naar {file}",
   "copyThere": "{file} heeft deze bron al",
   "less": "Minder tonen",
-  "movedTo": "Verplaatst naar {file}"
+  "movedTo": "Verplaatst naar {file}",
+  "fieldEmpty": "Leeg",
+  "ownField": "Eigen veld …",
+  "fieldName": "Naam van het veld",
+  "ownSource": "Zelf invoeren",
+  "ownSourceHint": "Voor een bron die geen catalogus kent",
+  "ownTitle": "Titel van de bron"
 }

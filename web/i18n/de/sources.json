@@ -166,5 +166,11 @@
   "copiedTo": "Kopiert nach {file}",
   "copyThere": "{file} hat diese Quelle schon",
   "less": "Weniger anzeigen",
-  "movedTo": "Verschoben nach {file}"
+  "movedTo": "Verschoben nach {file}",
+  "fieldEmpty": "Leer",
+  "ownField": "Eigenes Feld …",
+  "fieldName": "Name des Feldes",
+  "ownSource": "Selbst eintragen",
+  "ownSourceHint": "Für eine Quelle, die kein Katalog kennt",
+  "ownTitle": "Titel der Quelle"
 }

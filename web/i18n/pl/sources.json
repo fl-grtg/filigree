@@ -166,5 +166,11 @@
   "copiedTo": "Skopiowano do {file}",
   "copyThere": "{file} ma już to źródło",
   "less": "Pokaż mniej",
-  "movedTo": "Przeniesiono do {file}"
+  "movedTo": "Przeniesiono do {file}",
+  "fieldEmpty": "Puste",
+  "ownField": "Własne pole …",
+  "fieldName": "Nazwa pola",
+  "ownSource": "Wpisz samodzielnie",
+  "ownSourceHint": "Dla źródła, którego nie zna żaden katalog",
+  "ownTitle": "Tytuł źródła"
 }

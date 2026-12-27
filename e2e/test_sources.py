@@ -419,6 +419,21 @@ def test_sources_without_a_catalogue_come_from_bibtex_or_by_hand(page):
     expect(page.locator(".srcRow.on")).to_contain_text("City archive, box 12")
     expect(page.locator(".bibList")).to_have_count(0)  # the panel is the only list
 
+    page.locator("#srcAdd").click()  # without a search, and with a field of one's own
+    dialog.get_by_role("button", name="Enter it yourself").click()
+    page.keyboard.type("Talk with the gardener")
+    page.keyboard.press("Enter")
+    expect(page.locator('.bibPiece[data-field="author"]')).to_be_focused()
+    page.locator(".bibMore").click()
+    page.locator("#menu").get_by_text("Custom field").click()
+    expect(page.locator(".bibOwnName")).to_be_focused()
+    page.keyboard.type("Archive box")
+    page.keyboard.press("Enter")
+    expect(page.locator('.bibPiece[data-field="Archive-box"]')).to_be_focused()
+    page.keyboard.type("12b")
+    page.keyboard.press("Enter")
+    wait_until(page, lambda: "Archive-box = {12b}" in file_text(page.request, project, "refs.bib"), "the own field in the file")
+
 
 def _edit(page, piece, text):  # one part of the entry, where it stands
     piece.click()

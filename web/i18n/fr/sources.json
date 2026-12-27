@@ -166,5 +166,11 @@
   "copiedTo": "Copié dans {file}",
   "copyThere": "{file} contient déjà cette source",
   "less": "Afficher moins",
-  "movedTo": "Déplacé dans {file}"
+  "movedTo": "Déplacé dans {file}",
+  "fieldEmpty": "Vide",
+  "ownField": "Champ personnalisé …",
+  "fieldName": "Nom du champ",
+  "ownSource": "La saisir vous-même",
+  "ownSourceHint": "Pour une source absente des catalogues",
+  "ownTitle": "Titre de la source"
 }

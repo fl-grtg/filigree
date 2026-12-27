@@ -414,7 +414,7 @@ function openPaperSearch(q = '') {
     connect: srcMayAdd() ? () => { dlg.close(); window.openZoteroImport?.(projects.find(p => p.id === project)) } : null,
     paste: async text => { if (current()) { await pasteSources(text); dlg.close() } },
     zotero: async item => { if (!current()) return; const res = await addZoteroSource(item); showNewSources([res.key]); toast(res.message, null, null, 3500); await loadSources() },
-    own: async title => { if (current()) { dlg.close(); await writeOwnSource(title) } },
+    own: async title => { if (current()) { dlg.close(); await writeOwnSource(title).catch(e => toast(citeLookupError(e))) } },
     coming: paper => srcComing.has(paper.id), add: paper => {
     if (docProject !== project) { dlg.close(); return Promise.resolve() }
     if (state.papers.length === 1) dlg.close() // asked for this one, by its DOI

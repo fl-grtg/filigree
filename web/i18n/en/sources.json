@@ -166,5 +166,11 @@
   "copiedTo": "Copied to {file}",
   "copyThere": "{file} already has this source",
   "less": "Show less",
-  "movedTo": "Moved to {file}"
+  "movedTo": "Moved to {file}",
+  "fieldEmpty": "Empty",
+  "ownField": "Custom field …",
+  "fieldName": "Name of the field",
+  "ownSource": "Enter it yourself",
+  "ownSourceHint": "For a source no catalogue knows",
+  "ownTitle": "Title of the source"
 }

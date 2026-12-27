@@ -232,8 +232,7 @@ body:has(#split.drag, #sideSplit.drag, #wsSplit.drag, #vsplit.drag) :is(:is(#pop
 .bibSheet.edits :is(.bibPart, .bibTitle, .bibNames):has(.wrong) { box-shadow: 0 0 0 1.5px var(--danger); }
 .bibPart .bibPiece { min-width: 0; }
 .bibPiece:empty { display: inline-block; }
-.bibPiece:empty::before { content: attr(data-empty); color: var(--faint); font-style: normal; font-weight: 400; }
-.bibPart:has(.bibPiece:empty) .bibName { display: none; }
+.bibPiece:empty::before { content: attr(data-hint); color: var(--faint); font-style: normal; font-weight: 400; }
 .bibKey .bibPiece { color: inherit; }
 .bibBlanks { display: flex; flex-wrap: wrap; gap: 3px; margin: 14px 0 0 -6px; }
 .bibBlanks:empty { display: none; }
@@ -242,6 +241,34 @@ body:has(#split.drag, #sideSplit.drag, #wsSplit.drag, #vsplit.drag) :is(:is(#pop
 .bibSheet .bibKind { display: inline-flex; align-items: center; gap: 3px; margin-left: -6px; }
 .bibKind svg { width: 11px; height: 11px; }
 .bibKind:disabled svg { display: none; }
+.bibOwnName { width: 190px; min-height: 0; padding: 3px 8px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--field); color: var(--text); font: inherit; }
+.bibKey .bibName { margin-right: 6px; }
+/* A: a list, names on the left */
+.lay-a .bibRest { display: grid; gap: 1px; margin-top: 16px; }
+.bibSheet.lay-a .bibRest > * { display: grid; grid-template-columns: 128px minmax(0, 1fr) auto; column-gap: 12px; align-items: baseline; width: auto; margin: 0 !important; padding: 5px 8px; font-size: 13.5px; }
+.lay-a .bibRest .bibName { margin: 0; }
+.lay-a .bibBlanks { margin-top: 2px; margin-left: -4px; }
+.lay-a .bibFoot { padding-top: 14px; border-top: 1px solid var(--line); }
+/* B: a form, names on top */
+.lay-b .bibRest { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 14px 0 0 !important; }
+.bibSheet.lay-b .bibRest > * { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; width: auto; margin: 0 !important; padding: 7px 11px 8px; border: 1px solid var(--line-2); border-radius: var(--r-sm); font-size: 14px; }
+.lay-b .bibRest > :is(.bibNames, [data-part$="title"], [data-part="doi"], [data-part="url"], [data-part="note"]) { grid-column: 1 / -1; }
+.lay-b .bibRest .bibName { grid-column: 1 / -1; margin: 0; font-size: 11.5px; line-height: 1.5; }
+.bibSheet.lay-b.edits .bibRest > :not(:hover, :focus-within, .bib-proposed) { background: none; }
+.lay-b .bibBlanks { margin-top: 10px; }
+.lay-b .bibFoot { margin-top: 18px; }
+@container (max-width: 340px) { .bibSheet.lay-a .bibRest > * { grid-template-columns: 100px minmax(0, 1fr) auto; } }
+/* C: a line of named pieces; what is missing has a dashed edge */
+.bibSheet.lay-c .bibRest:not(:empty) { margin-top: 3px; }
+.lay-c :is(.bibWhere, .bibRest, .bibBlanks) { gap: 5px; }
+.lay-c .bibWhere:not(:empty) { margin-top: 10px !important; }
+.lay-c .bibName { font-size: 11.5px; }
+.bibSheet.lay-c.edits :is(.bibPart, .bibNames) { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.lay-c .bibNames:has(.bibPiece:empty) .bibName, .lay-c .bibBlanks .bibName { display: none; }
+.bibSheet.lay-c .bibBlanks .bibPart:has(.bibPiece:empty) { background: none; box-shadow: inset 0 0 0 1px var(--line-2); }
+.bibTrial { display: flex; gap: 2px; width: fit-content; margin-top: 40px; padding: 2px; border-radius: 8px; background: var(--hover); }
+.bibTrial button { min-height: 0; padding: 3px 12px; border: 0; border-radius: 6px; background: none; box-shadow: none; color: var(--sub); font-size: 12px; }
+.bibTrial button[aria-pressed="true"] { background: var(--card); color: var(--text); }
 /* A part a proposal changes */
 .bibSheet .bib-proposed:is(.bibKind, :has(.bibPiece:empty)) { background: color-mix(in srgb, var(--suggestion) 18%, transparent) !important; }
 .bibSteps { display: inline-flex; align-items: center; gap: 2px; color: var(--sub); font-size: 12px; font-variant-numeric: tabular-nums; }

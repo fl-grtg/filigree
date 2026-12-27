@@ -121,7 +121,9 @@ async function writeOwnSource(title) { // one no catalogue knows: the title is t
   const res = await citeAdd('', title)
   showNewSources([res.key]); loadSources()
   const entry = (await srcProjectEntries(true)).find(e => e.key === res.key && e.path === res.bib_path)
-  if (entry) await openSourceEntry(entry)
+  if (!entry) return
+  await openSourceEntry(entry)
+  if (res.added) bibPanel.querySelector('.bibPiece[data-field="author"]')?.focus()
 }
 async function pasteSources(text) { // BibTeX from anywhere: what the project has already is not added twice
   const res = await api('POST', `/api/projects/${docProject}/cite`, { bibtex: text, bib_path: defaultCiteBibPath() })

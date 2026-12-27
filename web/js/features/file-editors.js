@@ -302,7 +302,7 @@ function paintBib() {
   if (alone) paintBibBar()
   if (source === bibSource && alone === bibWasAlone && editable === bibEditable && proposal === bibProposal && original === bibOriginal) return
   if (alone && bibWasAlone && editable === bibEditable && source !== bibSource && bibSource !== null && bibCm?.follow()) { bibSource = source; paintBibBar(); paintTabs(); srcFollow(); return }
-  if (alone && bibWasAlone && bibHeld() && editable) { bibLate = true; return } // not under someone's hands
+  if (alone && bibWasAlone && (bibHeld() || bibNaming()) && editable) { bibLate = true; return } // not under someone's hands
   bibLate = false; bibCm = null; bibBarBox.querySelector('.bibState')?.replaceChildren()
   const listScroll = bibPanel.querySelector('.bibEntries')?.scrollTop || 0
   bibSource = source; bibWasAlone = alone; bibEditable = editable; bibProposal = proposal; bibOriginal = original; bibPanel.replaceChildren()

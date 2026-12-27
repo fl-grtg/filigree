@@ -100,6 +100,16 @@ function mountPaperFind(pane, { state, entries, now, canAdd, coming = () => fals
   }
   if (upload) way(welcomeIcon(wIco('upload'), 20), 'sources.uploadPdf', 'sources.dropPdf', () => upload())
   if (connect) way(svgI('<path d="M3.500 3h9L3.500 13h9"/>'), 'sources.connect', 'sources.connectHint', connect, true)
+  if (own && canAdd()) {
+    const write = el('form', 'paperWrite'), name = el('input'), box = el('div', 'paperField'), take = el('button', 'btn primary', t('sources.addSource')), back = el('button', 'btn', t('common.cancel'))
+    const turn = on => { pane.classList.toggle('writing', on); if (on) name.focus(); else inp.focus() }
+    name.type = 'text'; name.required = true; name.maxLength = 500; name.placeholder = t('sources.ownTitle'); name.setAttribute('aria-label', name.placeholder); name.autocomplete = 'off'
+    take.type = 'submit'; back.type = 'button'; back.onclick = () => turn(false)
+    write.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); turn(false) } }
+    write.onsubmit = e => { e.preventDefault(); const title = name.value.trim(); if (title && !state.picking) guarded('', () => own(title)) }
+    box.append(name); write.append(box, back, take); first.append(write)
+    way(ICO_EDIT, 'sources.ownSource', 'sources.ownSourceHint', () => turn(true), true)
+  }
   if (ways.childElementCount) first.append(ways)
   if (upload) {
     pane.ondragover = e => { if (e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy' } }

@@ -166,5 +166,11 @@
   "copiedTo": "Copiado en {file}",
   "copyThere": "{file} ya tiene esta fuente",
   "less": "Mostrar menos",
-  "movedTo": "Movido a {file}"
+  "movedTo": "Movido a {file}",
+  "fieldEmpty": "Vacío",
+  "ownField": "Campo propio …",
+  "fieldName": "Nombre del campo",
+  "ownSource": "Escribirla tú",
+  "ownSourceHint": "Para una fuente que ningún catálogo conoce",
+  "ownTitle": "Título de la fuente"
 }
