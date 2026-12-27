@@ -127,6 +127,16 @@ aside .srcRow .renameInput { height: 22px; min-height: 22px; margin: -2px 0; lin
 .paperFoot .btn { min-height: 34px; padding: 6px 14px; font-size: 13px; }
 .paperFoot .btn.primary { border-color: transparent; background: var(--ink); color: var(--on-ink); box-shadow: none; font-weight: 600; }
 .paperWays { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+.paperWrite { display: none; gap: 8px; padding-top: 10px; }
+.paperLabel { display: grid; grid-template-columns: 116px minmax(0, 1fr); align-items: center; gap: 10px; min-width: 0; color: var(--sub); font-size: 13px; }
+.paperLabel input { width: 100%; min-width: 0; font-size: 14px; }
+.paperLabel input[aria-invalid="true"] { border-color: var(--danger); }
+.paperEnd { display: flex; margin-top: 6px; align-items: center; justify-content: flex-end; gap: 8px; }
+.paperEnd .zoteroErr { margin-right: auto; }
+.paperEnd .zoteroErr:empty { visibility: hidden; }
+.paperWrite .btn.primary { border-color: transparent; background: var(--ink); color: var(--on-ink); }
+.writing.fresh .paperWrite { display: grid; }
+.writing.fresh :is(.paperHead, .paperWays) { display: none; }
 .paperGroup { flex: none; padding: 9px 14px 4px; color: var(--faint); font-size: 11.5px; font-weight: 600; }
 .paperCard + .paperGroup { border-top: 1px solid var(--line); }
 .paperOwn { flex: none; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 14px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; color: var(--sub); font-size: 12.5px; text-align: left; }

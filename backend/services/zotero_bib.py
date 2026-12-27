@@ -141,20 +141,37 @@ def set_key(text: str, key: str, new: str) -> str:
     return text
 
 
-def set_field(text: str, key: str, name: str, value: str) -> str | None:
-    """The text with one field of entry `key` set to plain text ("" removes it); all else stays as written. None: no such entry."""
+def unbalanced(value: str) -> bool:
+    """Whether a brace of the value has no partner, so that it would end the field or the entry."""
+    depth = 0
+    for brace in re.findall(r"[{}]", re.sub(r"\\.", "", value)):
+        depth += 1 if brace == "{" else -1
+        if depth < 0:
+            return True
+    return depth > 0 or bool(re.search(r"(?<!\\)(?:\\\\)*\\$", value))
+
+
+def set_type(text: str, key: str, kind: str) -> str | None:
+    """The text with entry `key` as another type. None: no such entry."""
+    start = next((start for start, _, _, found in _entries(text) if found == key), -1)
+    return None if start < 0 else text[:start] + re.sub(r"@[A-Za-z]+", "@" + kind, text[start:], count=1)
+
+
+def set_field(text: str, key: str, name: str, value: str, *, raw: bool = False) -> str | None:
+    """The text with one field of entry `key` set to plain text, or raw: to BibTeX ("" removes it); all else stays as written. None: no such entry."""
     for _, put_at, end, found in _entries(text):
         if found != key:
             continue
         at, item = put_at, re.compile(r"[\s,]*([\w-]+)\s*=\s*")
-        value = re.sub(r"([&%$#_])", r"\\\1", " ".join(re.sub(r"[{}\\]", " ", value).split()))
+        if not raw:
+            value = re.sub(r"([&%$#_])", r"\\\1", " ".join(re.sub(r"[{}\\]", " ", value).split()))
         while field := item.match(text, at, end - 1):
             stop = field.end()
             while stop < end - 1 and text[stop] != ",":
                 stop = _close(text, stop, text[stop]) if text[stop] in '{"' else stop + 1
                 if stop < 0:
                     return None
-            if field.group(1).lower() == name:
+            if field.group(1).lower() == name.lower():
                 if value:
                     return f"{text[:field.end()]}{{{value}}}{text[stop:]}"
                 return text[:at] + text[min(stop + 1, end - 1):]

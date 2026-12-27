@@ -45,6 +45,11 @@ function citeFreeKey(base, taken) { // lecun2015, then lecun2015a, lecun2015b, �
   for (let i = 0; i < 26; i++) { const k = base + String.fromCharCode(97 + i); if (!used.has(k)) return k }
   for (let i = 2; ; i++) if (!used.has(`${base}-${i}`)) return `${base}-${i}`
 }
+const CITE_STOPWORDS = /^(a|an|the|on|of|and|for|in|to|der|die|das|ein|eine|le|la|les|un|une|el|los|il)$/
+function citeTitleKey(title) { // the first telling word, as cite_key in backend/services/cite_entry.py
+  const words = title.toLowerCase().replace(/ß/g, 'ss').replace(/ø/g, 'o').replace(/ł/g, 'l').replace(/æ/g, 'ae').replace(/œ/g, 'oe').normalize('NFKD').split(/\s+/).map(w => w.replace(/[^a-z0-9]/g, ''))
+  return words.find(w => w && !CITE_STOPWORDS.test(w) && !/^\d+$/.test(w))?.slice(0, 30) || (words.some(Boolean) ? 'ref' : '')
+}
 function citeText(found, key) { return found.biblatex.replace(/^(@\w+\{)[^,]*,/, (all, head) => head + key + ',') }
 function citeAppended(text, entry) { return (text.trim() ? text + (/\n\s*\n$/.test(text) ? '' : text.endsWith('\n') ? '\n' : '\n\n') : '') + entry + '\n' }
 function citeAuthors(found) {
@@ -169,8 +174,8 @@ function openCiteLookup() { // the open .bib tab or global .bib module: the entr
 window.openCiteLookup = openCiteLookup
 
 // The server appends it under the project lock and as a live edit when a co-author has the file open; it checks duplicates and keys once more.
-async function citeAdd(id, title = '') { // into the .bib file the open document reads. title: of a new entry when no catalogue knows the id
-  const res = await api('POST', `/api/projects/${docProject}/cite`, { q: id, bib_path: defaultCiteBibPath(), ...title && { title } })
+async function citeAdd(id, title = '', key = '') { // into the .bib file the open document reads. title: of a new entry when no catalogue knows the id
+  const res = await api('POST', `/api/projects/${docProject}/cite`, { q: id, bib_path: defaultCiteBibPath(), ...title && { title }, ...key && { key } })
   if (res.added) { filesDirty = true; await loadProjectFiles(true); sidebarFresh().catch(() => {}) }
   return { ...res, message: t(res.added ? 'zotero.citedAdded' : 'zotero.citedExisting', { key: res.key, path: res.bib_path }) }
 }

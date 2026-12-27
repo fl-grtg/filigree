@@ -159,12 +159,19 @@
   "draftKept": "Non ancora salvato.",
   "dropDraft": "Scarta modifica",
   "moreFields": "Altri",
-  "moveFile": "Sposta in un altro file",
+  "chooseFiles": "Scegli i file",
   "moveUnread": "Il documento aperto non legge {file}: ora manca la citazione.",
   "keyThere": "{file} contiene già un'altra fonte con la chiave @{key}.",
   "intoFile": "a {file}",
   "copiedTo": "Copiato in {file}",
   "copyThere": "{file} ha già questa fonte",
   "less": "Mostra meno",
-  "movedTo": "Spostato in {file}"
+  "movedTo": "Spostato in {file}",
+  "fieldEmpty": "Vuoto",
+  "ownField": "Campo personalizzato …",
+  "fieldName": "Nome del campo",
+  "ownSource": "Inseriscila tu",
+  "ownSourceHint": "Per una fonte che nessun catalogo conosce",
+  "file": "File",
+  "readBoth": "Il documento aperto legge più di questi file. Typst consente @{key} in uno solo."
 }

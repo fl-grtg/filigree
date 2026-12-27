@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Annotated
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -29,6 +30,14 @@ class Name(BaseModel):
     path: str = Field(min_length=1, max_length=500)  # the .bib file
     key: str = Field(min_length=1, max_length=200)
     name: str = Field(min_length=1, max_length=500)
+
+
+class Change(BaseModel):  # one field of an entry (names: its possible names), or its type
+    path: str = Field(min_length=1, max_length=500)
+    key: str = Field(min_length=1, max_length=200)
+    names: list[Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")]] = Field([], max_length=5)
+    value: str = Field("", max_length=100_000)
+    type: str = Field("", pattern=r"^[A-Za-z]{0,40}$")
 
 
 class NewKey(BaseModel):
@@ -115,6 +124,15 @@ async def rename(project_id: str, b: Name, req: Request, user: str = Depends(dep
     if not b.name.strip():
         raise HTTPException(400, "A title is needed")
     await sources.rename(project_id, user, b.path, b.key, b.name.strip())
+    return {"ok": True}
+
+
+@router.put("/fields")
+async def change(project_id: str, b: Change, req: Request, user: str = Depends(deps.me)) -> dict:
+    deps.limited(req, "files")
+    if bool(b.names) == bool(b.type):
+        raise HTTPException(422, "names or type is needed")
+    await sources.change(project_id, user, b.path, b.key, b.names, b.value, b.type)
     return {"ok": True}
 
 

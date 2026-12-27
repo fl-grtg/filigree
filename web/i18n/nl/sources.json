@@ -159,12 +159,19 @@
   "draftKept": "Nog niet opgeslagen.",
   "dropDraft": "Wijziging verwerpen",
   "moreFields": "Meer",
-  "moveFile": "Naar ander bestand verplaatsen",
+  "chooseFiles": "Bestanden kiezen",
   "moveUnread": "Het geopende document leest {file} niet: de verwijzing ontbreekt nu.",
   "keyThere": "{file} heeft al een andere bron met de sleutel @{key}.",
   "intoFile": "aan {file}",
   "copiedTo": "Gekopieerd naar {file}",
   "copyThere": "{file} heeft deze bron al",
   "less": "Minder tonen",
-  "movedTo": "Verplaatst naar {file}"
+  "movedTo": "Verplaatst naar {file}",
+  "fieldEmpty": "Leeg",
+  "ownField": "Eigen veld …",
+  "fieldName": "Naam van het veld",
+  "ownSource": "Zelf invoeren",
+  "ownSourceHint": "Voor een bron die geen catalogus kent",
+  "file": "Bestand",
+  "readBoth": "Het geopende document leest meerdere van deze bestanden. Typst staat @{key} maar in één ervan toe."
 }

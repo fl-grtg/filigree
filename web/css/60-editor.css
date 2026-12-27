@@ -198,50 +198,40 @@ body:has(#split.drag, #sideSplit.drag, #wsSplit.drag, #vsplit.drag) :is(:is(#pop
 .bibBody { flex: 1; min-height: 0; display: grid; grid-template-columns: min(46%, 185px + 7%) minmax(0, 1fr); }
 .bibBody.alone { grid-template-columns: minmax(0, 1fr); }
 .bibBody.alone .bibFormInner { margin: 0 auto; }
-/* One source: its title and people, then a quiet list. Boxes appear only where one points or types */
+/* One source: its title, then a table with one row for each field. Only the row under the pointer or with the cursor shows its ground */
 .alone .bibForm { padding: 9vh clamp(20px, 6cqi, 48px) 48px; }
 .alone .bibFormInner { max-width: 580px; }
 .bibSheet { color: var(--sub); font-size: 13.5px; line-height: 1.6; overflow-wrap: anywhere; }
 .bibSheet :is(h2, p) { margin: 0; }
-.bibSheet button { min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; color: inherit; font: inherit; }
-.bibSheet button:not(:disabled):hover { color: var(--text); }
+.bibSheet button { min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; color: inherit; font: inherit; text-align: left; }
 .bibSheet button:disabled { opacity: 1; cursor: default; }
-.bibSheet .bibKind { color: var(--faint); font-size: 11px; font-weight: 600; letter-spacing: .05em; text-align: left; text-transform: uppercase; }
-.bibTitle { margin: 4px 0 0 -8px !important; color: var(--text); font-size: 22px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; }
-.bibNames { margin: 5px 0 0 -7px !important; color: var(--text); font-size: 15px; }
+.bibSheet .bibTitle { width: fit-content; max-width: 100%; margin: 0 0 14px -8px; padding: 3px 8px; border-radius: 6px; color: var(--text); font-size: 22px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; }
+.bibRest { margin: 0 -8px; border-top: 1px solid var(--line); }
+.bibSheet :is(.bibPart, .bibRow) { display: grid; grid-template-columns: 128px minmax(0, 1fr) auto; column-gap: 12px; align-items: baseline; padding: 7px 8px; border-bottom: 1px solid var(--line); }
+.bibName { color: var(--faint); }
 .bibIn { font-style: italic; }
-.bibWhere, .bibRest { display: flex; flex-wrap: wrap; gap: 2px 3px; margin-left: -6px !important; }
-.bibWhere:not(:empty) { margin-top: 1px !important; }
-.bibRest:not(:empty) { margin-top: 10px; }
-.bibName { margin-right: 5px; color: var(--faint); }
-.bibFoot { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 3px; margin: 24px 0 0 -6px; color: var(--faint); font-size: 12.5px; }
-.bibSheet :is(.bibMore, .bibKind, .bibFile, .bibCited) { padding: 2px 6px; border-radius: 6px; transition: background-color .12s; }
-.bibSheet .bibMore { color: var(--faint); }
-.bibMore::before { content: "+"; margin-right: 5px; }
-.bibSheet .bibMore[hidden] { display: none; }
-.bibOpen svg { width: 13px; height: 13px; }
-.bibPiece { outline: none; color: var(--text); }
-/* It reads as plain text. Once the pointer or the cursor is there, every piece one can write in shows its ground; nothing moves */
-.bibSheet.edits :is(.bibPart, .bibTitle, .bibNames) { max-width: 100%; border-radius: 6px; cursor: text; transition: background-color .12s; }
-.bibSheet.edits:is(:hover, :focus-within) :is(.bibPart, .bibTitle, .bibNames, .bibMore, .bibKind, .bibFile, .bibCited):not(:disabled) { background: color-mix(in srgb, var(--text) 5%, transparent); }
-.bibSheet .bibPart { display: inline-flex; align-items: baseline; padding: 2px 6px; }
-.bibSheet .bibTitle { width: fit-content; padding: 3px 8px; }
-.bibSheet .bibNames { width: fit-content; padding: 2px 7px; }
-.bibSheet.edits :is(.bibPart, .bibTitle, .bibNames, .bibMore, .bibKind, .bibFile, .bibCited):is(:hover, [aria-expanded="true"]):not(:disabled) { background: color-mix(in srgb, var(--text) 10%, transparent); }
-.bibSheet.edits :is(.bibPart, .bibTitle, .bibNames):focus-within { background: color-mix(in srgb, var(--text) 10%, transparent); }
-.bibSheet.edits :is(.bibPart, .bibTitle, .bibNames):has(.wrong) { box-shadow: 0 0 0 1.5px var(--danger); }
-.bibPart .bibPiece { min-width: 0; }
+.bibPiece { min-width: 0; outline: none; color: var(--text); }
 .bibPiece:empty { display: inline-block; }
-.bibPiece:empty::before { content: attr(data-empty); color: var(--faint); font-style: normal; font-weight: 400; }
-.bibPart:has(.bibPiece:empty) .bibName { display: none; }
-.bibKey .bibPiece { color: inherit; }
-.bibBlanks { display: flex; flex-wrap: wrap; gap: 3px; margin: 14px 0 0 -6px; }
-.bibBlanks:empty { display: none; }
-.bibBlanks .bibPart::before { content: "+"; margin-right: 5px; color: var(--faint); }
-.bibBlanks .bibPart:has(.bibPiece:not(:empty))::before { display: none; }
-.bibSheet .bibKind { display: inline-flex; align-items: center; gap: 3px; margin-left: -6px; }
-.bibKind svg { width: 11px; height: 11px; }
-.bibKind:disabled svg { display: none; }
+.bibPiece:empty::before { content: attr(data-hint); color: var(--faint); font-style: normal; font-weight: 400; }
+.bibSheet .bibRow > button { display: inline-flex; align-items: center; gap: 4px; justify-self: start; max-width: 100%; color: var(--text); }
+.bibRow svg { flex: none; width: 11px; height: 11px; color: var(--sub); }
+.bibRow > :disabled svg { display: none; }
+.bibFiles .reviewCheck { margin-left: auto; }
+.bibOpen { display: inline-flex; align-self: center; color: var(--faint); }
+.bibOpen svg { width: 13px; height: 13px; }
+.bibOpen:hover { color: var(--text); }
+.bibFoot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin: 8px -8px 0; color: var(--faint); }
+.bibSheet .bibFoot > button { padding: 3px 8px; border-radius: 6px; }
+.bibCited { margin-left: auto; }
+.bibMore::before { content: "+"; margin-right: 6px; }
+.bibSheet .bibMore[hidden] { display: none; }
+.bibOwnName { width: 190px; min-height: 0; margin-left: 8px; padding: 3px 8px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--field); color: var(--text); font: inherit; }
+.bibSheet.edits :is(.bibPart, .bibTitle) { cursor: text; }
+.bibSheet.edits .bibRow:has(> :enabled) { cursor: pointer; }
+.bibSheet.edits :is(.bibPart, .bibTitle, .bibRow:has(> :enabled)):is(:hover, :focus-within, :has([aria-expanded="true"])), .bibFoot > button:enabled:is(:hover, [aria-expanded="true"]) { background: var(--hover); }
+.bibFoot > button:enabled:hover { color: var(--text); }
+.bibSheet.edits :is(.bibPart, .bibTitle):has(.wrong) { border-radius: 6px; box-shadow: 0 0 0 1.5px var(--danger); }
+@container (max-width: 340px) { .bibSheet :is(.bibPart, .bibRow) { grid-template-columns: 100px minmax(0, 1fr) auto; } }
 /* A part a proposal changes */
 .bibSheet .bib-proposed:is(.bibKind, :has(.bibPiece:empty)) { background: color-mix(in srgb, var(--suggestion) 18%, transparent) !important; }
 .bibSteps { display: inline-flex; align-items: center; gap: 2px; color: var(--sub); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -251,15 +241,13 @@ body:has(#split.drag, #sideSplit.drag, #wsSplit.drag, #vsplit.drag) :is(:is(#pop
 ::highlight(bib-change) { background-color: color-mix(in srgb, var(--suggestion) 22%, transparent); }
 ::highlight(bib-note-over) { background-color: rgba(255, 196, 0, .22); }
 ::highlight(bib-change-over) { background-color: color-mix(in srgb, var(--suggestion) 18%, transparent); }
-.overMark, .overMark .bibSheet :is(.bibPart, .bibTitle, .bibNames, .bibPiece), .overMark .cm-content { cursor: pointer !important; }
+.overMark, .overMark .bibSheet :is(.bibPart, .bibTitle, .bibPiece), .overMark .cm-content { cursor: pointer !important; }
 .bibTip { position: fixed; z-index: 500; max-width: 340px; border: 1px solid var(--line-2); border-radius: var(--r-md); background: var(--card); box-shadow: var(--sh-pop); overflow-wrap: anywhere; pointer-events: none; }
 .bibTip s { color: var(--faint); }
 .bibTip .hvNew { color: var(--suggestion); }
 .bibCm .bibAltered { background: color-mix(in srgb, var(--suggestion) 18%, transparent); cursor: pointer; }
 .bibCm .bibNoted { background: rgba(255, 196, 0, .24); box-shadow: inset 0 -1.5px 0 rgba(212, 160, 23, .45); cursor: pointer; }
 .srcBar .ibtn svg { overflow: visible; }
-.bibOpen { display: inline-flex; align-self: center; margin-left: 5px; color: var(--faint); }
-.bibOpen:hover { color: var(--text); }
 .bibSheet .bibWrong:empty { display: none; }
 .bibForm:has(> .bibFormInner > .bibCm) { padding: 0; }
 .alone .bibFormInner:has(> .bibCm) { display: flex; flex-direction: column; max-width: none; min-height: 100%; }

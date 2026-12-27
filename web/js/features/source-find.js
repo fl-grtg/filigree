@@ -100,6 +100,35 @@ function mountPaperFind(pane, { state, entries, now, canAdd, coming = () => fals
   }
   if (upload) way(welcomeIcon(wIco('upload'), 20), 'sources.uploadPdf', 'sources.dropPdf', () => upload())
   if (connect) way(svgI('<path d="M3.500 3h9L3.500 13h9"/>'), 'sources.connect', 'sources.connectHint', connect, true)
+  if (own && canAdd()) {
+    const write = el('form', 'paperWrite'), name = el('input'), key = el('input'), take = el('button', 'btn primary', t('sources.addSource')), back = el('button', 'btn', t('common.cancel')), bad = el('span', 'zoteroErr')
+    let chosen = false // the key follows the title until one writes it oneself
+    const field = (text, inp, cls) => { const box = el('label', 'paperLabel ' + cls); box.append(el('span', null, text), inp); inp.type = 'text'; inp.required = true; inp.autocomplete = 'off'; return box }
+    const taken = () => [...known.map(e => e.key).filter(Boolean)]
+    const suggest = () => { if (!chosen) { const base = citeTitleKey(name.value); key.value = base && citeFreeKey(base, taken()) } }
+    const check = () => {
+      const value = key.value.trim()
+      bad.textContent = !value ? '' : !/^[\w:.-]+$/.test(value) ? t('editor.entryKeyInvalid') : taken().some(k => k.toLowerCase() === value.toLowerCase()) ? t('sources.keyUsed') : ''
+      key.setAttribute('aria-invalid', String(!!bad.textContent))
+      return !bad.textContent
+    }
+    const turn = on => { pane.classList.toggle('writing', on); if (on) { name.focus(); refresh().then(() => { suggest(); check() }, () => {}) } else inp.focus() }
+    name.maxLength = 500; key.maxLength = 200; key.spellcheck = false; key.autocapitalize = 'none'; bad.setAttribute('role', 'alert')
+    name.oninput = () => { suggest(); check() }
+    key.oninput = () => { chosen = !!key.value; check() }
+    take.type = 'submit'; back.type = 'button'; back.onclick = () => turn(false)
+    write.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); turn(false) } }
+    write.onsubmit = async e => {
+      e.preventDefault()
+      const title = name.value.trim()
+      if (!title || take.disabled || !check()) return
+      take.disabled = true
+      try { await own(title, key.value.trim()) } catch (e) { bad.textContent = e.detail?.code === 'key_used' ? t('sources.keyUsed') : citeLookupError(e) } finally { take.disabled = false }
+    }
+    const end = el('div', 'paperEnd'); end.append(bad, back, take)
+    write.append(field(t('editor.field_title'), name, ''), field(t('editor.entryKey'), key, 'ofKey'), end); first.append(write)
+    way(ICO_EDIT, 'sources.ownSource', 'sources.ownSourceHint', () => turn(true), true)
+  }
   if (ways.childElementCount) first.append(ways)
   if (upload) {
     pane.ondragover = e => { if (e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy' } }

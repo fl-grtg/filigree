@@ -159,12 +159,19 @@
   "draftKept": "Not saved yet.",
   "dropDraft": "Discard change",
   "moreFields": "More",
-  "moveFile": "Move to another file",
+  "chooseFiles": "Choose files",
   "moveUnread": "The open document does not read {file}, so its citation is missing now.",
   "keyThere": "{file} already has another source with the key @{key}.",
   "intoFile": "to {file}",
   "copiedTo": "Copied to {file}",
   "copyThere": "{file} already has this source",
   "less": "Show less",
-  "movedTo": "Moved to {file}"
+  "movedTo": "Moved to {file}",
+  "fieldEmpty": "Empty",
+  "ownField": "Custom field …",
+  "fieldName": "Name of the field",
+  "ownSource": "Enter it yourself",
+  "ownSourceHint": "For a source no catalogue knows",
+  "file": "File",
+  "readBoth": "The open document reads several of these files. Typst allows @{key} in only one of them."
 }

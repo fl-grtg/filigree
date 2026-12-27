@@ -90,6 +90,7 @@ function showBibSources(path) { // the panel, with only this file when there are
   window.setSide(false, false, 'sources'); queueSources(0)
 }
 async function openSourceEntry(entry) { // its details
+  if (bibShown() && bibShown() !== entry.path + '|' + entry.at) closePop(true) // the card belongs to the source one leaves
   if (!await openBibAt(entry.path, entry.at) || activeFile !== entry.path) return
   if (bibHeld() && bibShown() === entry.path + '|' + entry.at && bibFace(activeFile)?.entry?.key === entry.key) return autoCloseDrawer() // one already writes in it
   bibQuery = ''; bibRaw = false; bibModes.delete(bibIdentity)
@@ -310,6 +311,26 @@ async function moveSource(entry, to) { // into another .bib file; its PDF, notes
     queueSources(1000)
   } catch (e) { toast(e.detail?.code === 'key_used' ? t('sources.keyThere', { key: entry.key, file: to }) : e.message) }
 }
+async function setSourceFiles(entries, files) { // the .bib files one work stands in, at least one
+  const { key } = entries[0], before = entries.map(e => e.path), more = files.filter(p => !before.includes(p)), gone = entries.filter(e => !files.includes(e.path)), own = docBibPaths()
+  const taken = more.find(p => srcEntries?.some(e => e.path === p && e.key?.toLowerCase() === key.toLowerCase()))
+  if (taken) return toast(t('sources.keyThere', { key, file: taken }))
+  if (more.length && files.filter(p => own.includes(p)).length > 1) return toast(t('sources.readBoth', { key }), null, null, 8000)
+  if (more.length === 1 && entries.length === 1 && gone.length) return moveSource(entries[0], more[0])
+  const project = docProject
+  try {
+    if (!await flushTab()) throw new Error(t('nav.stale'))
+    for (const to of more) await api('POST', srcUrl('copies'), { path: entries[0].path, key, to })
+    if (project !== docProject) return
+    filesDirty = true
+    srcEntries = await srcProjectEntries(true); paintSources(true)
+    const stays = srcEntries.find(e => e.path === files[0] && e.key === (entries.find(x => x.path === files[0])?.key || key))
+    if (stays && gone.some(e => e.path === activeFile)) await openSourceEntry(stays)
+    for (const e of gone) await removeSource(e, null)
+    paintBibFiles(); queueSources(0)
+    if (srcCited[key] && before.some(p => own.includes(p)) && !files.some(p => own.includes(p))) toast({ title: t('sources.moveUnread', { file: files.join(', ') }), duration: 8000, action: { label: t('sources.undo'), onClick: () => stays && setSourceFiles(srcSiblings(stays), before) } })
+  } catch (e) { toast(e.message); queueSources(0) }
+}
 async function copySource(entry, goal, name = '') { // its PDF and one's own notes come along
   const project = docProject
   try {
@@ -331,6 +352,15 @@ async function titleTwins(twins, title) { // one work has one title: with two it
     for (const e of twins) if (plain && srcPlain(e.title) !== plain) { await api('PUT', `/api/projects/${project}/source-pdfs/names`, { path: e.path, key: e.key, name: plain }); e.title = plain }
   } catch (e) { toast(e.message) }
   if (twins.length && project === docProject) { filesDirty = true; queueSources(0) }
+}
+let srcTwinWork = Promise.resolve() // one after the other
+function fieldTwins(twins, name, value) { // the same change in the other .bib files that have the source. name: '' for its type
+  if (window.changeSession || !twins.length) return
+  const project = docProject, names = name ? [name, ...(BIB_FIELD_ALIASES[bibAliasKey(name)] || []).filter(n => n !== name.toLowerCase())] : []
+  srcTwinWork = srcTwinWork.then(async () => {
+    for (const e of twins) await api('PUT', `/api/projects/${project}/source-pdfs/fields`, { path: e.path, key: e.key, ...name ? { names, value } : { type: value } })
+    if (project === docProject) { filesDirty = true; queueSources(0) }
+  }).catch(e => toast(e.message))
 }
 async function renameSource(entry, pdf, head = null) { // in its row, or in the top bar (head); this is the title in the .bib file
   try {
@@ -364,6 +394,7 @@ async function renameSource(entry, pdf, head = null) { // in its row, or in the 
 
 function paintSources(now = false) {
   if (!srcEntries || !srcOn || srcList.querySelector('.renameInput')) return // renameSource() paints when it is done
+  paintBibFiles()
   const q = srcQuery.value.trim(), words = q.toLowerCase().split(/\s+/).filter(Boolean)
   $('srcQClear').hidden = !srcQuery.value
   $('srcAdd').hidden = !srcMayAdd() && !srcMayAttach() && !srcMayPropose()
@@ -414,7 +445,7 @@ function openPaperSearch(q = '') {
     connect: srcMayAdd() ? () => { dlg.close(); window.openZoteroImport?.(projects.find(p => p.id === project)) } : null,
     paste: async text => { if (current()) { await pasteSources(text); dlg.close() } },
     zotero: async item => { if (!current()) return; const res = await addZoteroSource(item); showNewSources([res.key]); toast(res.message, null, null, 3500); await loadSources() },
-    own: async title => { if (current()) { dlg.close(); await writeOwnSource(title) } },
+    own: async (title, key) => { if (!current()) return; await writeOwnSource(title, key); dlg.close(); bibPanel.querySelector('.bibPiece[data-field="author"]')?.focus() },
     coming: paper => srcComing.has(paper.id), add: paper => {
     if (docProject !== project) { dlg.close(); return Promise.resolve() }
     if (state.papers.length === 1) dlg.close() // asked for this one, by its DOI

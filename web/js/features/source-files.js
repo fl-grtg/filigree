@@ -117,11 +117,12 @@ async function addFoundSource(paper) { // the entry, and its free PDF when there
   } finally { srcComing.delete(paper.id); paintSources(true) }
 }
 const showNewSources = keys => { srcRecent = [...keys, ...srcRecent.filter(k => !keys.includes(k))]; srcCitedAt = 0; clearTimeout(srcTimer) } // on top of the list
-async function writeOwnSource(title) { // one no catalogue knows: the title is there, the rest gets filled in
-  const res = await citeAdd('', title)
+async function writeOwnSource(title, key) { // one no catalogue knows: the title is there, the rest gets filled in
+  const res = await citeAdd('', title, key)
   showNewSources([res.key]); loadSources()
   const entry = (await srcProjectEntries(true)).find(e => e.key === res.key && e.path === res.bib_path)
-  if (entry) await openSourceEntry(entry)
+  if (!entry) return
+  await openSourceEntry(entry)
 }
 async function pasteSources(text) { // BibTeX from anywhere: what the project has already is not added twice
   const res = await api('POST', `/api/projects/${docProject}/cite`, { bibtex: text, bib_path: defaultCiteBibPath() })

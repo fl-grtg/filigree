@@ -79,6 +79,10 @@ def test_a_title_makes_an_entry_when_no_catalogue_knows_the_work(c, pid, monkeyp
     assert c.post(f"/api/projects/{pid}/cite", json={"bib_path": "refs.bib", "title": " "}).status_code == 400
     assert c.put(f"/api/projects/{pid}/source-pdfs?key=Ice", content=b"%PDF-1.7\n").status_code == 200
     assert add(title="Ice") == "icea"  # a PDF without an entry has that key
+    assert add(title="Wind", key="My:wind-1") == "My:wind-1"
+    taken = c.post(f"/api/projects/{pid}/cite", json={"bib_path": "refs.bib", "title": "Wind", "key": "my:wind-1"})
+    assert (taken.status_code, taken.json()["detail"]["code"]) == (409, "key_used")
+    assert c.post(f"/api/projects/{pid}/cite", json={"bib_path": "refs.bib", "title": "Wind", "key": "a}b"}).status_code in (400, 422)
 
 
 @pytest.mark.parametrize("bib, same", [

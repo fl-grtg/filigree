@@ -17,6 +17,7 @@ class CiteReq(BaseModel):
     q: str = Field("", max_length=500)
     bib_path: str = Field(min_length=1, max_length=240)
     title: str = Field("", max_length=500)  # adds an entry with only this title when there is no q, or no catalogue knows it
+    key: str = Field("", max_length=200, pattern=r"^[A-Za-z0-9_:.\-]*$")  # of the entry made from the title; without one it follows from the title
 
     copy_from: str = Field("", max_length=240)  # instead of q: copy the entry copy_key of this .bib
     copy_key: str = Field("", max_length=200)
@@ -54,4 +55,4 @@ async def cite(project_id: str, b: CiteReq, req: Request, user: str = Depends(de
         return await cite_project.copy(project_id, user, b.copy_from, b.copy_key, b.bib_path)
     if b.bibtex.strip():
         return await cite_project.paste(project_id, user, b.bibtex, b.bib_path)
-    return await cite_project.cite(project_id, user, b.q.strip(), b.bib_path, b.title.strip())
+    return await cite_project.cite(project_id, user, b.q.strip(), b.bib_path, b.title.strip(), b.key)

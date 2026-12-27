@@ -419,6 +419,27 @@ def test_sources_without_a_catalogue_come_from_bibtex_or_by_hand(page):
     expect(page.locator(".srcRow.on")).to_contain_text("City archive, box 12")
     expect(page.locator(".bibList")).to_have_count(0)  # the panel is the only list
 
+    page.locator("#srcAdd").click()  # without a search, and with a field of one's own
+    dialog.get_by_role("button", name="Enter it yourself").click()
+    page.keyboard.type("The city walk")
+    key = dialog.get_by_label("Citation key")
+    expect(key).to_have_value("citya")  # the first one has the plain key
+    key.fill("lake2016")
+    expect(dialog.get_by_role("alert").filter(has_text="already uses")).to_be_visible()
+    key.fill("walk1")
+    page.keyboard.press("Enter")
+    expect(page.locator(".bibKey .bibPiece")).to_have_text("walk1")
+    expect(page.locator('.bibPiece[data-field="author"]')).to_be_focused()
+    page.locator(".bibMore").click()
+    page.locator("#menu").get_by_text("Custom field").click()
+    expect(page.locator(".bibOwnName")).to_be_focused()
+    page.keyboard.type("Archive box")
+    page.keyboard.press("Enter")
+    expect(page.locator('.bibPiece[data-field="Archive-box"]')).to_be_focused()
+    page.keyboard.type("12b")
+    page.keyboard.press("Enter")
+    wait_until(page, lambda: "Archive-box = {12b}" in file_text(page.request, project, "refs.bib"), "the own field in the file")
+
 
 def _edit(page, piece, text):  # one part of the entry, where it stands
     piece.click()
@@ -486,6 +507,66 @@ def test_one_work_in_two_files_is_one_source(page):
     page.keyboard.press("Control+z")
     expect(row).to_have_attribute("data-path", "refs.bib")
     expect(page.locator(".srcRow")).to_have_count(2)
+
+
+def test_a_source_stands_in_the_files_one_chooses(page):
+    _, project = _open(page, "src_files")
+    for name in ("more.bib", "third.bib"):
+        assert put_file(page.request, project, name, "@book{lake2016, title = {Sponge City}}\n").ok
+    _attach(page, project)
+    page.locator('.sbRail [data-rail="sources"]').click()
+    row = page.locator('.srcRow[data-key="hill2019"]')
+    row.click(button="right")
+    page.locator("#menu").get_by_text("Edit details").click()
+    file, menu = page.locator(".bibFile"), page.get_by_role("dialog", name="Choose files")
+
+    def texts():
+        return [file_text(page.request, project, p) for p in ("refs.bib", "more.bib", "third.bib")]
+
+    file.click()
+    expect(menu.get_by_role("button", name="refs.bib")).to_be_disabled()  # one file keeps it
+    menu.get_by_role("button", name="more.bib").click()
+    menu.get_by_role("button", name="third.bib").click()
+    page.keyboard.press("Escape")  # it takes effect now
+    expect(file).to_have_text("more.bib, refs.bib, third.bib")
+    assert all("Hill, Ann and Moor, Bo" in text for text in texts())
+    expect(row).to_have_count(1)
+    _edit(page, page.locator('.bibPiece[data-field="author"]'), "Winter, Paul")  # one source, whatever file one looks at
+    _edit(page, page.locator('.bibPiece[data-field="year"]'), "2020")
+    wait_until(page, lambda: all("{Winter, Paul}" in text and "date = {2020}" in text for text in texts()), "the change in every file")
+    page.locator(".bibKind").click()
+    page.locator("#menu").get_by_text("Report", exact=True).click()
+    wait_until(page, lambda: all("@report{hill2019" in text for text in texts()), "the type in every file")
+    file.click()
+    menu.get_by_role("button", name="refs.bib").click()
+    menu.get_by_role("button", name="third.bib").click()
+    page.keyboard.press("Escape")
+    expect(file).to_have_text("more.bib")
+    wait_until(page, lambda: ["hill2019" in text for text in texts()] == [False, True, False], "the entry in one file")
+    expect(page.locator(".bibTitle")).to_have_text("Green Roofs at Work")
+    expect(page.locator('.srcRow[data-key="hill2019"] .srcPdf')).to_be_visible()  # with its PDF
+    page.locator(".bibRow", has_text="File").click()  # the whole row opens it
+    menu.get_by_role("button", name="refs.bib").click()
+    menu.get_by_role("button", name="more.bib").click()
+    page.keyboard.press("Escape")
+    expect(file).to_have_text("refs.bib")
+    wait_until(page, lambda: ["hill2019" in text for text in texts()] == [True, False, False], "the move")
+
+
+def test_a_cited_source_says_when_it_leaves_the_file_of_the_document(page):
+    _, project = _open(page, "src_unread", TEXT.replace("help.", "help @hill2019."))
+    assert put_file(page.request, project, "more.bib", BIB).ok
+    page.locator('.sbRail [data-rail="sources"]').click()
+    page.locator('.srcRow[data-key="hill2019"]').click()
+    file = page.locator(".bibFile")
+    expect(file).to_have_text("more.bib, refs.bib")
+    file.click()
+    page.get_by_role("dialog", name="Choose files").get_by_role("button", name="refs.bib").click()
+    page.keyboard.press("Escape")
+    expect(page.locator("#toast")).to_contain_text("does not read more.bib")
+    page.locator("#toast").get_by_role("button", name="Undo").first.click()
+    expect(file).to_have_text("more.bib, refs.bib")
+    wait_until(page, lambda: "hill2019" in file_text(page.request, project, "refs.bib"), "the entry back")
 
 
 def test_citing_from_another_file_never_doubles_a_key(page):
