@@ -264,7 +264,7 @@ async def move(project_id: str, user: str, path: str, key: str, to: str) -> dict
             raise HTTPException(409, {"code": "bib_macros", "message": "This entry uses @string shortcuts of its file"})
         rest, entry, _ = found
         there = next((e for e in zotero_bib.parse(texts[to]) if e["key"].lower() == key.lower()), None)
-        if there and there["fields"] != own["fields"]:  # also of the same work: nothing it says may get lost
+        if there and (there["type"], there["fields"]) != (own["type"], own["fields"]):  # also of the same work: nothing it says may get lost
             raise HTTPException(409, {"code": "key_used", "message": f"{to} has another source with the key {key}"})
         after = texts[to] if there else (texts[to].rstrip() + "\n\n" if texts[to].strip() else "") + entry.strip() + "\n"
         files = [{"doc_id": "", "path": p, "base": texts[p], "content": new, "kind": "file", "id": str(n), "action": "modify"}
@@ -410,7 +410,7 @@ async def remove(project_id: str, user: str, path: str, key: str, source_id: str
 
 async def restore(user: str, trash_id: str) -> dict[str, str] | None:
     """Bring a source back from the trash; None: the trash holds no such source. Under a free key when another entry took its own."""
-    from backend.services import cite_project  # imports this module
+    from backend.services import cite_project, project_files, source_list  # these import this module
 
     def look() -> tuple[str, str, str, dict[str, str]] | None:
         con = db.connect()
@@ -434,12 +434,25 @@ async def restore(user: str, trash_id: str) -> dict[str, str] | None:
                 con.execute("UPDATE sources SET key=? WHERE id=?", (other, row[0]))
             come_back(con, project_id, [row[0]] if row else [])
 
+    def elsewhere(project_id: str, path: str, entry: str) -> tuple[set[str], bool]:
+        """The keys no entry may get, and whether another .bib file uses its own one for another work."""
+        con = db.connect()
+        try:
+            texts = project_files.texts(con, project_id, (".bib",))
+        finally:
+            con.close()
+        names = {k.lower() for p, text in texts.items() if p != path for k in zotero_bib.entry_keys(text)}
+        listed = source_list._entries({**texts, path: entry})
+        mine = next((g for g in source_list._groups(listed) if any(e["path"] == path for e in g)), [])
+        own = {e["key"].lower() for e in mine if e["path"] == path}
+        return names | keys(project_id), any(e["key"].lower() in own and e not in mine for e in listed)
+
     other = ""
 
     def put(text: str) -> str:
         nonlocal other
         own, taken = zotero_bib.entry_keys(entry)[0], {k.lower() for k in zotero_bib.entry_keys(text)}
-        if own.lower() not in taken:
+        if own.lower() not in taken and not foreign:
             return zotero_bib.put_entry(text, entry, place["following"])
         other = cite_project.free_key(own, taken | used)
         return zotero_bib.put_entry(text, zotero_bib.set_key(entry, own, other), place["following"])
@@ -449,7 +462,7 @@ async def restore(user: str, trash_id: str) -> dict[str, str] | None:
         return None
     project_id, name, entry, place = found
     if entry:
-        used = await asyncio.to_thread(keys, project_id)
+        used, foreign = await asyncio.to_thread(elsewhere, project_id, place["path"], entry)
         await sync.edit_doc(f"{sync.FILE_ROOM}{project_id}/{place['path']}", put)
     await asyncio.to_thread(finish, project_id)
     await asyncio.to_thread(_trash_changed, project_id, user)

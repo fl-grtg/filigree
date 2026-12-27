@@ -535,6 +535,24 @@ def test_a_source_comes_back_under_a_free_key(c):
     assert "title={One}" in c.get(bib).text and "title={Two}" in c.get(bib).text
 
 
+def test_a_source_comes_back_beside_the_keys_of_other_files(c):
+    pid = setup_project(c, "own9z")
+    url, files = f"/api/projects/{pid}/source-pdfs", f"/api/projects/{pid}/files"
+    old = "@book{k, title={Old}}\n"
+    assert c.put(f"{files}/refs.bib", content=old.encode()).status_code == 200
+    sid = put(c, pid, key="k").json()["id"]
+    gone = drop(c, pid, sid, path="refs.bib", key="k")
+    assert c.put(f"{files}/two.bib", content=b"@book{k, title={New}}\n@book{ka, title={Third}}\n").status_code == 200
+    assert put(c, pid, key="k").status_code == 200
+    assert c.post(f"/api/trash/{gone}/restore").status_code == 200
+    assert c.get(f"{files}/refs.bib").text == "@book{kb, title={Old}}\n"
+    assert {s["id"]: s["key"] for s in c.get(url).json()["sources"]}[sid] == "kb"
+    gone = drop(c, pid, sid, path="refs.bib", key="kb")
+    assert c.put(f"{files}/two.bib?force=true", content=b"@book{kb, title={Old}, year={1999}}\n").status_code == 200
+    assert c.post(f"/api/trash/{gone}/restore").status_code == 200
+    assert c.get(f"{files}/refs.bib").text == "@book{kb, title={Old}}\n"  # one work in two files shares its key
+
+
 def test_moving_onto_the_same_work_loses_nothing(c):
     pid = setup_project(c, "own9x")
     base = f"/api/projects/{pid}/files"
