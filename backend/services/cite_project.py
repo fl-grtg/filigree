@@ -80,12 +80,13 @@ async def _find(q: str, title: str) -> tuple[dict[str, Any], bool]:
         return cite_entry.from_title(title, "" if lost else q), False
 
 
-async def cite(project_id: str, user: str, q: str, path: str, title: str = "") -> dict[str, Any]:
+async def cite(project_id: str, user: str, q: str, path: str, title: str = "", key: str = "") -> dict[str, Any]:
     target = bib_append.bib_path(path)
-    return await bib_append.add_entry(project_id, user, target, await plan(project_id, q, target, title))
+    return await bib_append.add_entry(project_id, user, target, await plan(project_id, q, target, title, key))
 
 
-async def plan(project_id: str, q: str, target: str, title: str = "") -> bib_append.Pick:
+async def plan(project_id: str, q: str, target: str, title: str = "", wanted: str = "") -> bib_append.Pick:
+    """wanted: the key of an entry made from the title; refused when it is taken, as the user chose it."""
     found, known = await _find(q, title)
     used = set() if known else await asyncio.to_thread(sources.keys, project_id)
     parsed = zotero_bib.parse(found["biblatex"])[0]
@@ -102,7 +103,9 @@ async def plan(project_id: str, q: str, target: str, title: str = "") -> bib_app
                     if known and same_work(entry, parsed):  # one title says too little
                         return entry["key"], name, None
                     taken.add(entry["key"].lower())
-        key = free_key(found["key"], taken)
+        if wanted and not known and wanted.lower() in taken:
+            raise HTTPException(409, {"code": "key_used", "message": f"{wanted} is already used in this project"})
+        key = wanted if wanted and not known else free_key(found["key"], taken)
         return key, target, found["biblatex"].replace("{" + found["key"] + ",", "{" + key + ",", 1)
 
     return pick

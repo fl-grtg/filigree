@@ -421,8 +421,14 @@ def test_sources_without_a_catalogue_come_from_bibtex_or_by_hand(page):
 
     page.locator("#srcAdd").click()  # without a search, and with a field of one's own
     dialog.get_by_role("button", name="Enter it yourself").click()
-    page.keyboard.type("Talk with the gardener")
+    page.keyboard.type("The city walk")
+    key = dialog.get_by_label("Citation key")
+    expect(key).to_have_value("citya")  # the first one has the plain key
+    key.fill("lake2016")
+    expect(dialog.get_by_role("alert").filter(has_text="already uses")).to_be_visible()
+    key.fill("walk1")
     page.keyboard.press("Enter")
+    expect(page.locator(".bibKey .bibPiece")).to_have_text("walk1")
     expect(page.locator('.bibPiece[data-field="author"]')).to_be_focused()
     page.locator(".bibMore").click()
     page.locator("#menu").get_by_text("Custom field").click()

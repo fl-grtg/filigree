@@ -210,9 +210,6 @@ body:has(#split.drag, #sideSplit.drag, #wsSplit.drag, #vsplit.drag) :is(:is(#pop
 .bibTitle { margin: 4px 0 0 -8px !important; color: var(--text); font-size: 22px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; }
 .bibNames { margin: 5px 0 0 -7px !important; color: var(--text); font-size: 15px; }
 .bibIn { font-style: italic; }
-.bibWhere, .bibRest { display: flex; flex-wrap: wrap; gap: 2px 3px; margin-left: -6px !important; }
-.bibWhere:not(:empty) { margin-top: 1px !important; }
-.bibRest:not(:empty) { margin-top: 10px; }
 .bibName { margin-right: 5px; color: var(--faint); }
 .bibFoot { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 3px; margin: 24px 0 0 -6px; color: var(--faint); font-size: 12.5px; }
 .bibSheet :is(.bibMore, .bibKind, .bibFile, .bibCited) { padding: 2px 6px; border-radius: 6px; transition: background-color .12s; }
@@ -233,7 +230,6 @@ body:has(#split.drag, #sideSplit.drag, #wsSplit.drag, #vsplit.drag) :is(:is(#pop
 .bibPart .bibPiece { min-width: 0; }
 .bibPiece:empty { display: inline-block; }
 .bibPiece:empty::before { content: attr(data-hint); color: var(--faint); font-style: normal; font-weight: 400; }
-.bibKey .bibPiece { color: inherit; }
 .bibBlanks { display: flex; flex-wrap: wrap; gap: 3px; margin: 14px 0 0 -6px; }
 .bibBlanks:empty { display: none; }
 .bibBlanks .bibPart::before { content: "+"; margin-right: 5px; color: var(--faint); }
@@ -242,30 +238,27 @@ body:has(#split.drag, #sideSplit.drag, #wsSplit.drag, #vsplit.drag) :is(:is(#pop
 .bibKind svg { width: 11px; height: 11px; }
 .bibKind:disabled svg { display: none; }
 .bibOwnName { width: 190px; min-height: 0; padding: 3px 8px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--field); color: var(--text); font: inherit; }
-.bibKey .bibName { margin-right: 6px; }
-/* A: a list, names on the left */
-.lay-a .bibRest { display: grid; gap: 1px; margin-top: 16px; }
-.bibSheet.lay-a .bibRest > * { display: grid; grid-template-columns: 128px minmax(0, 1fr) auto; column-gap: 12px; align-items: baseline; width: auto; margin: 0 !important; padding: 5px 8px; font-size: 13.5px; }
-.lay-a .bibRest .bibName { margin: 0; }
-.lay-a .bibBlanks { margin-top: 2px; margin-left: -4px; }
-.lay-a .bibFoot { padding-top: 14px; border-top: 1px solid var(--line); }
-/* B: a form, names on top */
-.lay-b .bibRest { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 14px 0 0 !important; }
-.bibSheet.lay-b .bibRest > * { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; width: auto; margin: 0 !important; padding: 7px 11px 8px; border: 1px solid var(--line-2); border-radius: var(--r-sm); font-size: 14px; }
-.lay-b .bibRest > :is(.bibNames, [data-part$="title"], [data-part="doi"], [data-part="url"], [data-part="note"]) { grid-column: 1 / -1; }
-.lay-b .bibRest .bibName { grid-column: 1 / -1; margin: 0; font-size: 11.5px; line-height: 1.5; }
-.bibSheet.lay-b.edits .bibRest > :not(:hover, :focus-within, .bib-proposed) { background: none; }
-.lay-b .bibBlanks { margin-top: 10px; }
-.lay-b .bibFoot { margin-top: 18px; }
-@container (max-width: 340px) { .bibSheet.lay-a .bibRest > * { grid-template-columns: 100px minmax(0, 1fr) auto; } }
-/* C: a line of named pieces; what is missing has a dashed edge */
-.bibSheet.lay-c .bibRest:not(:empty) { margin-top: 3px; }
-.lay-c :is(.bibWhere, .bibRest, .bibBlanks) { gap: 5px; }
-.lay-c .bibWhere:not(:empty) { margin-top: 10px !important; }
-.lay-c .bibName { font-size: 11.5px; }
-.bibSheet.lay-c.edits :is(.bibPart, .bibNames) { background: color-mix(in srgb, var(--text) 5%, transparent); }
-.lay-c .bibNames:has(.bibPiece:empty) .bibName, .lay-c .bibBlanks .bibName { display: none; }
-.bibSheet.lay-c .bibBlanks .bibPart:has(.bibPiece:empty) { background: none; box-shadow: inset 0 0 0 1px var(--line-2); }
+/* Every field is a row: its name on the left, what it says on the right */
+.bibSheet .bibRest, .lay-2 .bibFoot { display: grid; gap: 1px; margin: 16px -8px 0 !important; }
+.bibSheet .bibRest > :is(.bibPart, .bibNames, .bibRow), .bibSheet.lay-2 .bibFoot > :is(.bibPart, .bibRow) { display: grid; grid-template-columns: 128px minmax(0, 1fr) auto; column-gap: 12px; align-items: baseline; width: auto; margin: 0 !important; padding: 5px 8px; font-size: 13.5px; }
+.bibSheet .bibRow > button { justify-self: start; margin: -2px 0 -2px -6px; }
+.bibSheet .bibRow > .bibKind { color: var(--text); font-size: 13.5px; font-weight: 400; letter-spacing: 0; text-transform: none; }
+.bibRest .bibName, .bibFoot .bibName { margin: 0; }
+.bibRest .bibKey .bibPiece, .bibFoot .bibKey .bibPiece { color: var(--text); }
+.bibSheet.edits :is(.bibRest, .bibFoot) > :is(.bibPart, .bibNames):not(:hover, :focus-within, .bib-proposed) { background: none; }
+/* A1: one table */
+.bibSheet.lay-1 .bibRest { gap: 0; border-top: 1px solid var(--line); }
+.bibSheet.lay-1 .bibRest > * { padding-block: 7px; border-bottom: 1px solid var(--line); border-radius: 0; }
+.lay-1 .bibBlanks { margin: 8px 0 0 -6px; }
+/* A2: in parts */
+.bibSheet .bibGroup { margin: 14px 8px 3px; color: var(--faint); font-size: 11.5px; font-weight: 600; line-height: 1.5; }
+.bibSheet.lay-2 .bibFoot { margin-top: 8px !important; }
+.lay-2 .bibBlanks { margin-top: 4px; }
+/* A3: what is missing waits below as a button */
+.lay-3 .bibBlanks { gap: 5px; margin-top: 12px; }
+.lay-3 .bibBlanks .bibPart .bibName { display: none; }
+.bibSheet.lay-3 .bibBlanks :is(.bibPart, .bibMore) { box-shadow: inset 0 0 0 1px var(--line-2); }
+@container (max-width: 340px) { .bibSheet :is(.bibRest, .bibFoot) > :is(.bibPart, .bibNames, .bibRow) { grid-template-columns: 100px minmax(0, 1fr) auto !important; } }
 .bibTrial { display: flex; gap: 2px; width: fit-content; margin-top: 40px; padding: 2px; border-radius: 8px; background: var(--hover); }
 .bibTrial button { min-height: 0; padding: 3px 12px; border: 0; border-radius: 6px; background: none; box-shadow: none; color: var(--sub); font-size: 12px; }
 .bibTrial button[aria-pressed="true"] { background: var(--card); color: var(--text); }

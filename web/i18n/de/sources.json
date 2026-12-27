@@ -172,5 +172,9 @@
   "fieldName": "Name des Feldes",
   "ownSource": "Selbst eintragen",
   "ownSourceHint": "Für eine Quelle, die kein Katalog kennt",
-  "ownTitle": "Titel der Quelle"
+  "file": "Datei",
+  "partPublished": "Veröffentlichung",
+  "partOnline": "Online",
+  "partOwn": "Eigene Felder",
+  "partProject": "In diesem Projekt"
 }

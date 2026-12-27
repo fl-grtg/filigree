@@ -172,5 +172,9 @@
   "fieldName": "Name of the field",
   "ownSource": "Enter it yourself",
   "ownSourceHint": "For a source no catalogue knows",
-  "ownTitle": "Title of the source"
+  "file": "File",
+  "partPublished": "Published",
+  "partOnline": "Online",
+  "partOwn": "Custom fields",
+  "partProject": "In this project"
 }

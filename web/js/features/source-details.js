@@ -7,10 +7,11 @@ const BIB_KIND = {
   dataset: 'sources.kindData', patent: 'sources.kindPatent', periodical: 'sources.kindIssue', unpublished: 'sources.kindDraft', misc: 'sources.kindOther'
 }
 const BIB_KINDS = ['article', 'book', 'inbook', 'incollection', 'inproceedings', 'thesis', 'report', 'online', 'dataset', 'software', 'misc'] // offered; the others are written as BibTeX
-const BIB_WHERE = ['journaltitle', 'booktitle', 'series', 'volume', 'number', 'issue', 'edition', 'version', 'publisher', 'institution', 'organization', 'howpublished', 'location', 'year', 'chapter', 'pages'] // the line below the names, in this order
-const BIB_REST = ['editor', 'venue', 'type', 'holder', 'volumes', 'pagetotal', 'isbn', 'issn', 'urldate', 'entryset', 'note']
-const BIB_LAYOUTS = ['a', 'b', 'c'] // on trial: a list with names on the left, a form with names on top, a line of named pieces
-let bibLayout = BIB_LAYOUTS.includes(localStorage.getItem('bibLayout')) ? localStorage.getItem('bibLayout') : 'a'
+const BIB_WHERE = ['journaltitle', 'booktitle', 'series', 'volume', 'number', 'issue', 'edition', 'version', 'publisher', 'institution', 'organization', 'howpublished', 'location', 'year', 'chapter', 'pages'] // in this order
+const BIB_REST = ['editor', 'venue', 'type', 'holder', 'volumes', 'pagetotal', 'isbn', 'issn', 'entryset', 'note']
+const BIB_LAYOUTS = ['1', '2', '3'] // on trial: one table with everything, a list in parts, only what is filled in
+const BIB_ONLINE = ['doi', 'url', 'urldate']
+let bibLayout = BIB_LAYOUTS.includes(localStorage.getItem('bibLayout')) ? localStorage.getItem('bibLayout') : '1'
 let bibDown = false // the pointer marks text: what it reads stays until it is up
 bibPanel.addEventListener('pointerdown', () => { bibDown = true }, true)
 for (const end of ['pointerup', 'pointercancel']) addEventListener(end, () => setTimeout(() => { bibDown = false }), true)
@@ -52,7 +53,7 @@ function bibBraces(value) {
   return depth ? t('editor.fieldBracesInvalid') : ''
 }
 function bibSheet(host, entry, editable, labels, saveField) {
-  const listed = bibLayout !== 'c', sheet = el('div', 'bibSheet lay-' + bibLayout), said = el('p', 'bibWrong'), pending = bibPending.get(entry.key) || new Set(), at = bibSelected, home = bibIdentity
+  const short = bibLayout === '3', sheet = el('div', 'bibSheet lay-' + bibLayout), said = el('p', 'bibWrong'), pending = bibPending.get(entry.key) || new Set(), at = bibSelected, home = bibIdentity
   const now = () => { const e = home === bibIdentity && at === bibSelected && parseBib(getT())[at]; return e && !e.invalid && e.key === entry.key ? e : null }
   said.setAttribute('role', 'status')
   const again = () => { bibSource = null; paintBib() }
@@ -114,7 +115,7 @@ function bibSheet(host, entry, editable, labels, saveField) {
       }
       node.textContent = show(was); paintBibMarks()
       if (!was && node.dataset.field) bibPending.get(entry.key)?.delete(nameOf(node.dataset.field))
-      if (node.closest('.bibBlanks') ? was : !was && node.closest('.bibWhere, .bibRest') && !(listed && (usual.has(node.dataset.field) || node.dataset.field === 'author'))) bibLate = true // it belongs to the other group now
+      if (node.closest('.bibBlanks') ? was : !was && node.closest('.bibRest') && node.dataset.field !== 'author' && (short || !usual.has(node.dataset.field))) bibLate = true // it belongs to the other group now
       if (bibLate) setTimeout(() => { if (!bibHeld() && !bibNaming()) again() }, 200) // after the click that ended it
     }
     return node
@@ -134,11 +135,11 @@ function bibSheet(host, entry, editable, labels, saveField) {
     }
     const node = piece(cls, labels.get(real) || real, raw, show, found && !found.simple ? null : save, bibBraces, people)
     node.dataset.field = name
-    if (listed && name !== 'title') node.dataset.hint = t('sources.fieldEmpty') // its name stands beside it
+    if (name !== 'title') node.dataset.hint = t('sources.fieldEmpty') // its name stands beside it
     if (found && !found.simple) node.title = t('editor.complexValue')
     return node
   }
-  const usual = new Set(editable ? bibCoreFields(entry).map(bibAliasKey) : []), known = new Set([...BIB_WHERE, ...BIB_REST, 'doi', 'url']), shows = name => has(name) || usual.has(name) // what a work of this kind usually has stands there as a blank to fill in
+  const usual = new Set(editable ? bibCoreFields(entry).map(bibAliasKey) : []), known = new Set([...BIB_WHERE, ...BIB_REST, ...BIB_ONLINE]), shows = name => has(name) || usual.has(name) // what a work of this kind usually has stands there as a blank to fill in
   const part = (tag, name, cls) => { // always with its label
     const box = el(tag, 'bibPart')
     box.append(el('span', 'bibName', labels.get(nameOf(name)) || name), fieldPiece(name, cls)); box.dataset.part = name; box.classList.toggle('bibUsual', usual.has(name))
@@ -155,28 +156,30 @@ function bibSheet(host, entry, editable, labels, saveField) {
       if (latest && type !== latest.type.toLowerCase()) { replaceBib(latest.typeFrom, latest.typeTo, type); again() }
     } })).concat(changed ? [{ sep: true }, { label: t('comments.suggestionpending') + ' …', run: () => openBibChange(kind) }] : []), 'left')
   }
-  const title = el('h2', 'bibTitle'), names = el('p', 'bibNames'), where = el('p', 'bibWhere'), rest = el('div', 'bibRest'), foot = el('div', 'bibFoot')
+  const title = el('h2', 'bibTitle'), names = el('p', 'bibNames'), rest = el('div', 'bibRest'), foot = el('div', 'bibFoot')
   title.append(fieldPiece('title')); names.append(el('span', 'bibName', labels.get('author')), fieldPiece('author'))
-  const here = listed ? shows : has, inBook = name => /^(journal|book)title$/.test(name) ? 'bibIn' : ''
-  if (listed) rest.append(names)
-  ;(listed ? rest : where).append(...BIB_WHERE.filter(here).map(name => part('span', name, inBook(name))))
+  const group = (name, ...rows) => rows.length ? [...bibLayout === '2' ? [el('h3', 'bibGroup', t(name))] : [], ...rows] : []
+  const row = (label, node) => { const box = el('div', 'bibRow'); box.append(el('span', 'bibName', label), node); return box }
+  const here = short ? has : shows, inBook = name => /^(journal|book)title$/.test(name) ? 'bibIn' : ''
+  const online = []
   const doi = zoteroNormDoi(srcPlain(rawOf('doi')))
-  for (const name of ['doi', 'url']) {
+  for (const name of BIB_ONLINE) {
     if (!here(name) || name === 'url' && doi && srcPlain(rawOf('url')).toLowerCase().includes(doi)) continue // the same address twice
-    const line = part('p', name), href = name === 'doi' ? doi && 'https://doi.org/' + doi : srcPlain(rawOf(name))
+    const line = part('p', name), href = name === 'urldate' ? '' : name === 'doi' ? doi && 'https://doi.org/' + doi : srcPlain(rawOf(name))
     if (/^https?:\/\//i.test(href)) {
       const go = el('a', 'bibOpen'); go.href = href; go.target = '_blank'; go.rel = 'noopener noreferrer'; go.title = href; go.setAttribute('aria-label', href)
       go.innerHTML = svgI('<path d="M6 4.500h5.500V10M11.500 4.500l-7 7"/>')
       line.append(go)
     }
-    rest.append(line)
+    online.push(line)
   }
   const extra = [...new Set([...entry.fields.map(f => f.name), ...pending, ...bibChangedExtra(entry, before, known)])].filter(name => !['title', 'author', ...known].some(k => bibAliasKey(k) === bibAliasKey(name)))
-  rest.append(...[...BIB_REST.filter(here), ...extra].map(name => part('p', name)))
+  rest.append(names, ...group('sources.partPublished', ...[...BIB_WHERE, ...BIB_REST].filter(here).map(name => part('p', name, inBook(name)))), ...group('sources.partOnline', ...online), ...group('sources.partOwn', ...extra.map(name => part('p', name))))
   const blanks = el('div', 'bibBlanks')
-  if (!listed) blanks.append(...[...BIB_WHERE, 'doi', 'url', ...BIB_REST].filter(name => usual.has(name) && !has(name)).map(name => part('span', name, inBook(name))))
-  const twin = parseBib(getT()).some((x, i) => i !== bibSelected && x.key === entry.key), key = el('span', 'bibPart bibKey')
-  key.append(el('span', 'bibName', t('editor.entryKey')), '@', piece('', t('editor.entryKey'), entry.key, x => x, value => {
+  if (short) blanks.append(...[...BIB_WHERE, ...BIB_ONLINE, ...BIB_REST].filter(name => usual.has(name) && !has(name)).map(name => { const box = part('span', name, inBook(name)), node = box.querySelector('.bibPiece'); node.dataset.hint = node.dataset.empty; return box }))
+  const twin = parseBib(getT()).some((x, i) => i !== bibSelected && x.key === entry.key), key = el('p', 'bibPart bibKey'), keyBox = el('span')
+  key.append(el('span', 'bibName', t('editor.entryKey')), keyBox)
+  keyBox.append('@', piece('', t('editor.entryKey'), entry.key, x => x, value => {
     const latest = now()
     if (twin || window.changeSession) { if (latest) replaceBib(latest.keyFrom, latest.keyTo, value); return setTimeout(again) }
     rekeySource(entry.key, value).then(again, e => { again(); const line = bibPanel.querySelector('.bibSheet .bibWrong'); if (line) line.textContent = bibKeyWrong(e, entry.key) }) // every citation follows
@@ -214,7 +217,9 @@ function bibSheet(host, entry, editable, labels, saveField) {
   const file = el('button', 'bibFile', activeFile), others = srcBibs().filter(p => p !== activeFile)
   file.type = 'button'; file.disabled = !editable || !others.length || !!window.changeSession; file.title = file.disabled ? activeFile : t('sources.moveFile')
   file.onclick = e => { e.stopPropagation(); const mine = srcEntries?.find(x => x.path === activeFile && x.key === entry.key) || { ...entry, path: activeFile }; window.showMenuAt(file, [activeFile, ...others].map(path => ({ label: path, checked: path === activeFile, run: () => path !== activeFile && moveSource(mine, path) })), 'left') }
-  foot.append(key, file, cited)
+  if (bibLayout === '1') { rest.prepend(row(t('editor.entryType'), kind), key); foot.append(file, cited) }
+  else if (bibLayout === '2') foot.append(...group('sources.partProject', key, row(t('sources.file'), file), row(t('sources.cited'), cited)))
+  else { rest.prepend(key); foot.append(file, cited) }
   sheet.classList.toggle('edits', editable)
   sheet.onmousedown = e => { // the ground around a text belongs to it
     const field = e.target.closest('.bibPart, .bibTitle, .bibNames'), node = field?.querySelector('.bibPiece[contenteditable]')
@@ -222,10 +227,10 @@ function bibSheet(host, entry, editable, labels, saveField) {
     e.preventDefault(); node.focus(); const s = getSelection(); s.selectAllChildren(node); s.collapseToEnd()
   }
   blanks.append(add)
-  sheet.append(kind, title, ...listed ? [] : [names, where], rest, blanks, foot, said)
+  sheet.append(...bibLayout === '1' ? [] : [kind], title, rest, blanks, foot, said)
   const trial = el('div', 'bibTrial') // goes once one of the layouts is chosen
   trial.append(...BIB_LAYOUTS.map(name => {
-    const b = el('button', '', name.toUpperCase()); b.type = 'button'; b.setAttribute('aria-pressed', String(name === bibLayout))
+    const b = el('button', '', 'A' + name); b.type = 'button'; b.setAttribute('aria-pressed', String(name === bibLayout))
     b.onclick = () => { bibLayout = name; localStorage.setItem('bibLayout', name); again() }
     return b
   }))

@@ -172,5 +172,9 @@
   "fieldName": "Naam van het veld",
   "ownSource": "Zelf invoeren",
   "ownSourceHint": "Voor een bron die geen catalogus kent",
-  "ownTitle": "Titel van de bron"
+  "file": "Bestand",
+  "partPublished": "Publicatie",
+  "partOnline": "Online",
+  "partOwn": "Eigen velden",
+  "partProject": "In dit project"
 }

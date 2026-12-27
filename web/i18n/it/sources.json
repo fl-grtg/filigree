@@ -172,5 +172,9 @@
   "fieldName": "Nome del campo",
   "ownSource": "Inseriscila tu",
   "ownSourceHint": "Per una fonte che nessun catalogo conosce",
-  "ownTitle": "Titolo della fonte"
+  "file": "File",
+  "partPublished": "Pubblicazione",
+  "partOnline": "Online",
+  "partOwn": "Campi personalizzati",
+  "partProject": "In questo progetto"
 }

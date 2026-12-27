@@ -172,5 +172,9 @@
   "fieldName": "Nom du champ",
   "ownSource": "La saisir vous-même",
   "ownSourceHint": "Pour une source absente des catalogues",
-  "ownTitle": "Titre de la source"
+  "file": "Fichier",
+  "partPublished": "Publication",
+  "partOnline": "En ligne",
+  "partOwn": "Champs personnalisés",
+  "partProject": "Dans ce projet"
 }
