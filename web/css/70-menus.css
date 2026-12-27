@@ -32,6 +32,12 @@
 #menu[data-name="settings"] .lb { white-space: normal; overflow-wrap: anywhere; }
 #menu[data-name="reviewStatus"] .chk { order: 1; }
 #menu .mCount { color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; }
+#submenu .mScroll { max-height: calc(var(--menu-row) * 9.5); overflow: auto; overscroll-behavior: contain; }
+#submenu .mScroll.moreAbove { --fadeTop: 22px; } #submenu .mScroll.moreBelow { --fadeBottom: 26px; }
+#submenu .mScroll:is(.moreAbove, .moreBelow) { mask-image: linear-gradient(transparent, #000 var(--fadeTop, 0px), #000 calc(100% - var(--fadeBottom, 0px)), transparent); }
+@media (prefers-reduced-transparency: reduce) { #submenu .mScroll:is(.moreAbove, .moreBelow) { mask-image: none; } }
+#submenu .mBack { margin-bottom: 4px; color: var(--sub); font-weight: 600; }
+#submenu .mBack .arrow { margin: 0; transform: rotate(180deg); }
 #menu .kbd, #submenu .kbd { flex: none; font: 12px var(--ui); color: var(--sub); letter-spacing: .02em; }
 #menu .ext, #submenu .ext { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 14px; height: 14px; color: var(--faint); }
 #menu .ext svg, #submenu .ext svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

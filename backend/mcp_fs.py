@@ -27,7 +27,18 @@ from fastapi import HTTPException, Request
 
 from backend import db, deps, search, sync
 from backend.constants import MAX_TXT, MAX_TXT_LABEL, TITLE_MAX
-from backend.services import agents, apikeys, file_rooms, project_files, projects, quota, resources, sources, trash
+from backend.services import (
+    agents,
+    apikeys,
+    bib_check,
+    file_rooms,
+    project_files,
+    projects,
+    quota,
+    resources,
+    sources,
+    trash,
+)
 from backend.services import change_packages as packages
 from backend.services import snapshots as snapsvc
 from backend.services.docfiles import file_type
@@ -669,6 +680,12 @@ def source(ctx: Ctx, content: str | None, content_base64: str, from_path: str) -
     return (content.encode() if content is not None else None), True
 
 
+def check_bib(name: str, new: bytes, old: bytes | None = None) -> None:
+    """Agents never break a .bib: it would stop every document that reads it. A broken one may be repaired step by step."""
+    if wrong := bib_check.refused(name, new, old):
+        raise err(400, "bib_invalid", f"{name.rsplit('/', 1)[-1]} would not be valid BibLaTeX any more: {wrong}", hint="nothing was changed; fix the entry and send it again")
+
+
 def check_restore_target(node: dict, expected: str) -> None:
     if expected and node["kind"].removeprefix("new_") != expected:
         raise err(409, "conflict", "Restore would replace a different kind of entry", path=node["path"])
@@ -716,6 +733,8 @@ async def write(ctx: Ctx, path: str, content: str | None = None, content_base64:
         return await propose(ctx, node, {"op": "write", "path": path, "node": node, "data": data, "text": as_text, "base_version": base_version}, package)
     need_write(node)
     data = b"" if data is None else data
+    if kind in ("new_file", "new_template"):
+        await asyncio.to_thread(check_bib, node["name"], data)
 
     def check(current: bytes) -> None:
         if not force and base_version != version(current):
@@ -728,6 +747,7 @@ async def write(ctx: Ctx, path: str, content: str | None = None, content_base64:
 
     def checked(current: bytes) -> bytes:
         check(current)
+        check_bib(node["name"], data, current)
         return data
 
     if kind == "file":
@@ -747,7 +767,9 @@ async def write(ctx: Ctx, path: str, content: str | None = None, content_base64:
         _, text = await set_doc(ctx, node["doc_id"], replaced)
     else:
         if kind == "template":
-            check(read_bytes(node, ctx.user))
+            before = read_bytes(node, ctx.user)
+            check(before)
+            await asyncio.to_thread(check_bib, node["name"], data, before)
         _save_template(ctx, node, text)
     return {"path": node["path"], "created": created, "version": version(text)}
 
@@ -771,6 +793,7 @@ async def edit(ctx: Ctx, path: str, edits: list[dict], base_version: str = "", p
     def run(old: str) -> str:
         done["changed"] = _fresh(base_version, old, False)
         new, done["replaced"] = apply_edits(old, edits)
+        check_bib(node.get("name", ""), new.encode(), old.encode())
         return new
 
     if node["kind"] == "doc":

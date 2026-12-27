@@ -44,7 +44,7 @@ function setupText() {
   vm.runInContext(slice(read('paste-table.js'), 'function typstCellText', '\n}') + '\n}\n' + slice(read('cite-lookup.js'), 'const citeArxiv', 'async function citeProjectTexts') +
     slice(read('source-cite.js'), 'const srcPlainKey', 'const srcTouched') + slice(read('source-cite.js'), 'function srcCiteAt', 'function openCitedSource') +
     slice(read('source-select.js'), 'const SRC_HYPHEN_FIRST', 'function srcPicked') + slice(read('source-pdf.js'), 'function srcPageLabels', 'function layoutSourcePages') +
-    slice(read('source-files.js'), 'function matchSourcePdfs', 'const srcFacts') + slice(read('source-files.js'), 'function srcIdOfText', 'const srcPdfOptions') + slice(read('source-marks.js'), 'function srcLocate', '// --- On the page') +
+    slice(read('source-files.js'), 'function srcGroups', 'const srcFacts') + slice(read('source-files.js'), 'function srcIdOfText', 'const srcPdfOptions') + slice(read('source-files.js'), 'function srcPdfTitle', 'async function newSourceEntry') + slice(read('source-marks.js'), 'function srcLocate', '// --- On the page') +
     ';Object.assign(globalThis, { srcQuoteClean, srcTextLang, srcCountedLabels })', c)
   return c
 }
@@ -78,6 +78,7 @@ test('a highlight finds its text again after the PDF was replaced', () => {
   assert.equal(at('one rain two', { start: 4, end: 8, text: 'rain' }), '4,8')
   assert.equal(at('new one rain two rain', { start: 6, end: 10, text: 'rain' }), '8,12') // the nearest
   assert.equal(at('gone', { start: 4, end: 8, text: 'rain' }), undefined)
+  assert.equal(at('the plan- ted roof', { start: 0, end: 13, text: 'the plan-\nted' }), '0,13') // from an agent, whose text has line ends
 })
 
 test('line ends of a PDF become spaces and split words are mended', () => {
@@ -145,6 +146,14 @@ test('a PDF follows its key, then its DOI, and an unknown PDF names its entry', 
   const twins = [{ key: 'x', doi: '10.1/1', title: 'Fog' }, { key: 'x', doi: '10.1/2', title: 'Dew' }] // one key in two .bib files
   assert.equal(c.matchSourcePdfs(twins, [{ id: 4, key: 'x', doi: '10.1/2' }]).map.get(twins[1])?.id, 4)
   assert.equal(c.matchSourcePdfs(twins, [{ id: 4, key: 'x', doi: '', title: 'Dew' }]).map.size, 1)
+  const [x, y, z, w] = [{ key: 'a', path: 'one.bib', doi: '10.1/1', title: 'Fog' }, { key: 'b', path: 'two.bib', doi: '10.1/1', title: 'Fog' }, { key: 'a', path: 'three.bib', doi: '', title: 'Fog' }, { key: 'a', path: 'four.bib', doi: '10.1/2', title: 'Fog' }]
+  const shared = c.matchSourcePdfs([x, y, z, w], [{ id: 5, key: 'a', doi: '10.1/1' }]).map // one work in three files, and another with its key
+  assert.equal([x, y, z, w].map(e => shared.get(e)?.id).join(), '5,5,5,')
+  assert.equal(c.srcGroups([x, { ...y, path: 'one.bib' }]).length, 2) // twice in one file: both stay visible
+  const paper = { key: 'new', path: 'one.bib', doi: '', eprint: '1706.03762', eprinttype: 'arxiv', title: 'Ice' }
+  assert.equal(c.matchSourcePdfs([paper], [{ id: 6, key: 'old', doi: '10.48550/arXiv.1706.03762' }]).map.get(paper)?.id, 6)
+  assert.equal(c.srcPdfTitle('Microsoft Word - draft.docx', 'rain_in_cities.pdf'), 'rain in cities')
+  assert.equal(c.srcPdfTitle('Rain in Cities', 'x.pdf'), 'Rain in Cities')
   assert.equal(c.srcIdOfText('Journal 3 (2019). https://doi.org/10.1234/ab.c(5). Received'), '10.1234/ab.c(5)')
   assert.equal(c.srcIdOfText('arXiv:1706.03762v5 [cs.CL]'), '10.48550/arXiv.1706.03762')
   assert.equal(c.srcGuess([a, b, d], '10.1/b', '')?.key, 'b2')

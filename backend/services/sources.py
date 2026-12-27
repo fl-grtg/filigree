@@ -11,15 +11,17 @@ import json
 import os
 import re
 import secrets
+import shutil
 import sqlite3
 import time
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException
 
 from backend import config, db, deps, sync
-from backend.services import projects, quota, trash, zotero_bib
+from backend.services import cite_lookup, project_files, projects, quota, source_fetch, trash, zotero_bib
 from backend.services.docfiles import store
 from backend.services.sidebar import notify_sidebar
 
@@ -66,10 +68,20 @@ def list_all(project_id: str, user: str) -> dict[str, Any]:
         projects.require(con, project_id, user)
         rows = con.execute("SELECT * FROM sources WHERE project_id=? AND removed_at='' ORDER BY key, created_at", (project_id,)).fetchall()
         marks: dict[str, list[dict[str, Any]]] = {}
-        for r in con.execute("SELECT m.* FROM source_marks m JOIN sources s ON s.id=m.source_id WHERE s.project_id=? AND s.removed_at='' ORDER BY m.page, m.created_at", (project_id,)):
-            marks.setdefault(r["source_id"], []).append(_mark(r))
-        names = dict(con.execute("SELECT key, name FROM source_names WHERE project_id=?", (project_id,)).fetchall())
-        return {"sources": [{**_payload(r), "marks": marks.get(r["id"], [])} for r in rows], "names": names, "max_bytes": max_bytes()}
+        found = con.execute("SELECT m.* FROM source_marks m JOIN sources s ON s.id=m.source_id WHERE s.project_id=? AND s.removed_at='' ORDER BY m.page, m.created_at", (project_id,)).fetchall()
+        texts = _quoting(con, project_id) if any(r["quoted"] for r in found) else {}
+        for r in found:
+            marks.setdefault(r["source_id"], []).append(_mark(r, [place for place, text in texts.items() if r["quoted"] and _holds(text, r["quote"])]))
+        return {"sources": [{**_payload(r), "marks": marks.get(r["id"], [])} for r in rows], "max_bytes": max_bytes()}
+    finally:
+        con.close()
+
+
+def keys(project_id: str) -> set[str]:
+    """In lower case, of every PDF: a new entry must not take over one whose own entry is gone."""
+    con = db.connect()
+    try:
+        return {r[0].lower() for r in con.execute("SELECT key FROM sources WHERE project_id=? AND key<>''", (project_id,))}
     finally:
         con.close()
 
@@ -85,6 +97,26 @@ def require_edit(project_id: str, user: str) -> None:
 def new_tmp(project_id: str) -> Path:
     tmp = store.tmp_path(project_id, f"{FOLDER}/new.pdf")
     tmp.parent.mkdir(parents=True, exist_ok=True)
+    return tmp
+
+
+async def store_stream(project_id: str, chunks: AsyncIterator[bytes]) -> Path:
+    """An upload in a temporary file, checked for size and kind. The caller deletes it."""
+    limit, size, head = max_bytes(), 0, b""
+    tmp = await asyncio.to_thread(new_tmp, project_id)
+    try:
+        with open(tmp, "wb") as out:  # to disk piece by piece: 50 MB per upload would not fit a small server's memory
+            async for chunk in chunks:
+                size += len(chunk)
+                if size > limit:
+                    raise cite_lookup._error(413, "too_large", "The PDF is too large")
+                head += chunk[:source_fetch.PDF_MAGIC_IN] if len(head) < source_fetch.PDF_MAGIC_IN else b""
+                await asyncio.to_thread(out.write, chunk)
+        if not source_fetch.is_pdf(head):
+            raise cite_lookup._error(400, "not_pdf", "This file is not a PDF")
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
     return tmp
 
 
@@ -131,13 +163,16 @@ def assign(project_id: str, user: str, source_id: str, key: str, doi: str, title
 
 
 async def rename(project_id: str, user: str, path: str, key: str, name: str) -> None:
-    """Give the entry `key` of the .bib file `path` another title. A .bib that mirrors Zotero is written anew by each
-    sync: names of its entries are kept in the database, and an empty one brings the title back."""
-    room = f"{sync.FILE_ROOM}{project_id}/{path}"
-    if await asyncio.to_thread(_name_apart, project_id, user, path, key, name):
-        return
-    if not name:
-        raise HTTPException(400, "A title is needed")
+    """Give the entry `key` of the .bib file `path` another title."""
+    def check() -> None:
+        con = db.connect()
+        try:
+            projects.require(con, project_id, user, edit=True)
+            _require_bib(con, project_id, path, mirror=True)
+        finally:
+            con.close()
+
+    await asyncio.to_thread(check)
 
     def named(text: str) -> str:
         new = zotero_bib.set_field(text, key, "title", name)
@@ -145,9 +180,160 @@ async def rename(project_id: str, user: str, path: str, key: str, name: str) -> 
             raise HTTPException(404, "Entry not found")
         return new
 
-    await sync.edit_doc(room, named)
+    await sync.edit_doc(f"{sync.FILE_ROOM}{project_id}/{path}", named)
     await asyncio.to_thread(_titled, project_id, key, name)
     projects.notify(project_id)
+
+
+def _cites(text: str, key: str, new: str) -> str:
+    """The Typst text with every citation of `key` naming `new`."""
+    k = re.escape(key)
+    text = re.sub(rf"(?<![\w:.@-])@{k}(?!(?:[\w-]|[:.]+[\w-]))", lambda m: "@" + new, text)
+    text = re.sub(rf"((?:cite\w*\(|key:)\s*<){k}>", lambda m: m[1] + new + ">", text)
+    return re.sub(rf"(\blabel\(\s*){re.escape(json.dumps(key, ensure_ascii=False))}", lambda m: m[1] + json.dumps(new, ensure_ascii=False), text)
+
+
+async def rekey(project_id: str, user: str, path: str, key: str, new: str) -> dict[str, int]:
+    """Give a work another citation key, in every .bib that has it and in every text that cites it, or not at all."""
+    from backend.routers.change_packages import _broadcast
+    from backend.services import change_packages, cite_project, project_files  # these import this module
+
+    if not re.fullmatch(r"\w(?:[\w:.-]*[\w-])?", new):
+        raise HTTPException(400, {"code": "bad_key", "message": "A key has only letters, digits and _ : . -"})
+
+    def change() -> tuple[list[Any], dict[str, int]]:
+        con = db.connect()
+        try:
+            projects.require(con, project_id, user, edit=True, note=False)
+            _require_bib(con, project_id, path)
+            texts = project_files.texts(con, project_id, (".typ", ".bib"))
+            docs = {d["id"]: project_files.doc_text(d["id"], d["content"] or "") for d in con.execute("SELECT id,content FROM docs WHERE project_id=? AND trashed=0", (project_id,))}
+            linked = {r[0] for r in con.execute("SELECT path FROM zotero_links WHERE project_id=?", (project_id,))}
+        finally:
+            con.close()
+        entries = [(p, e) for p, text in texts.items() if p.lower().endswith(".bib") for e in zotero_bib.parse(text) if e["key"]]
+        own = next((e for p, e in entries if p == path and e["key"] == key), None)
+        if own is None:
+            raise HTTPException(404, "Entry not found")
+        if any(e["key"].lower() == new.lower() != key.lower() for _, e in entries) or any(f"<{new}>" in t for t in [*docs.values(), *texts.values()]):
+            raise HTTPException(409, {"code": "key_used", "message": f"{new} is already used in this project"})
+        twins = [p for p, e in entries if e["key"] == key]
+        if len(twins) > len(set(twins)) or any(e["key"] == key and p != path and not cite_project.same_work(e, own) and e["fields"] != own["fields"] for p, e in entries):
+            raise HTTPException(409, {"code": "key_twice", "message": f"Two works use the key {key}"})
+        if linked & set(twins):
+            raise HTTPException(409, "This file follows a Zotero library. Change the key there.")
+        edits = [{"doc_id": i, "path": "", "base": t, "content": _cites(t, key, new)} for i, t in docs.items()]
+        for p, t in texts.items():
+            edits.append({"doc_id": "", "path": p, "base": t, "content": _cites(t, key, new) if not p.lower().endswith(".bib") else zotero_bib.set_key(t, key, new) if p in twins else t})
+        files = [{**e, "kind": "document" if e["doc_id"] else "file", "id": str(n), "action": "modify"} for n, e in enumerate(edits) if e["content"] != e["base"]]
+        _, updates, _ = change_packages.accept(user, project_id, "", 0, edits=files)
+        with db.tx() as con:
+            if not con.execute("SELECT 1 FROM sources WHERE project_id=? AND key=? AND removed_at=''", (project_id, new)).fetchone():
+                con.execute("UPDATE sources SET key=? WHERE project_id=? AND key=? AND removed_at=''", (new, project_id, key))
+            _wake(con, project_id)
+        return updates, {"texts": len(files) - len(set(twins))}
+
+    updates, done = await asyncio.to_thread(change)
+    await _broadcast(updates)
+    projects.notify(project_id)
+    return done
+
+
+async def move(project_id: str, user: str, path: str, key: str, to: str) -> dict[str, str]:
+    """Put the entry `key` of the .bib file `path` into the file `to`; its PDF and notes belong to the key and stay with it."""
+    from backend.routers.change_packages import _broadcast
+    from backend.services import change_packages, cite_project, project_files  # these import this module
+
+    def change() -> list[Any]:
+        con = db.connect()
+        try:
+            projects.require(con, project_id, user, edit=True, note=False)
+            for p in (path, to):
+                _require_bib(con, project_id, p)
+            texts = project_files.texts(con, project_id, (".bib",))
+        finally:
+            con.close()
+        if path == to:
+            raise HTTPException(400, "The entry is already in this file")
+        macros: set[str] = set()
+        entries = zotero_bib.parse(texts[path], allow_macros=True, macro_keys=macros)
+        found, own = zotero_bib.cut_entry(texts[path], key), next((e for e in entries if e["key"] == key), None)
+        if found is None or own is None:
+            raise HTTPException(404, "Entry not found")
+        if key in macros:
+            raise HTTPException(409, {"code": "bib_macros", "message": "This entry uses @string shortcuts of its file"})
+        rest, entry, _ = found
+        there = next((e for e in zotero_bib.parse(texts[to]) if e["key"].lower() == key.lower()), None)
+        if there and not cite_project.same_work(there, own) and there["fields"] != own["fields"]:
+            raise HTTPException(409, {"code": "key_used", "message": f"{to} has another source with the key {key}"})
+        after = texts[to] if there else (texts[to].rstrip() + "\n\n" if texts[to].strip() else "") + entry.strip() + "\n"
+        files = [{"doc_id": "", "path": p, "base": texts[p], "content": new, "kind": "file", "id": str(n), "action": "modify"}
+                 for n, (p, new) in enumerate(((path, rest), (to, after))) if new != texts[p]]
+        _, updates, _ = change_packages.accept(user, project_id, "", 0, edits=files)
+        return updates
+
+    await _broadcast(await asyncio.to_thread(change))
+    projects.notify(project_id)
+    return {"key": key, "path": to}
+
+
+async def move_away(project_id: str, user: str, path: str, key: str, to_project: str, to: str = "") -> dict[str, Any]:
+    """A copy in another project, and the source itself into the trash; there it keeps the notes of the others."""
+    from backend.services import source_list  # imports this module
+
+    work = next((w for w in await asyncio.to_thread(source_list.works, project_id, user) if any((e["path"], e["key"]) == (path, key) for e in w["entries"])), None)
+    if not work:
+        raise HTTPException(404, "Entry not found")
+    await asyncio.to_thread(require_edit, project_id, user)
+    done = await copy(project_id, user, path, key, to_project, to)
+    pdf = work["pdf"]["id"] if work["pdf"] and len(work["entries"]) < 2 else ""
+    trash_id = await remove(project_id, user, path, key, pdf, work["name"][:500])
+    there = {"project_id": to_project, "path": done["path"], "key": done["key"], "source_id": done["pdf"], "name": work["name"][:500]} if done["added"] else None
+    return {**done, "trash_id": trash_id, "undo_id": there}
+
+
+async def copy(project_id: str, user: str, path: str, key: str, to_project: str = "", to: str = "") -> dict[str, Any]:
+    """The source in another .bib file or project too, or without either a second time in its own file. A copy that is a source
+    of its own gets its own PDF, with the highlights of whoever copies; those of others stay where they are."""
+    from backend.services import cite_project, source_list  # these import this module
+
+    into, again = to_project or project_id, not to_project and not to
+    works = await asyncio.to_thread(source_list.works, project_id, user)
+    pdf = next((w["pdf"] for w in works if any((e["path"], e["key"]) == (path, key) for e in w["entries"])), None)
+    if not to:
+        to = path if again else next(iter(await asyncio.to_thread(source_list.bib_files, into)), "references.bib")
+
+    def room() -> None:  # before anything is written
+        con = db.connect()
+        try:
+            projects.require(con, into, user, edit=True, note=False)
+            if pdf:
+                quota.check_quota(_owner(con, into), pdf["size"], con)
+        finally:
+            con.close()
+
+    def bring(new: str, file: str) -> str:
+        work = next((w for w in source_list.works(into, user) if any((e["path"], e["key"]) == (file, new) for e in w["entries"])), None)
+        if not pdf or not work or work["pdf"]:
+            return ""
+        entry, tmp = next(e for e in work["entries"] if e["path"] == file), new_tmp(into)
+        try:
+            shutil.copyfile(pdf_path(project_id, user, pdf["id"])[0], tmp)
+            made = adopt(into, user, tmp, *source_list.facts(entry).values())["id"]
+        finally:
+            tmp.unlink(missing_ok=True)
+        with db.tx() as con:
+            rows = con.execute("SELECT * FROM source_marks WHERE source_id=? AND username=?", (pdf["id"], user)).fetchall()
+            left = MAX_MARKS - con.execute("SELECT COUNT(*) FROM source_marks m JOIN sources s ON s.id=m.source_id WHERE s.project_id=?", (into,)).fetchone()[0]
+            con.executemany("INSERT INTO source_marks (id,source_id,username,page,label,quote,spots,note,quoted,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                            [(db.new_id("m_"), made, user, *(r[k] for k in ("page", "label", "quote", "spots", "note", "quoted", "created_at"))) for r in rows[:max(0, left)]])
+            _wake(con, into)
+        return str(made)
+
+    await asyncio.to_thread(room)
+    done = await cite_project.copy(project_id, user, path, key, to, into, again=again)
+    made = await asyncio.to_thread(bring, done["key"], done["bib_path"])
+    return {"pdf": made, "key": done["key"], "path": done["bib_path"], "added": done["added"], "project_id": into}
 
 
 def _titled(project_id: str, key: str, title: str) -> None:  # the PDF shows it before the .bib files are read
@@ -155,11 +341,13 @@ def _titled(project_id: str, key: str, title: str) -> None:  # the PDF shows it 
         con.execute("UPDATE sources SET title=? WHERE project_id=? AND key=? AND removed_at=''", (title, project_id, key))
 
 
-def _require_bib(con: sqlite3.Connection, project_id: str, path: str) -> None:
+def _require_bib(con: sqlite3.Connection, project_id: str, path: str, *, mirror: bool = False) -> None:
+    """mirror: also one that writes its changes back to Zotero."""
     if not path.lower().endswith(".bib") or not con.execute("SELECT 1 FROM project_files WHERE project_id=? AND path=?", (project_id, path)).fetchone():
         raise HTTPException(404, f"{path} is not in the project")
-    if con.execute("SELECT 1 FROM zotero_links WHERE project_id=? AND path=?", (project_id, path)).fetchone():
-        raise HTTPException(409, "This file follows a Zotero library. Remove the entry there.")
+    link = con.execute("SELECT direction FROM zotero_links WHERE project_id=? AND path=?", (project_id, path)).fetchone()
+    if link and not (mirror and link["direction"] == "both"):
+        raise HTTPException(409, "This file follows a Zotero library. Change the entry there.")
 
 
 async def remove(project_id: str, user: str, path: str, key: str, source_id: str, name: str) -> str:
@@ -233,11 +421,7 @@ async def restore(user: str, trash_id: str) -> dict[str, str] | None:
     def finish(project_id: str) -> None:
         with db.tx() as con:
             row = con.execute("DELETE FROM trash_entries WHERE id=? RETURNING doc_id", (trash_id,)).fetchone()
-            pdf = row and con.execute("SELECT * FROM sources WHERE id=? AND project_id=?", (row[0], project_id)).fetchone()
-            if pdf:
-                taken = pdf["key"] and con.execute("SELECT 1 FROM sources WHERE project_id=? AND key=? AND id<>? AND removed_at=''", (project_id, pdf["key"], pdf["id"])).fetchone()
-                con.execute("UPDATE sources SET removed_at='', key=? WHERE id=?", ("" if taken else pdf["key"], pdf["id"]))
-            _wake(con, project_id)
+            come_back(con, project_id, [row[0]] if row else [])
 
     found = await asyncio.to_thread(look)
     if found is None:
@@ -252,28 +436,38 @@ async def restore(user: str, trash_id: str) -> dict[str, str] | None:
     return {"kind": "source", "name": name, "project_id": project_id, "doc_id": ""}
 
 
-def _name_apart(project_id: str, user: str, path: str, key: str, name: str) -> bool:
-    """True when the name is stored in the database, because the file mirrors a Zotero library."""
-    with db.tx() as con:
-        projects.require(con, project_id, user, edit=True)
-        if not path.lower().endswith(".bib") or not con.execute("SELECT 1 FROM project_files WHERE project_id=? AND path=?", (project_id, path)).fetchone():
-            raise HTTPException(404, "File not found")
-        linked = con.execute("SELECT 1 FROM zotero_links WHERE project_id=? AND path=?", (project_id, path)).fetchone()
-        if not name or not linked:
-            con.execute("DELETE FROM source_names WHERE project_id=? AND key=?", (project_id, key))
-        elif con.execute("SELECT COUNT(*) FROM source_names WHERE project_id=? AND key<>?", (project_id, key)).fetchone()[0] >= MAX_SOURCES:
-            raise HTTPException(409, "Too many named sources in this project")
-        else:
-            con.execute("INSERT INTO source_names (project_id,key,name) VALUES (?,?,?) ON CONFLICT(project_id,key) DO UPDATE SET name=excluded.name", (project_id, key, name))
-        if linked:
-            _wake(con, project_id)
-    return bool(linked)
+def leave(con: sqlite3.Connection, project_id: str, path: str, text: str) -> str:
+    """The .bib file `path` goes to the trash: the PDFs that only its entries have go along. What its trash entry must remember, for come_back()."""
+    from backend.services import source_list  # imports this module
+
+    pdfs = [_payload(r) for r in con.execute("SELECT * FROM sources WHERE project_id=? AND removed_at='' ORDER BY key, created_at", (project_id,))]
+    if not pdfs:
+        return ""
+    others = {p: t for p, t in project_files.texts(con, project_id, (".bib",)).items() if p != path}
+
+    def held(texts: dict[str, str]) -> set[str]:
+        entries = source_list._entries(texts)
+        return {p["id"] for p in source_list._match(entries, source_list._groups(entries), pdfs).values()}
+    gone = sorted(held({**others, path: text}) - held(others))
+    con.executemany("UPDATE sources SET removed_at=? WHERE id=?", ((db.now_iso(), i) for i in gone))
+    if gone:
+        _wake(con, project_id)
+    return json.dumps({"pdfs": gone}) if gone else ""
+
+
+def come_back(con: sqlite3.Connection, project_id: str, ids: list[str]) -> None:
+    for i in ids:
+        pdf = con.execute("SELECT * FROM sources WHERE id=? AND project_id=?", (i, project_id)).fetchone()
+        if pdf:
+            taken = pdf["key"] and con.execute("SELECT 1 FROM sources WHERE project_id=? AND key=? AND id<>? AND removed_at=''", (project_id, pdf["key"], i)).fetchone()
+            con.execute("UPDATE sources SET removed_at='', key=? WHERE id=?", ("" if taken else pdf["key"], i))
+    _wake(con, project_id)
 
 
 def purge_removed() -> int:
     """Delete the PDFs whose trash entry is gone."""
     with db.tx() as con:
-        rows = con.execute("DELETE FROM sources WHERE removed_at<>'' AND NOT EXISTS (SELECT 1 FROM trash_entries t WHERE t.kind='source' AND t.doc_id=sources.id) "
+        rows = con.execute("DELETE FROM sources WHERE removed_at<>'' AND NOT EXISTS (SELECT 1 FROM trash_entries t WHERE t.kind='source' AND t.doc_id=sources.id OR t.kind='file' AND t.project_id=sources.project_id AND instr(t.line, sources.id)) "
                            "RETURNING id, project_id, version").fetchall()  # the marks go too
         owners = {_owner(con, r["project_id"]) for r in rows}
     for r in rows:
@@ -319,8 +513,36 @@ def reap_files() -> int:
 
 # --- Highlights and notes: whoever may open the project sees them and may add some ---
 
-def _mark(row: sqlite3.Row) -> dict[str, Any]:
-    return {**{k: row[k] for k in ("id", "username", "label", "quote", "note", "created_at")}, "quoted": bool(row["quoted"]), "spots": json.loads(row["spots"])}
+Letters = tuple[str, set[str]]  # of a text: all of them in a row, and those between two quotation marks
+PIECE = 24  # letters of a quote that must still stand in the text
+
+
+def _letters(text: str) -> str:
+    return re.sub(r"[\W_]+", "", text.lower())
+
+
+def _quoting(con: sqlite3.Connection, project_id: str) -> dict[str, Letters]:
+    """The Typst texts of the project by document id or path, for _holds."""
+    texts = {d["id"]: project_files.doc_text(d["id"], d["content"] or "") for d in con.execute("SELECT id,content FROM docs WHERE project_id=? AND trashed=0", (project_id,))}
+    return {place: (_letters(text), {_letters(part) for part in re.split('["“”„‟«»]', text)}) for place, text in {**texts, **project_files.texts(con, project_id)}.items()}
+
+
+def _holds(text: Letters, quote: str) -> bool:
+    """Is the quote still in the text, perhaps shortened? As srcHolds in source-marks.js."""
+    wanted = _letters(quote)
+    if len(wanted) <= PIECE:
+        return bool(wanted) and wanted in text[1]
+    return any(wanted[i:i + PIECE] in text[0] for i in [*range(0, len(wanted) - PIECE, 8), len(wanted) - PIECE])
+
+
+def _mark(row: sqlite3.Row, places: list[str] | None = None) -> dict[str, Any]:
+    """places: the texts that hold its words. taken: 0 never quoted, 1 a highlight quoted later, 2 made by quoting, so it goes with the quote."""
+    return {**{k: row[k] for k in ("id", "username", "label", "quote", "note", "created_at")},
+            "taken": row["quoted"], "places": places or [], "quoted": bool(places), "spots": json.loads(row["spots"])}
+
+
+def shown(mark: dict[str, Any]) -> bool:
+    return bool(mark["quoted"] or mark["note"] or mark["taken"] != 2)
 
 
 def add_mark(project_id: str, user: str, source_id: str, quote: str, spots: list[dict[str, Any]], label: str, note: str, quoted: bool) -> dict[str, Any]:
@@ -333,7 +555,7 @@ def add_mark(project_id: str, user: str, source_id: str, quote: str, spots: list
             raise HTTPException(409, "Too many highlights in this project")
         mark_id = db.new_id("m_")
         con.execute("INSERT INTO source_marks (id,source_id,username,page,label,quote,spots,note,quoted,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                    (mark_id, source_id, user, spots[0]["page"], label, quote, stored, note, int(quoted), db.now_iso()))
+                    (mark_id, source_id, user, spots[0]["page"], label, quote, stored, note, 2 if quoted else 0, db.now_iso()))
         _wake(con, project_id)
         return _mark(_mark_row(con, project_id, source_id, mark_id))
 
@@ -354,7 +576,7 @@ def update_mark(project_id: str, user: str, source_id: str, mark_id: str, note: 
             raise HTTPException(403, "Only its author can change a note")
         note = row["note"] if note is None else note
         quota.check_quota(_owner(con, project_id), len(note.encode()) - len(row["note"].encode()), con)
-        con.execute("UPDATE source_marks SET note=?, quoted=? WHERE id=?", (note, row["quoted"] if quoted is None else int(quoted), mark_id))
+        con.execute("UPDATE source_marks SET note=?, quoted=? WHERE id=?", (note, row["quoted"] if quoted is None else max(1, row["quoted"]) if quoted else 0, mark_id))
         _wake(con, project_id)
         return _mark(_mark_row(con, project_id, source_id, mark_id))
 

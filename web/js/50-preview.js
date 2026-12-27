@@ -1545,9 +1545,11 @@ if (pvBox0 && pvBox0.addEventListener) pvBox0.addEventListener('click', e => { /
   const slot = a.closest('.pvPage'), pi = slot ? +slot.dataset.page - 1 : -1
   const L = pi >= 0 ? (pvLinks[pi] || [])[+a.dataset.pvLink] : null
   if (!L || !L.dest) return
-  const point = pvGotoTarget(L.dest)
-  pvSyncDest(L.dest).then(moved => {
-    if (moved && point) syncReadingPoint(pvBox0, point.y, point.top, -1)
+  const r = slot.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height
+  openPaperCite(pi, x, y, L.dest).catch(() => false).then(async cited => { // a citation leads to its source, any other link to its place in the document
+    if (cited) return
+    const point = pvGotoTarget(L.dest)
+    if (await pvSyncDest(L.dest) && point) syncReadingPoint(pvBox0, point.y, point.top, -1)
   }).finally(pvClicked)
 })
 function pvClicked() { window.__pvClicks = (window.__pvClicks || 0) + 1 } // test hook: a preview click or link jump finished moving the cursor
@@ -2015,7 +2017,7 @@ function showErrList() { // click badge: list errors, click row jumps to the exa
       body.appendChild(el('span', hint ? 'errHint' : null, text.replace(/ · (line|Zeile) \d+(:\d+)?$/, '')))
     }
     r.appendChild(body)
-    if (!e.line && e.tab != null) r.onclick = async () => { await switchTab(e.tab); if (e.jl && e.jl <= cm.state.doc.lines) { const p = cm.state.doc.line(e.jl).from; cm.dispatch({ selection: { anchor: p } }); cmGlide(p); cm.focus() } }
+    if (!e.line && e.tab != null) r.onclick = async () => { if (/\.bib$/i.test(e.tab) && bibAlone()) { const entry = await srcEntryIn(e.tab, posOfLine(cachedText(e.tab), e.jl || 1)); return entry ? openSourceEntry(entry) : showBibSources(e.tab) } await switchTab(e.tab); if (e.jl && e.jl <= cm.state.doc.lines) { const p = cm.state.doc.line(e.jl).from; cm.dispatch({ selection: { anchor: p } }); cmGlide(p); cm.focus() } }
     if (e.line) r.onclick = () => { const p = errLivePos(e); cm.dispatch({ selection: { anchor: Math.max(0, Math.min(cm.state.doc.length, p)) } }); cmGlide(p); cm.focus() } // list stays open: only the x closes it
     box.appendChild(r)
   })

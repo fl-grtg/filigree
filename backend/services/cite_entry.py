@@ -232,6 +232,11 @@ def _build(kind: str, title: str, creators: list[dict[str, Any]], fields: dict[s
             "doi": values.get("doi", ""), "eprint": fields.get("eprint", ""), "isbn": fields.get("isbn", ""), "published_doi": published_doi}
 
 
+def from_title(title: str, doi: str = "") -> dict[str, Any]:
+    """An entry for a work no catalogue knows: its title, for the reader to complete."""
+    return _build("misc", clean(title), [], {"doi": doi})
+
+
 def _pages(value: str) -> str:
     ends = re.split(r"\s*[-\u2010-\u2015]+\s*", value)
     if len(ends) != 2 or not all(ends):

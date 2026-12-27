@@ -110,6 +110,8 @@ async function pasteCite(o) {
   const done = t(res.added ? 'zotero.citedAdded' : 'zotero.citedExisting', { key: res.key, path: res.bib_path })
   if (res.added) { if (same()) { filesDirty = true; await loadProjectFiles(true) } sidebarFresh().catch(() => {}) }
   if (!open()) { if (res.added) toast(done, null, null, 3500); return } // the entry stays, the text is left alone
+  Object.assign(res, await citeFromHere(res.key, res.bib_path).then(e => ({ key: e.key, bib_path: e.path })))
+  if (!open()) return
   const listed = mainBibliography(res.bib_path)
   if (!listed && !await ask(t('zotero.addBibliography', { path: refTo(res.bib_path, docFolder) }), { noInput: true, ok: t('zotero.insertAnyway') }) || !open()) return
   const { from, to } = o

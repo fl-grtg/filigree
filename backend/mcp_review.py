@@ -336,6 +336,7 @@ def _propose(ctx: Ctx, project_id: str, ops: list[dict], title: str, package: st
                 if f["kind"] == "document" and f["action"] == "add":
                     f["doc_id"] = db.new_id("d_")
         files = OrderedDict((cp.key(f), f) for f in (prev["files"] if prev else []))
+        before = {k: f.get("content") for k, f in files.items()}
         for f in files.values():
             if f["kind"] == "document" and f["action"] == "rename" and f.get("folder") is None:
                 row = con.execute("SELECT folder FROM docs WHERE id=? AND project_id=?", (f["doc_id"], project_id)).fetchone()
@@ -351,6 +352,10 @@ def _propose(ctx: Ctx, project_id: str, ops: list[dict], title: str, package: st
             _apply_op(con, ctx, project_id, op, files)
     finally:
         con.close()
+    for k, f in files.items():
+        if f["kind"] == "file" and f["action"] in ("add", "modify") and not f.get("binary") and f.get("content") != before.get(k):
+            old = before.get(k) or f.get("base")
+            fs.check_bib(f.get("target") or f["path"], (f["content"] or "").encode(), old.encode() if old is not None else None)
     if not files and not prev:
         raise err(400, "bad_request", "Nothing to propose: the change equals the current text")
     title = (title or (prev["title"] if prev else "") or (f"{len(ops)} changes by {ctx.author}" if ctx.author and len(ops) > 1 else

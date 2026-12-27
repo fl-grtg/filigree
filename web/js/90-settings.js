@@ -1491,7 +1491,7 @@ function cancelSyncEd() {
   syncEdMiss = false
 }
 function queueSyncPv(at, edge) { // throttle: continuous cursor/scroll movement still updates the preview (no wait-for-idle)
-  if (syncSkip || !followAll) return
+  if (syncSkip || !followAll || bibShown()) return // the details of a source are no place on the paper
   if (syncAfterRender === 'indexing') syncAfterRender = '' // the new PDF is visible; only typing needs the full index
   if (syncAfterRender) { syncAfterRender = 'cursor'; return }
   syncMiss = false
@@ -1701,6 +1701,7 @@ async function pvClickSync(e) { // preview -> editor: the word, formula or pictu
   const vw = (items[0] && items[0].vw) || cv.width || 1
   const vh = (items[0] && items[0].vh) || cv.height || 1
   const top = pv.scrollTop, clickY = top + e.clientY - pv.getBoundingClientRect().top, epoch = openN
+  if (await openPaperCite(pi, x / r.width, y / r.height).catch(() => false)) return
   const moved = await smClick(pi, items, x, y, r.width / vw, r.height / vh, r.width, r.height, cv)
   if (epoch !== openN) return
   if (!moved) {

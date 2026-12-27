@@ -58,7 +58,7 @@ def test_one_field_finds_every_kind_by_keyboard(page):
     page.keyboard.type("turing numbers")
     expect(selected).to_contain_text("On Computable Numbers")
     page.keyboard.press("Enter")
-    expect(page.locator(".bibEntry.on")).to_contain_text("turing1937")
+    expect(page.locator(".bibField[data-field=\"$entryKey\"] input")).to_have_value("turing1937")
 
     page.keyboard.press("ControlOrMeta+K")  # the way back: the files used last come first
     expect(page.locator(".quickOpen .navGroup").first).to_have_text("Recent")

@@ -510,8 +510,8 @@ function paintPosStats(doc, nm, ext, csv, bib, code, textish, rendered) {
   const ls = $('lines'); if (ls) ls.textContent = code && !rendered ? String(doc.lines) : ''
   const src = csv || bib ? doc.toString() : ''
   const rs = $('rows'); if (rs) rs.textContent = csv ? (!src ? '0' : String(typeof parseCsv === 'function' ? parseCsv(src, ext === 'tsv' ? '\t' : ',').length : src.split('\n').filter(l => l.trim()).length)) : ''
-  const en = $('entries'); if (en) en.textContent = bib ? String((src.match(/^\s*@(?!comment|string|preamble)\w+\s*[{(]/gim) || []).length) : ''
-  const fs = $('fsize'); if (fs && textish) fs.textContent = fmtSize(utf8BytesDoc(doc)) // live byte count without allocating encoded buffer
+  const en = $('entries'); if (en) en.textContent = bib && !bibShown() ? String((src.match(/^\s*@(?!comment|string|preamble)\w+\s*[{(]/gim) || []).length) : ''
+  const fs = $('fsize'); if (fs && textish) fs.textContent = bibShown() ? '' : fmtSize(utf8BytesDoc(doc)) /* one source is on screen, not its file */ // live byte count without allocating encoded buffer
 }
 function updPos() { // cursor line/column into the hover card (no aria-live: no SR spam per keystroke)
   const p = $('pos')

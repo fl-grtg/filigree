@@ -4,13 +4,50 @@ const srcCardBox = el('div')
 srcCardBox.id = 'srcCard'; srcCardBox.hidden = true; srcCardBox.tabIndex = -1
 srcCardBox.setAttribute('role', 'dialog')
 const srcMarksOf = d => srcPdf(d.id)?.marks || []
-const srcMarkKind = mark => mark.note ? 'is-note' : mark.quoted ? 'is-quoted' : 'is-mark'
+const srcMarkKind = mark => mark.quoted ? 'is-quoted' : mark.note ? 'is-note' : 'is-mark' // a quote with a note stays a quote
+
+// --- Is a quote still in the text? What is on screen is read here, all other texts by the server ---
+const srcLetters = text => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+const srcLive = new Map() // document id or path -> its text as last seen here
+function srcHolds(held, quote) { // as _holds in sources.py
+  const wanted = srcLetters(quote), size = 24
+  held.letters ??= srcLetters(held.text)
+  if (wanted.length <= size) return !!wanted && (held.parts ??= new Set(held.text.split(/["“”„‟«»]/).map(srcLetters))).has(wanted)
+  for (let i = 0; i < wanted.length - size; i += 8) if (held.letters.includes(wanted.slice(i, i + size))) return true
+  return held.letters.includes(wanted.slice(-size))
+}
+function srcReadLive() {
+  if (!docId || docProject !== srcProject || window.changeSession || window.suggestionDraft) return
+  const read = (place, text) => { if (srcLive.get(place)?.text !== text) srcLive.set(place, { text }) }
+  read(docId, mainText())
+  if (activeFile && srcTypOpen()) read(activeFile, getT())
+}
+function srcSift() { // sets which highlights are quotes now; one made by quoting goes with its quote. True when that changed something
+  const before = JSON.stringify((srcPdfs || []).map(p => (p.marks || []).map(m => m.id + m.was)))
+  srcReadLive()
+  for (const pdf of srcPdfs || []) {
+    pdf.all ||= pdf.marks
+    for (const m of pdf.all) m.was = m.quoted = m.taken > 0 && (m.places.some(place => !srcLive.has(place)) || [...srcLive.values()].some(held => srcHolds(held, m.quote)))
+    pdf.marks = pdf.all.filter(m => m.quoted || m.note || m.taken !== 2)
+  }
+  return before !== JSON.stringify((srcPdfs || []).map(p => p.marks.map(m => m.id + m.was)))
+}
+let srcSiftAt = 0
+window.queueQuoted = () => { // after a change of the text
+  if (!srcPdfs?.some(p => p.all?.some(m => m.taken))) return
+  clearTimeout(srcSiftAt)
+  srcSiftAt = setTimeout(() => { if (srcSift()) { srcPdfRev++; paintSourceMarks(); paintSources() } }, 250)
+}
 
 function srcLocate(string, spot) { // where the text stands now: a replaced PDF may have shifted it
   if (string.slice(spot.start, spot.end) === spot.text) return [spot.start, spot.end]
   let best = -1
   for (let at = string.indexOf(spot.text); at >= 0; at = string.indexOf(spot.text, at + 1)) if (best < 0 || Math.abs(at - spot.start) < Math.abs(best - spot.start)) best = at
-  return best < 0 ? null : [best, best + spot.text.length]
+  if (best >= 0) return [best, best + spot.text.length]
+  const letters = /[^\s\u00ad\u2010\u2011-]/ // an agent's copy of the text has other spaces and line ends
+  const at = [...string].length === string.length ? [...string].flatMap((ch, i) => letters.test(ch) ? [i] : []) : [], bare = at.map(i => string[i]).join('')
+  const wanted = [...spot.text].filter(ch => letters.test(ch)).join(''), from = wanted.length > 3 ? bare.indexOf(wanted) : -1
+  return from < 0 ? null : [at[from], at[from + wanted.length - 1] + 1]
 }
 
 // --- On the page ---
@@ -19,6 +56,37 @@ function paintSourceMarks() { // after any change of the list
   if (!d) return
   for (const p of d.pages) if (p.divs) paintPageMarks(d, p)
   if (srcCard?.id && !srcCardTyped()) paintSourceCard()
+}
+const srcUpright = item => Math.abs(item.transform[1]) > Math.abs(item.transform[0])
+function srcTextRects(p, i, range, page, view) { // boxes of a stretch of one text piece, on the screen
+  const { transform } = p.items[i], upright = srcUpright(p.items[i])
+  return [...range.getClientRects()].map(r => {
+    if (!upright) return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }
+    const [a, b] = [.9, -.3].map(part => page.left + view.convertToViewportPoint(transform[4] + part * transform[2], transform[5])[0] / view.width * page.width) // the boxes of turned text lie beside its letters: from its own line instead
+    return { upright, left: Math.min(a, b), right: Math.max(a, b), top: r.top, bottom: r.bottom }
+  })
+}
+function srcLines(rects, joined = false) { // one even box per line instead of one per text piece; joined: without gaps or overlaps between the lines
+  const lines = []
+  for (const r of rects) {
+    if (r.upright) { lines.push({ ...r, wide: 0 }); continue }
+    const mid = (r.top + r.bottom) / 2, reach = 1.5 * (r.bottom - r.top), width = r.right - r.left
+    const line = lines.slice(-3).findLast(l => !l.upright && (mid > l.top && mid < l.bottom || (l.top + l.bottom) / 2 > r.top && (l.top + l.bottom) / 2 < r.bottom) && r.left < l.right + reach && r.right > l.left - reach)
+    if (!line) { lines.push({ ...r, wide: width }); continue }
+    if (width > line.wide) { line.wide = width; line.top = r.top; line.bottom = r.bottom } // its longest piece sets the height, not a raised number
+    line.left = Math.min(line.left, r.left); line.right = Math.max(line.right, r.right)
+  }
+  if (joined) lines.forEach((b, i) => {
+    const a = lines[i - 1]
+    if (!a || a.upright || b.upright || b.top <= a.top || b.left >= a.right || b.right <= a.left || b.top - a.bottom > .6 * (a.bottom - a.top)) return
+    a.bottom = b.top = (a.bottom + b.top) / 2
+  })
+  return lines
+}
+function srcInkBox(r, page) {
+  const ink = el('i', r.upright ? 'upright' : '')
+  ink.style.cssText = `left:${(r.left - page.left) / page.width * 100}%;top:${(r.top - page.top) / page.height * 100}%;width:${(r.right - r.left) / page.width * 100}%;height:${(r.bottom - r.top) / page.height * 100}%`
+  return ink
 }
 function paintPageMarks(d, p) {
   if (!p.ink) return
@@ -33,21 +101,14 @@ function paintPageMarks(d, p) {
     const box = el('div', 'srcMark ' + srcMarkKind(mark))
     box.dataset.mark = mark.id
     box.classList.toggle('hot', mark.id === (srcCard?.id || 'new'))
+    const rects = []
     p.divs.forEach((div, i) => {
       const node = div.firstChild, from = Math.max(0, at[0] - p.starts[i]), to = Math.min(p.items[i].str.length, at[1] - p.starts[i])
       if (!node || to <= from || !p.items[i].str.slice(from, to).trim()) return
       range.setStart(node, from); range.setEnd(node, to)
-      for (const r of range.getClientRects()) {
-        const { transform } = p.items[i], upright = Math.abs(transform[1]) > Math.abs(transform[0]), ink = el('i', upright ? 'upright' : '')
-        let left = (r.left - page.left) / page.width, width = r.width / page.width
-        if (upright) { // the boxes of turned text lie beside its letters: from its own line instead
-          const [a, b] = [.9, -.3].map(part => view.convertToViewportPoint(transform[4] + part * transform[2], transform[5])[0] / view.width)
-          left = Math.min(a, b); width = Math.abs(a - b)
-        }
-        ink.style.cssText = `left:${left * 100}%;top:${(r.top - page.top) / page.height * 100}%;width:${width * 100}%;height:${r.height / page.height * 100}%`
-        box.append(ink)
-      }
+      rects.push(...srcTextRects(p, i, range, page, view))
     })
+    box.append(...srcLines(rects).map(r => srcInkBox(r, page)))
     boxes.append(box)
   }
   p.ink.append(boxes)
@@ -133,7 +194,8 @@ function showWholeMark(d, id) { // as little as needed; the start of one that is
 function srcMarksChanged(id, change) { // shown at once; the server's list follows
   const pdf = srcPdf(id)
   if (!pdf) return
-  pdf.marks = change(pdf.marks).sort(srcMarkOrder)
+  pdf.all = change(pdf.all).sort(srcMarkOrder)
+  srcSift()
   srcPdfRev++; srcPdfSig = ''
   paintSourceMarks(); paintSources()
 }
@@ -149,7 +211,7 @@ async function addSourceMark(d, picked, extra = {}) {
 async function changeSourceMark(id, mark, changes) {
   try {
     const now = await api('PATCH', srcUrl(id, '/marks/' + mark.id), changes)
-    srcMarksChanged(id, marks => marks.map(m => m.id === mark.id ? now : m))
+    srcMarksChanged(id, marks => marks.map(m => m.id === mark.id ? { ...now, places: m.places } : m))
     return true
   } catch (e) { toast(srcPdfError(e)); return false }
 }
@@ -178,10 +240,7 @@ async function citeSourceMark(id, mark, words) { // words: the quote itself, els
   const pages = await Promise.all([mark.spots[0], mark.spots.at(-1)].map(spot => srcSpotPage(d, spot)))
   if (!pages.every(Boolean)) return toast(t('sources.markGone'))
   closeSourceCard()
-  await quoteSource(d, words ? mark.quote : '', pages.map(p => p.n), () => {
-    if (!mark.quoted) changeSourceMark(id, mark, { quoted: true })
-    return () => mark.quoted || changeSourceMark(id, mark, { quoted: false })
-  })
+  await quoteSource(d, words ? mark.quote : '', pages.map(p => p.n), () => { if (words && !mark.taken) changeSourceMark(id, mark, { quoted: true }) })
 }
 const srcMayDrop = mark => mark.username === user || projects.find(p => p.id === docProject)?.role === 'owner'
 function sourceMarkItems(id, mark) {
@@ -220,7 +279,7 @@ function paintSourceCard() {
   if (id && !mark) return closeSourceCard()
   const bar = el('div', 'bar'), acts = el('span', 'barActs'), body = el('div', 'th'), x = icoBtn('ib', ICO_X)
   const spots = (mark || picked).spots, page = mark?.label || d.labels[spots[0].page - 1]
-  const title = t(!mark ? 'sources.note' : mark.note ? 'sources.note' : mark.quoted ? 'sources.quoteOne' : 'sources.markOne') + ' · ' + t('sources.pageShort', { n: page })
+  const title = t(!mark ? 'sources.note' : mark.quoted ? 'sources.quoteOne' : mark.note ? 'sources.note' : 'sources.markOne') + ' · ' + t('sources.pageShort', { n: page })
   srcCardBox.setAttribute('aria-label', title)
   x.title = t('common.close'); x.setAttribute('aria-label', x.title); x.onclick = () => { closeSourceCard(); d.panes.focus({ preventScroll: true }) }
   acts.append(x); bar.append(el('b', 'barTitle', title), acts)
@@ -235,6 +294,7 @@ function paintSourceCard() {
     if (srcMayDrop(mark)) tool(ICO_TRASH, 'common.delete', () => deleteSourceMark(d.id, mark)).classList.add('danger')
     head.append(av, meta, tools); body.append(head)
   } else body.className = 'nw'
+  if (mark?.quoted && mark.note) return showSourceCard(bar, body, quote, edit && mark.username === user ? sourceNoteField(d, mark, picked, edit) : el('div', 'tx srcNoteText', mark.note))
   if (mark?.note && !edit) body.append(el('div', 'tx srcNoteText', mark.note))
   if (mark?.note && edit && mark.username === user) return showSourceCard(bar, body, sourceNoteField(d, mark, picked, edit), quote) // the field stands where the text was
   if (!mark || mark.username === user && !mark.note) return showSourceCard(bar, body, quote, sourceNoteField(d, mark, picked, edit))

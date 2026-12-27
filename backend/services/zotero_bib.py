@@ -26,6 +26,7 @@ _FIELD_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
 _BAD_KEY = re.compile(r"[\s={}\",#]")
 _FILLED = re.compile(r"\S")
 _NEXT_START = re.compile(r"[@\n]")
+_NEXT_ENTRY = re.compile(r"^[ \t]*(?=@[A-Za-z]+\s*[{(])", re.MULTILINE)
 _YEAR4 = re.compile(r"\d{4}")
 _SYNC_HEADER = re.compile(r"% Synced from Zotero(?: \(.+\))? on \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 _ACCENT = {'"': "\u0308", "'": "\u0301", "`": "\u0300", "^": "\u0302", "~": "\u0303", "=": "\u0304", ".": "\u0307",
@@ -82,13 +83,19 @@ def _close(text: str, i: int, opener: str) -> int:
     return -1 if depth or bdepth or in_quote else j
 
 
+def _next_entry(text: str, i: int) -> int:
+    """Where an unclosed entry ends for a reader: at the next line that starts one, so a lost brace does not hide the rest."""
+    m = _NEXT_ENTRY.search(text, i)
+    return m.end() if m else len(text)
+
+
 def _entries(text: str) -> Iterator[tuple[int, int, int, str]]:
-    """Start, start of the fields, end and key of each entry, as written; an unclosed one ends the walk."""
+    """Start, start of the fields, end and key of each entry, as written; an unclosed one ends before the next."""
     pos = 0
     while m := re.compile(r"@([A-Za-z]+)\s*([{(])\s*").search(text, pos):
         end = _close(text, m.start(2), m.group(2))
         if end < 0:
-            return
+            end = _next_entry(text, m.end())
         pos, comma = end, text.find(",", m.end(), end)
         if comma >= 0 and m.group(1).lower() not in ("comment", "string", "preamble"):
             yield m.start(), comma + 1, end, text[m.end():comma].strip()
@@ -111,6 +118,16 @@ def put_entry(text: str, entry: str, following: str) -> str:
         return text
     at = have.get(following, len(text)) if following else len(text)
     return text[:at] + ("\n" if at and text[at - 1] != "\n" else "") + entry + text[at:]
+
+
+def set_key(text: str, key: str, new: str) -> str:
+    """Every entry `key` under the name `new`."""
+    for start, fields, _, found in reversed(list(_entries(text))):
+        if found == key:
+            head = text[start:fields - 1]
+            at = start + head.rindex(key)
+            text = text[:at] + new + text[at + len(key):]
+    return text
 
 
 def set_field(text: str, key: str, name: str, value: str) -> str | None:
@@ -221,8 +238,10 @@ def parse(text: str, strict: bool = False, *, allow_macros: bool = False,
             start = _NEXT_START.search(text, i + 1)
             i = n if not start else start.end() if start.group() == "\n" else start.start()
             continue
-        kind, end = m.group(1).lower(), close(text, m.end() - 1, m.group(2))
-        body = text[m.end():end - 1]
+        kind, end = m.group(1).lower(), _close(text, m.end() - 1, m.group(2))
+        if end < 0 and strict:
+            raise ValueError(text[i:i + 40].strip())
+        body = text[m.end():end - 1] if end >= 0 else text[m.end():(end := _next_entry(text, m.end()))]
         i = end
         if kind in _SKIP:
             if strict and not allow_macros:  # @string/@preamble/@comment would be wiped on pull in two-way sync

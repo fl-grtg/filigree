@@ -107,6 +107,8 @@ $('renBtn').onclick = async () => { // rename inline right in the header (owner 
   try {
     const host = $('docCrumb')
     if (tplName) { await renamePersonalResource(tplName, host); return }
+    const face = bibFace(activeFile)
+    if (isSourceTab(activeFile) || face?.entry) return await renameSource(face?.entry || null, face ? face.pdf : srcPdf(activeFile), host) // its title
     if (activeFile) { await renameProjectEntry(projects.find(x => x.id === docProject), activeFile, host); return }
     if (!docId || docRole !== 'owner') return
     const cur = (typeof docTitle !== 'undefined' && docTitle) || $('title').textContent

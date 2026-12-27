@@ -141,16 +141,105 @@ def test_a_source_gets_another_title_in_its_bib_file(c):
     assert c.put(url, json={"path": "refs.bib", "key": "a", "name": "x"}).status_code == 403
 
 
-def test_a_name_stays_beside_a_file_that_zotero_writes(c):
+def test_a_source_of_zotero_changes_only_in_a_file_that_writes_back(c):
     pid = setup_project(c, "own4c")
     url, bib = f"/api/projects/{pid}/source-pdfs", f"/api/projects/{pid}/files/refs.bib"
     assert c.put(bib, content=b"@book{b, title={Two}}\n").status_code == 200
     with db.tx() as con:
         con.execute("INSERT INTO zotero_links(project_id,path,linked_by,library_type,library_id,last_synced_at) VALUES (?,?,?,?,?,?)", (pid, "refs.bib", "own4c", "user", "1", db.now_iso()))
-    assert c.put(f"{url}/names", json={"path": "refs.bib", "key": "b", "name": "Handbook"}).status_code == 200
-    assert c.get(url).json()["names"] == {"b": "Handbook"} and c.get(bib).text == "@book{b, title={Two}}\n"
-    assert c.put(f"{url}/names", json={"path": "refs.bib", "key": "b", "name": ""}).status_code == 200
-    assert c.get(url).json()["names"] == {}
+    name = {"path": "refs.bib", "key": "b", "name": "Handbook"}
+    assert c.put(f"{url}/names", json=name).status_code == 409
+    assert c.put(f"{url}/keys", json={"path": "refs.bib", "key": "b", "new": "c"}).status_code == 409
+    with db.tx() as con:
+        con.execute("UPDATE zotero_links SET direction='both'")
+    assert c.put(f"{url}/names", json=name).status_code == 200
+    assert c.get(bib).text == "@book{b, title={Handbook}}\n"
+
+
+def test_a_new_key_reaches_every_citation(c):
+    pid = setup_project(c, "own4d")
+    url, base = f"/api/projects/{pid}/source-pdfs", f"/api/projects/{pid}/files"
+    did = c.post(f"/api/projects/{pid}/docs", json={"title": "Text", "content": 'See @b, @b[p. 4]. Not @bc or a@b.c or @b-x. #cite(<b>) #cite(label("b")) <sec>\n'}).json()["id"]
+    assert c.put(f"{base}/a.bib", content=b"@book{b, title={Two}}\n@book{c, title={Three}}\n").status_code == 200
+    assert c.put(f"{base}/b.bib", content=b"@book{ b , title={Two}}\n").status_code == 200
+    assert c.put(f"{base}/part.typ", content=b"@b.\n").status_code == 200
+    pdf = put(c, pid, key="b").json()["id"]
+    def rekey(new: str, key: str = "b"):
+        return c.put(f"{url}/keys", json={"path": "a.bib", "key": key, "new": new})
+    assert [rekey(x).status_code for x in ("c", "sec", "x y", "x.")] == [409, 409, 400, 400]
+    assert rekey("z", "none").status_code == 404
+    assert rekey("lake2016").json() == {"texts": 2}
+    assert c.get(f"/api/docs/{did}").json()["content"] == 'See @lake2016, @lake2016[p. 4]. Not @bc or a@b.c or @b-x. #cite(<lake2016>) #cite(label("lake2016")) <sec>\n'
+    assert c.get(f"{base}/a.bib").text == "@book{lake2016, title={Two}}\n@book{c, title={Three}}\n"
+    assert c.get(f"{base}/b.bib").text == "@book{ lake2016 , title={Two}}\n" and c.get(f"{base}/part.typ").text == "@lake2016.\n"
+    assert [(s["id"], s["key"]) for s in c.get(url).json()["sources"]] == [(pdf, "lake2016")]
+
+
+def test_a_source_moves_to_another_bib_file(c):
+    pid = setup_project(c, "own4e", ("rev4e", "reviewer"))
+    url, base = f"/api/projects/{pid}/source-pdfs", f"/api/projects/{pid}/files"
+    files = {"a.bib": "@string{x = {X}}\n@book{a, title={One}}\n\n@book{b, title={Two}}\n@book{m, title=x}\n@book{c, title={Three}}\n", "b.bib": "@book{c, title={Other}}\n@book{d, title={Four}}\n"}
+    for name, text in files.items():
+        assert c.put(f"{base}/{name}", content=text.encode()).status_code == 200
+    pdf = put(c, pid, key="a").json()["id"]
+    def move(key: str, to: str = "b.bib"):
+        return c.post(f"{url}/moves", json={"path": "a.bib", "key": key, "to": to})
+    assert [move(k).status_code for k in ("c", "m", "none")] == [409, 409, 404]
+    assert move("a", "none.bib").status_code == 404 and move("a", "a.bib").status_code == 400
+    assert c.get(f"{base}/a.bib").text == files["a.bib"]
+    assert move("a").json() == {"key": "a", "path": "b.bib"}
+    assert c.get(f"{base}/a.bib").text == files["a.bib"].replace("@book{a, title={One}}\n\n", "")
+    assert c.get(f"{base}/b.bib").text == files["b.bib"] + "\n@book{a, title={One}}\n"
+    assert [(s["id"], s["key"]) for s in c.get(url).json()["sources"]] == [(pdf, "a")]
+    login(c, "rev4e")
+    assert move("b").status_code == 403
+
+
+def test_a_source_is_copied_and_duplicated(c):
+    pid, other = setup_project(c, "own4f", ("rev4f", "reviewer")), ""
+    url, base = f"/api/projects/{pid}/source-pdfs", f"/api/projects/{pid}/files"
+    login(c, "own4f")
+    other = c.post("/api/projects", json={"title": "Second"}).json()["id"]
+    for name, text in {"a.bib": "@book{a, title={One}}\n", "b.bib": "@book{d, title={Four}}\n"}.items():
+        assert c.put(f"{base}/{name}", content=text.encode()).status_code == 200
+    assert c.put(f"/api/projects/{other}/files/refs.bib", content=b"@book{a, title={Other}}\n").status_code == 200
+    pdf = put(c, pid, key="a", title="One").json()["id"]
+    spot = {"quote": "word", "spots": [{"page": 1, "start": 0, "end": 4, "text": "word"}], "label": "1", "note": "mine"}
+    assert c.post(f"{url}/{pdf}/marks", json=spot).status_code == 200
+    login(c, "rev4f")
+    assert c.post(f"{url}/{pdf}/marks", json={**spot, "note": "theirs"}).status_code == 200
+    login(c, "own4f")
+
+    def copy(**to):
+        r = c.post(f"{url}/copies", json={"path": "a.bib", "key": "a", **to})
+        assert r.status_code == 200, r.text
+        return r.json()["key"], r.json()["path"], r.json()["added"]
+
+    def held(project):
+        return {s["key"]: [m["note"] for m in s["marks"]] for s in c.get(f"/api/projects/{project}/source-pdfs").json()["sources"]}
+    assert copy(to="b.bib") == ("a", "b.bib", True) and copy(to="b.bib") == ("a", "b.bib", False)
+    assert list(held(pid)) == ["a"]  # one work in two files keeps one PDF
+    assert copy() == ("aa", "a.bib", True) and held(pid)["aa"] == ["mine"]
+    assert copy(to_project=other) == ("aa", "refs.bib", True) and held(other) == {"aa": ["mine"]}
+    r = c.post(f"{url}/moves", json={"path": "a.bib", "key": "aa", "to_project": other, "to": "more.bib"})
+    assert r.status_code == 200, r.text
+    assert (r.json()["path"], r.json()["added"], r.json()["undo_id"]) == ("refs.bib", False, None)  # it has this work: only the source goes
+    assert list(held(pid)) == ["a"] and "aa" not in c.get(f"{base}/a.bib").text
+    assert c.post(f"/api/trash/{r.json()['trash_id']}/restore").status_code == 200 and list(held(pid)) == ["a", "aa"]
+    assert "@book{aa, title={One}}" in c.get(f"/api/projects/{other}/files/refs.bib").text
+    login(c, "rev4f")
+    assert c.post(f"{url}/copies", json={"path": "a.bib", "key": "a"}).status_code == 403
+    assert c.post(f"{url}/copies", json={"path": "a.bib", "key": "a", "to_project": other}).status_code in (403, 404)
+
+
+def test_a_lost_brace_hides_only_its_own_entry():
+    text = "@book{a, title={One}}\n@book{b,\n  title = {Two,\n}\n@book{c, title={Three}}\n"
+    assert [e["key"] for e in zotero_bib.parse(text)] == ["a", "b", "c"]
+    with pytest.raises(ValueError):
+        zotero_bib.parse(text, strict=True)
+    assert zotero_bib.set_field(text, "c", "title", "New") == text.replace("Three", "New")
+    rest, cut, _ = zotero_bib.cut_entry(text, "b")
+    assert rest == "@book{a, title={One}}\n@book{c, title={Three}}\n" and cut.startswith("@book{b")
 
 
 @pytest.mark.parametrize(("before", "after"), [
@@ -185,13 +274,30 @@ def test_every_member_sees_highlights_and_only_the_author_edits_a_note(c):
     own = c.post(url, json=mark()).json()
     login(c, "rev5")
     assert c.delete(f"{url}/{own['id']}").status_code == 403
-    assert c.patch(f"{url}/{made['id']}", json={"note": ""}).json()["quoted"] is True
+    assert c.patch(f"{url}/{made['id']}", json={"note": ""}).status_code == 200
     login(c, "own5")
     assert c.delete(f"{url}/{made['id']}").status_code == 200  # the project owner may tidy up
     assert c.delete(f"{url}/{made['id']}").status_code == 404
     assert c.post(url, json=mark(spots=[{**SPOT, "end": 5}])).status_code == 422
     setup_project(c, "other5")
     assert c.post(url, json=mark()).status_code in (403, 404)
+
+
+def test_a_quote_counts_while_its_words_stand_in_the_text(c):
+    pid = setup_project(c, "own6")
+    sid = put(c, pid).json()["id"]
+    url = f"/api/projects/{pid}/source-pdfs/{sid}/marks"
+    long = "We noted how long it took for the water to drain."
+    for more in ({"quoted": True}, {"quoted": True, "quote": long}, {"quoted": True, "note": "good"}, {}):
+        assert c.post(url, json=mark(**more)).status_code == 200
+    did = c.post(f"/api/projects/{pid}/docs", json={"title": "T"}).json()["id"]
+
+    def quoted(text: str) -> list[tuple[bool, bool]]:
+        with db.tx() as con:
+            con.execute("UPDATE docs SET content=? WHERE id=?", (text, did))
+        return [(m["quoted"], sources.shown(m)) for m in c.get(f"/api/projects/{pid}/source-pdfs").json()["sources"][0]["marks"]]
+    assert quoted('So "a quote" @k[p. 1] and "noted how long it took for the *water* to …" @k.') == [(True, True)] * 3 + [(False, True)]
+    assert quoted("Without: a quote.") == [(False, False), (False, False), (False, True), (False, True)]
 
 
 def test_highlights_are_limited_count_as_storage_and_go_with_the_pdf(c, monkeypatch):
@@ -237,6 +343,25 @@ def test_account_rename_and_deletion(c):
     login(c, "own7")
     assert c.get(f"/api/projects/{pid}/source-pdfs").json()["sources"][0]["added_by"] == "[deleted]"
     assert c.get(f"/api/projects/{pid}/source-pdfs").json()["sources"][0]["marks"][0]["username"] == "[deleted]"
+
+
+def test_a_bib_file_takes_the_pdfs_of_its_sources_along(c):
+    pid = setup_project(c, "own7")
+    base = f"/api/projects/{pid}/files"
+    for name, keys in (("a.bib", ("only", "both")), ("b.bib", ("both",))):
+        text = "".join(f"@book{{{k}, title={{{k} title}}}}\n" for k in keys)
+        assert c.put(f"{base}/{name}", content=text.encode()).status_code == 200
+    for key in ("only", "both", ""):
+        assert put(c, pid, key).status_code == 200
+
+    def held() -> list[str]:
+        return sorted(s["key"] for s in c.get(f"/api/projects/{pid}/source-pdfs").json()["sources"])
+    version = next(f["version"] for f in c.get(base).json()["files"] if f["path"] == "a.bib")
+    gone = c.delete(f"{base}/a.bib", params={"version": version}).json()["trash_id"]
+    assert held() == ["", "both"]
+    assert sources.purge_removed() == 0
+    assert c.post(f"/api/trash/{gone}/restore", json={}).status_code == 200
+    assert held() == ["", "both", "only"]
 
 
 def test_trash_keeps_pdfs_and_deletion_removes_them(c):

@@ -332,6 +332,9 @@
 .panelMenu:popover-open { display: flex; flex-direction: column; }
 .panelMenu .sideSearch { gap: 4px; margin: 2px; font-size: 12.5px; }
 .panelOptions { overflow-y: auto; scrollbar-width: thin; }
+.panelOptions.moreAbove { --fadeTop: 22px; } .panelOptions.moreBelow { --fadeBottom: 26px; }
+.panelOptions:is(.moreAbove, .moreBelow) { mask-image: linear-gradient(transparent, #000 var(--fadeTop, 0px), #000 calc(100% - var(--fadeBottom, 0px)), transparent); }
+@media (prefers-reduced-transparency: reduce) { .panelOptions:is(.moreAbove, .moreBelow) { mask-image: none; } }
 .panelOptions .mh:not(:first-child) { margin-top: 4px; border-top: 1px solid var(--line); }
 .reviewCheck { display: flex; visibility: hidden; color: var(--active-fg); }
 [aria-pressed="true"] > .reviewCheck { visibility: visible; }
@@ -769,7 +772,7 @@ body.settings-open :is(#menu, #submenu) { z-index: 303; } /* menus opened from t
 .chgSum { font-size: 12.5px; color: var(--sub); }
 .chgSp { flex: 1; }
 .chgVs { font-size: 12.5px; color: var(--sub); }
-body:has(.chgOverlay) #menu { z-index: calc(var(--z-modal) + 1); }
+body:has(:is(.chgOverlay, .paperFind)) #menu { z-index: calc(var(--z-modal) + 1); }
 .plus { color: #1a7f37; font-weight: 600; } .minus { color: var(--danger); font-weight: 600; }
 .chgBody { display: flex; flex: 1; min-height: 0; }
 .chgFiles { width: 230px; flex: none; overflow: auto; padding: 8px; border-right: 1px solid var(--line-2); }

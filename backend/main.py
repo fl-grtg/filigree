@@ -244,8 +244,8 @@ async def request_size_guard(req: Request, call: Any):
         if req.method == "POST" and (req.url.path in ("/api/zip-preview", "/api/docs/import-zip")
                                      or re.fullmatch(r"/api/projects/[^/]+/import-zip", req.url.path)):
             limit = PROJECT_ZIP_MAX + 1024 * 1024  # multipart headers and document selection
-        if req.method == "PUT" and re.fullmatch(r"/api/projects/[^/]+/source-pdfs", req.url.path):
-            limit = config.load().MAX_SOURCE_PDF_BYTES
+        if req.method == "PUT" and re.fullmatch(r"/api/(projects/[^/]+/source-pdfs|transfer/[^/]+)", req.url.path):
+            limit = max(limit, config.load().MAX_SOURCE_PDF_BYTES) if "/transfer/" in req.url.path else config.load().MAX_SOURCE_PDF_BYTES
         if declared > limit:
             log.warning("request-size 413 %s", req.url.path)
             return JSONResponse({"detail": "Request body too large"}, status_code=413)

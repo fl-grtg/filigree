@@ -52,10 +52,7 @@ const SRC_MARK_ICON = svgI('<path d="M9.6 2.6 13.400 6.400 8 11.500H5.200L4.500 
 for (const [kind, icon, key, run] of [
   ['mark', SRC_MARK_ICON, 'sources.mark', (d, picked) => addSourceMark(d, picked)],
   ['note', ICO_COMMENT, 'sources.note', (d, picked) => noteSource(d, picked)],
-  ['quoted', SRC_QUOTE_ICON, 'sources.quote', (d, picked) => quoteSource(d, picked.quote, picked.spots.map(s => s.page), () => {
-    const saved = addSourceMark(d, picked, { quoted: true })
-    return async () => { const mark = await saved; if (mark) await dropSourceMark(d.id, mark) }
-  })],
+  ['quoted', SRC_QUOTE_ICON, 'sources.quote', (d, picked) => quoteSource(d, picked.quote, picked.spots.map(s => s.page), () => addSourceMark(d, picked, { quoted: true }))],
 ]) {
   const button = el('button'), label = el('span', null, t(key))
   button.type = 'button'; button.dataset.kind = kind; label.dataset.i18n = key
@@ -86,11 +83,49 @@ async function showSourceBar() {
   srcQuoteBar.style.top = top - host.top + 'px'
   srcQuoteBar.style.left = Math.max(6, Math.min((first.left + first.right) / 2 - host.left - srcQuoteBar.offsetWidth / 2, host.width - srcQuoteBar.offsetWidth - 6)) + 'px'
 }
+// The selection itself: one even band per line. The browser's own boxes differ with every text piece, so they are invisible.
+let srcLastRange = null, srcSelAt = 0
+function paintSourceSelection(d = srcDoc) {
+  if (!d) return
+  const sel = getSelection(), range = sel.rangeCount && !sel.isCollapsed && d.panes.contains(sel.anchorNode) ? sel.getRangeAt(0) : null, part = document.createRange()
+  for (const p of d.pages) {
+    if (!p.divs) continue
+    if (!range?.intersectsNode(p.box)) { if (p.pick.firstChild) p.pick.replaceChildren(); continue }
+    const page = p.box.getBoundingClientRect(), view = p.page.getViewport({ scale: 1 }), rects = []
+    p.divs.forEach((div, i) => {
+      const node = div.firstChild
+      if (!node || !range.intersectsNode(node)) return
+      const from = node === range.startContainer ? range.startOffset : 0, to = node === range.endContainer ? range.endOffset : node.length
+      if (to <= from || !node.data.slice(from, to).trim()) return
+      part.setStart(node, from); part.setEnd(node, to)
+      rects.push(...srcTextRects(p, i, part, page, view))
+    })
+    p.pick.replaceChildren(...srcLines(rects, true).map(r => srcInkBox(r, page)))
+  }
+}
+function steadySourceSelection(d) { // while dragging between the lines: the empty rest of the page lies right behind the last word, or the browser would select up to its end (as in pdf.js 4)
+  const sel = getSelection(), range = sel.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0) : null
+  if (!range || !d.panes.contains(range.commonAncestorContainer)) return
+  for (const p of d.pages) if (p.divs) p.layer.classList.toggle('selecting', range.intersectsNode(p.box))
+  const start = !!srcLastRange && (range.compareBoundaryPoints(Range.END_TO_END, srcLastRange) === 0 || range.compareBoundaryPoints(Range.START_TO_END, srcLastRange) === 0)
+  let at = start ? range.startContainer : range.endContainer
+  if (at.nodeType === Node.TEXT_NODE) at = at.parentNode
+  if (!start && range.endOffset === 0) do { while (!at.previousSibling && at !== d.panes) at = at.parentNode; if (at === d.panes) return; at = at.previousSibling } while (!at.childNodes.length)
+  const p = d.pages.find(p => p.divs && p.layer === at.parentNode)
+  if (p) { p.end.style.userSelect = p.end.style.webkitUserSelect = 'text'; p.layer.insertBefore(p.end, start ? at : at.nextSibling) }
+  srcLastRange = range.cloneRange()
+}
+function restSourceSelection() {
+  srcLastRange = null
+  for (const p of srcDoc?.pages || []) if (p.divs && p.layer.classList.contains('selecting')) { p.layer.classList.remove('selecting'); p.end.style.userSelect = p.end.style.webkitUserSelect = ''; p.layer.append(p.end) }
+}
 let srcPressed = false
 srcFile.addEventListener('pointerdown', e => { if (!srcQuoteBar.contains(e.target)) { srcPressed = e.pointerType === 'mouse'; hideSourceBar() } })
-addEventListener('pointerup', () => { if (srcPressed) { srcPressed = false; setTimeout(showSourceBar, 0) } })
+addEventListener('pointerup', () => { if (srcPressed) { srcPressed = false; restSourceSelection(); setTimeout(showSourceBar, 0) } })
 document.addEventListener('selectionchange', () => {
   clearTimeout(srcBarAt)
+  if (srcPressed && srcDoc) steadySourceSelection(srcDoc)
+  cancelAnimationFrame(srcSelAt); srcSelAt = requestAnimationFrame(() => paintSourceSelection())
   if (getSelection().isCollapsed) hideSourceBar()
   if (srcFile.hidden || srcPressed) return
   srcBarAt = setTimeout(() => { if (!srcPressed) showSourceBar() }, 200)

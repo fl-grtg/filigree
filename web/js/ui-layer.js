@@ -357,6 +357,19 @@
       focusItem(0)
       return
     }
+    if (parent !== menu) { // one level deeper takes the place of the list, with a way back
+      var before = Array.from(submenu.children), wide = submenu.offsetWidth, old = submenu.style.top, at = button.getBoundingClientRect().top, scroll = button.parentNode.scrollTop, back = document.createElement('button')
+      back.type = 'button'; back.className = 'mBack'; back.setAttribute('role', 'menuitem'); back.innerHTML = '<span class="arrow" aria-hidden="true">' + ARROW_ICON + '</span><span class="lb"></span>'
+      back.lastChild.textContent = d.label
+      back.onclick = function (e) { e.stopPropagation(); submenu.style.top = old; submenu.replaceChildren.apply(submenu, before); button.parentNode.scrollTop = scroll; button.focus() }
+      submenu.replaceChildren(back)
+      list.forEach(function (item) { paintMenuItem(submenu, item) })
+      submenu.style.width = 'max-content'
+      submenu.style.width = Math.max(wide, submenu.offsetWidth) + 'px'
+      submenu.style.top = Math.max(8, Math.min(at - back.offsetHeight - 8, window.innerHeight - submenu.offsetHeight - 8)) + 'px' // its first row under the pointer, which would close a menu it left
+      focusPanel(submenu, 1)
+      return
+    }
     closeSub(false)
     submenu.replaceChildren()
     submenu.dataset.name = menu.dataset.name || ''
@@ -450,6 +463,13 @@
       panel.appendChild(quick)
       return
     }
+    if (d.scroll) { // a list that may get long
+      var box = document.createElement('div'), edges = function () { box.classList.toggle('moreAbove', box.scrollTop > 1); box.classList.toggle('moreBelow', box.scrollTop + box.clientHeight < box.scrollHeight - 1) }
+      box.className = 'mScroll'; box.onscroll = edges
+      d.scroll.forEach(function (item) { paintMenuItem(panel === menu ? menu : submenu, item) ; box.appendChild((panel === menu ? menu : submenu).lastChild) })
+      panel.appendChild(box); requestAnimationFrame(edges)
+      return
+    }
     if (d.sep) { panel.appendChild(document.createElement('hr')); return }
     if (d.head) { var h = document.createElement('div'); h.className = 'mh'; h.textContent = d.head; panel.appendChild(h); return }
     if (d.slider) { paintMenuRange(panel, d); return }
@@ -500,7 +520,7 @@
         openSub(panel, b, d, !!fine)
       }
       b.addEventListener('pointerenter', function (e) {
-        if (e.pointerType === 'touch' || menu.classList.contains('sheet')) return
+        if (e.pointerType === 'touch' || panel !== menu || menu.classList.contains('sheet')) return
         if (subFor !== b) { subHoverAt = Date.now(); openSub(panel, b, d, false) }
       })
     } else {

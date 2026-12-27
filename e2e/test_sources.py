@@ -350,13 +350,18 @@ def test_find_in_the_cite_dialog_and_get_the_free_pdf(page):
     page.keyboard.press("End")
     page.keyboard.type(" ")
     page.evaluate("window.openCitePicker()")
-    page.get_by_role("dialog").get_by_role("tab", name="Find").click()
+    dialog = page.get_by_role("dialog", name="Insert citation")
+    expect(dialog.locator(".paperCard.own")).to_have_count(1)  # the project's own sources are there at once
     page.keyboard.type("rain city")
     page.keyboard.press("Enter")
     page.locator(".paperCard", has_text="Rain gardens").locator(".paperTitle").click()
     page.get_by_role("button", name="Add and cite").click()
     expect(page.locator("#cm .cm-content")).to_contain_text("Rain gardens help. @example2021")
     assert "@article{example2021," in file_text(page.request, project, "refs.bib")
+    page.evaluate("window.openCitePicker()")
+    page.keyboard.type("hill green")
+    page.keyboard.press("Enter")  # the first of one's own
+    expect(page.locator("#cm .cm-content")).to_contain_text("@example2021@hill2019")
     page.locator('.sbRail [data-rail="sources"]').click()
     row = page.locator('.srcRow[title*="Rain gardens"]')
     expect(row.locator(".srcPdf")).to_be_visible()  # it came along
@@ -365,34 +370,131 @@ def test_find_in_the_cite_dialog_and_get_the_free_pdf(page):
     expect(page.locator('.srcPage[data-page="1"][data-ready]')).to_be_visible()
 
 
+DROP = """(target, [name, type, bytes]) => {
+  const data = new DataTransfer()
+  data.items.add(new File([new Uint8Array(bytes)], name, { type }))
+  for (const type of ['dragenter', 'dragover', 'drop']) target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data }))
+}"""
+
+
 def test_a_dropped_pdf_finds_its_entry(page):
     _, project = _open(page, "src_drop")
     assert put_file(page.request, project, "more.bib", "@article{roofs, title = {Green Roofs at Work: Ten Summers of Runoff Data}}\n").ok
     page.locator('.sbRail [data-rail="sources"]').click()
     expect(page.locator(".srcRow")).to_have_count(2)
-    drop = """(target, bytes) => {
-      const data = new DataTransfer()
-      data.items.add(new File([new Uint8Array(bytes)], 'scan.pdf', { type: 'application/pdf' }))
-      for (const type of ['dragenter', 'dragover', 'drop']) target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data }))
-    }"""
-    page.locator("#srcList").evaluate(drop, list(PDF))
-    pick = page.get_by_role("dialog", name="Choose a source")
-    expect(pick.get_by_role("option").first).to_contain_text("New source")
-    expect(pick.get_by_role("option", selected=True)).to_contain_text("@roofs")  # its title stands on the first page
-    page.keyboard.press("Enter")
-    expect(page.locator("#tabs .tabw.on")).to_contain_text("Green Roofs at Work: Ten Summers")
-    page.locator('.srcRow[data-key="hill2019"]').evaluate(drop, list(PDF))
+    scan = ["scan.pdf", "application/pdf", list(PDF)]
+    page.locator("#srcList").evaluate(DROP, scan)
+    expect(page.locator("#tabs .tabw.on")).to_contain_text("Green Roofs at Work: Ten Summers")  # its title stands on the first page
+    expect(page.get_by_role("button", name="Assign to another source")).to_be_visible()
+    page.locator('.srcRow[data-key="hill2019"]').evaluate(DROP, scan)
     expect(page.locator("#tabs .tabw.on")).to_contain_text(TAB)
     expect(page.locator(PDF_ROW)).to_have_count(2)
-    page.locator("#srcList").evaluate(drop, list(PDF))
-    expect(pick).to_be_visible()
+    page.locator("#srcList").evaluate(DROP, scan)  # that source has one by now
+    expect(page.locator("#pickPop")).to_contain_text("Replace PDF")
     page.keyboard.press("Escape")  # adds nothing
-    expect(pick).to_have_count(0)
+    expect(page.locator("#pickPop")).to_have_count(0)
     expect(page.locator(".srcRow")).to_have_count(2)
-    page.locator("#srcList").evaluate(drop, list(PDF))
-    pick.get_by_role("option", name="New source").click()
-    expect(page.locator("#toast .toastTitle", has_text="has no entry yet")).to_be_visible()
+    page.locator("#srcList").evaluate(DROP, scan)
+    page.locator("#pickPop").get_by_text("New source").click()
+    fresh = page.locator('.srcRow[data-key="green"]')  # on top of the list, with its PDF
+    expect(page.locator(".srcRow").first).to_have_attribute("data-key", "green")
+    expect(fresh.locator(".srcPdf")).to_be_visible()
     expect(page.locator(".srcRow")).to_have_count(3)
+    assert "@misc{green,\n  title = {Green Roofs at Work" in file_text(page.request, project, "refs.bib")
+
+
+def test_sources_without_a_catalogue_come_from_bibtex_or_by_hand(page):
+    _, project = _open(page, "src_bibtex")
+    page.locator('.sbRail [data-rail="sources"]').click()
+    rows = page.locator(".srcRow")
+    page.locator("#srcAdd").click()
+    paste = "(input, text) => { const data = new DataTransfer(); data.setData('text/plain', text); input.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })) }"
+    field, dialog = page.locator(".paperHead input"), page.get_by_role("dialog", name="Add a source")
+    field.evaluate(paste, "@book{lost, title={No end}")
+    expect(dialog.get_by_role("alert")).to_contain_text("This BibTeX has a mistake")
+    field.evaluate(paste, "@book{lake2016, title={Sponge City}, year={2016}}\n@misc{again, title={Green Roofs at Work}, author={Hill, Ann and Moor, Bo}, year={2019}}")
+    expect(dialog).to_have_count(0)
+    expect(rows).to_have_count(2)  # one was there already
+    page.locator("#srcList").evaluate(DROP, ["old.bib", "", list(b"@string{p = {Press}}\n@book{press1, title={Old Print}, publisher=p}\n")])
+    expect(rows).to_have_count(3)  # its shortcuts only work in a file of their own
+    assert "@string" in file_text(page.request, project, "old.bib")
+    page.locator("#srcAdd").click()
+    page.keyboard.type("City archive, box 12")
+    page.keyboard.press("Enter")
+    dialog.get_by_role("button", name="Enter it yourself: “City archive, box 12”").click()
+    expect(page.locator('.bibField[data-field="title"] textarea')).to_have_value("City archive, box 12")
+    expect(page.locator(".srcRow.on")).to_contain_text("City archive, box 12")
+    expect(page.locator(".bibList")).to_have_count(0)  # the panel is the only list
+
+
+def test_a_broken_entry_stays_in_the_list_and_can_be_repaired(page):
+    _, project = _open(page, "src_broken", "= City water\n\nRain @hill2019 and @lake2016.\n")
+    assert put_file(page.request, project, "more.bib", "@book{lake2016,\n  title = {Sponge City,\n  year = {2016},\n}\n@book{sea, title={Sea Level}}\n").ok
+    page.locator(":is(#own, #wsFiles) .doc .t").filter(has_text="more.bib").click()
+    rows = page.locator(".srcRow")
+    expect(rows).to_have_count(2)  # the panel opens with the sources of this file, also those behind the mistake
+    rows.filter(has_text="Sponge City").get_by_role("button", name=re.compile("bracket is missing in or after line 2")).click()
+    text = page.get_by_role("textbox", name="BibTeX")
+    save = page.locator(".bibText").get_by_role("button", name="Save")
+    expect(save).to_be_disabled()
+    text.fill("@book{lake2016,\n  title = {Sponge City},\n  year = {2016},\n}")
+    save.click()
+    expect(page.locator(".srcWarn")).to_have_count(0)
+    key = page.locator('.bibField[data-field="$entryKey"] input')
+    key.fill("sea")
+    expect(page.locator('.bibField[data-field="$entryKey"]')).to_contain_text("Name already exists")
+    key.fill("hill2019")
+    key.press("Tab")
+    expect(page.locator('.bibField[data-field="$entryKey"]')).to_contain_text("The project already uses this key.")
+    key.fill("lake")
+    key.press("Tab")  # a new key reaches the text
+    expect(page.locator('.srcRow[data-key="lake"]')).to_have_count(1)
+    page.locator("#tabs").get_by_text("Paper", exact=True).click()
+    expect(page.locator("#cm .cm-content")).to_contain_text("Rain @hill2019 and @lake.")
+    assert "@book{lake,\n  title = {Sponge City},\n  year = {2016},\n}\n@book{sea, title={Sea Level}}\n" in file_text(page.request, project, "more.bib")
+
+
+def test_one_work_in_two_files_is_one_source(page):
+    _, project = _open(page, "src_shared")
+    assert put_file(page.request, project, "more.bib", BIB + "@book{lake2016, title = {Sponge City}}\n").ok
+    _attach(page, project)
+    page.locator('.sbRail [data-rail="sources"]').click()
+    row = page.locator('.srcRow[data-key="hill2019"]')
+    expect(page.locator(".srcRow")).to_have_count(2)
+    expect(row).to_have_attribute("data-path", "refs.bib")  # the file this document reads
+    page.locator("#srcFilterBtn").click()
+    page.get_by_role("dialog", name="Filter sources").get_by_role("button", name="refs.bib").click()
+    page.keyboard.press("Escape")
+    expect(page.locator(".srcRow")).to_have_count(1)
+    row.click(button="right")
+    expect(page.locator("#menu").get_by_text("Edit details in more.bib")).to_be_visible()
+    page.locator("#menu").get_by_text("Remove from refs.bib").click()
+    page.locator('.srcRow[data-key="hill2019"][data-path="more.bib"] .srcPdf').wait_for()  # the other file keeps it, with the PDF
+    assert "hill2019" not in file_text(page.request, project, "refs.bib")
+    page.keyboard.press("Control+z")
+    expect(row).to_have_attribute("data-path", "refs.bib")
+    expect(page.locator(".srcRow")).to_have_count(2)
+
+
+def test_citing_from_another_file_never_doubles_a_key(page):
+    _, project = _open(page, "src_twokeys")
+    assert put_file(page.request, project, "more.bib", "@book{hill2019, title = {Sponge City}}\n@book{lake2016, title = {Lakes}}\n").ok
+    page.locator('.sbRail [data-rail="sources"]').click()
+    page.locator("#cm .cm-line", has_text="Rain gardens help.").click()
+    page.keyboard.press("End")
+    row = page.locator('.srcRow[data-key="hill2019"][data-path="more.bib"]')
+    row.hover()
+    row.get_by_role("button", name="Cite", exact=True).click()
+    text = page.locator("#cm .cm-content")
+    expect(text).to_contain_text("Rain gardens help. @hill2019a")  # Typst refuses two files with one key: copied instead
+    expect(text).to_contain_text('#bibliography("refs.bib")')
+    assert "@book{hill2019a, title = {Sponge City}}" in file_text(page.request, project, "refs.bib")
+    row = page.locator('.srcRow[data-key="lake2016"]')
+    row.hover()
+    row.get_by_role("button", name="Cite", exact=True).click()
+    expect(text).to_contain_text("@hill2019a @lake2016")  # reading more.bib would bring the key twice, too
+    assert "@book{lake2016, title = {Lakes}}" in file_text(page.request, project, "refs.bib")
+    expect(text).to_contain_text('#bibliography("refs.bib")')
 
 
 def test_phone_quotes_and_returns_to_the_text(page, browser, base_url):
@@ -558,12 +660,8 @@ def test_a_source_folds_gets_a_name_and_a_pdf(page):
     expect(row).to_have_attribute("aria-expanded", "false")  # its highlight is back
     assert "hill2019" in page.request.get(f"/api/projects/{project}/files/refs.bib").text()
     page.locator(PDF_ROW).click(button="right")
-    page.locator("#menu").get_by_text("Show entry").click()
-    entry = page.locator(".bibRow", has_text="hill2019")
-    entry.hover()
-    entry.get_by_role("button", name="Source actions").click()  # the same menu in the .bib file
-    page.locator("#menu").get_by_text("Remove source").click()
-    expect(entry).to_have_count(0)
+    page.locator("#menu").get_by_text("Edit details").click()
+    page.locator(".bibFooter").get_by_role("button", name="Remove source").click()  # the same as in the list
     expect(page.locator(PDF_ROW)).to_have_count(0)
     page.reload()  # without Undo it is in the trash
     trash_panel(page)
@@ -608,7 +706,7 @@ def test_the_paper_search_narrows_by_filters(page):
     expect(dialog.get_by_role("button", name="Thesis")).to_be_hidden()
     dialog.get_by_role("button", name="Clear filters").click()
     expect(papers).to_have_count(3)
-    dialog.get_by_role("searchbox", name="Topic, title, DOI or ISBN").click()
+    dialog.get_by_role("searchbox", name="Topic, title, DOI, ISBN or BibTeX").click()
     page.keyboard.press("ArrowDown")
     page.keyboard.press("ArrowDown")
     page.keyboard.press("Enter")  # adds the chosen one

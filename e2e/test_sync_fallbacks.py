@@ -77,7 +77,7 @@ def _png(w=32, h=12):
 def _pos(page):
     pos = page.locator("#pos")
     if not pos.text_content() and page.locator("#cmWrap").is_hidden():
-        page.locator("#tools .fileTools:not(.gridTools) button").first.click()  # structured bib view hides the source cursor: switch to raw
+        page.evaluate("bibSwitch.click()")  # the fields hide the source cursor: only comments and this test still open the text
         expect(pos).not_to_have_text("")
     m = re.match(r"Line (\d+), column (\d+)", pos.text_content())
     assert m, "status line has no line:column"
@@ -166,6 +166,7 @@ def test_reference_links_and_bibliography_entries_jump_to_their_target(page):
 
     _click(page, 1, 0.4496, 0.3609)  # "[1]" -> the entry in refs.bib
     expect(page.locator('#tabs button.tab[aria-selected="true"]')).to_have_text(re.compile(r'refs\.bib'))
+    expect(page.locator('.bibField[data-field="$entryKey"] input')).to_have_value('knuth')
     line, col = _pos(page)
     assert 1 <= line <= 6, f"citation link: Ln {line}:{col}"
 

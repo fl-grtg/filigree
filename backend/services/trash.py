@@ -1,6 +1,7 @@
 """Recoverable deletions for personal templates and project files."""
 from __future__ import annotations
 
+import json
 import sqlite3
 
 from fastapi import HTTPException
@@ -17,6 +18,9 @@ def archive(con: sqlite3.Connection, owner: str, kind: str, name: str, content: 
     their own insert, e.g. a failed FS delete that must keep the file)."""
     if kind not in ("personal", "file", "folder", "source"):
         raise ValueError(f"unknown trash kind: {kind!r}")
+    if kind == "file" and name.lower().endswith(".bib") and project_id:
+        from backend.services import sources
+        line = sources.leave(con, project_id, name, content.decode("utf-8", errors="replace"))
     entry_id = db.new_id("tr_")
     con.execute("INSERT INTO trash_entries (id,owner,kind,project_id,doc_id,name,content,line,folder,created_at)"
                 " VALUES (?,?,?,?,?,?,?,?,?,?)",
@@ -75,6 +79,9 @@ def _restore_locked(user: str, entry_id: str) -> dict:
                 else:
                     charged = project_files.owner_of(con, row["project_id"])
                     project_files.put(con, row["project_id"], name, content, backups)
+                    if row["line"]:  # a .bib file: the PDFs of its sources
+                        from backend.services import sources
+                        sources.come_back(con, row["project_id"], json.loads(row["line"])["pdfs"])
             con.execute("DELETE FROM trash_entries WHERE id=?", (entry_id,))
             quota.check_quota(charged, 0, con)
     except Exception as error:

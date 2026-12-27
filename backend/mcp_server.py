@@ -22,7 +22,7 @@ from fastmcp.utilities.types import Image
 from mcp.types import Annotations, ToolAnnotations
 from pydantic import BaseModel, Field
 
-from backend import db, mcp_render, mcp_review, mcp_view
+from backend import db, mcp_render, mcp_review, mcp_sources, mcp_view
 from backend import mcp_fs as fs
 from backend.routers import change_packages, comments, library_copy, projects, snapshots
 from backend.routers import fonts as fonts_router
@@ -42,7 +42,8 @@ Work: ls -> read(outline=true) -> edit/write -> render (errors) -> render(pages=
 Check capabilities(project) before writing. Pass base_version when overwriting. Keep related changes in ONE proposal.
 Use package=<id> on ls/read/search/render/export and edits to inspect and improve it before review. Use snapshot=<id>
 from history(project) for old project states. Review changes with diff; merge only the reviewed revision. You may delete your own
-proposals and comments. Large files: upload / export give one-time curl links. inbox shows mentions and review results."""
+proposals and comments. Large files: upload / export give one-time curl links.
+Papers: sources lists, finds and reads them (text, page images, notes), source_edit adds, marks and removes them. Cite with edit. inbox shows mentions and review results."""
 
 mcp = FastMCP("typst-editor", instructions=INSTRUCTIONS)
 
@@ -125,7 +126,7 @@ def _log(key_id: str, tool: str, path: str, ok: bool) -> None:
 async def _run(tool: str, path: str, call):
     ctx, key_id, base = _auth()
     try:
-        if ctx.cap == "reader" and tool not in {"ls", "read", "search", "render", "export", "diff", "history", "capabilities", "inbox", "fonts"}:
+        if ctx.cap == "reader" and tool not in {"ls", "read", "search", "render", "export", "diff", "history", "capabilities", "inbox", "fonts", "sources"}:
             raise fs.err(403, "forbidden", "This agent is read-only")
         out = call(ctx, base)
         out = await out if hasattr(out, "__await__") else out
@@ -444,6 +445,27 @@ async def share(project: str, action: Literal["members", "set", "remove", "invit
             return share_router.drop_project_invite(pid, hint, req, c.user)
         return share_router.list_project_invites(pid, req, c.user)
     return await _run("share", project, call)
+
+
+@mcp.tool(annotations=READ_ONLY, output_schema=None)
+async def sources(project: str = "", action: Literal["list", "find", "text", "pages", "download"] = "list", source: str = "", query: str = "",
+                  file: str = "", pages: str = "", scale: float = 1.0, filters: mcp_sources.PaperFilter | None = None) -> ToolResult | dict:
+    """The project's sources: the entries of all its .bib files with their PDFs and notes; one work in several files is one source.
+    list: everything, or what matches query / file; entries give the text that cites them. find: search papers worldwide by query and filters (no project needed).
+    text: the PDF's text, pages like "3" or "2-9", or with query the pages that have these words. pages: images of up to 20 pages (figures, scans). download: a curl link.
+    source is a citation key or a PDF id."""
+    return await _run("sources", project or "/", lambda c, b: mcp_sources.look(c, b, project, action, source, query, file, pages, scale, filters))
+
+
+@mcp.tool()
+async def source_edit(project: str, action: Literal["add", "get_pdf", "upload_pdf", "assign_pdf", "remove_pdf", "rename", "move", "copy", "remove", "restore", "note", "edit_note", "delete_note"],
+                      source: str = "", query: str = "", title: str = "", file: str = "", to: str = "", quote: str = "", note: str = "",
+                      page: int = 0, label: str = "", id: str = "") -> dict:
+    """Change sources, live. add: query = DOI, arXiv ID, ISBN or an id from find (its free PDF comes along), or only a title; file defaults to the .bib the documents read.
+    get_pdf fetches the free PDF, upload_pdf gives a curl link; without source the PDF becomes a new source. assign_pdf: to = another key or "new".
+    rename sets title, or the citation key with to: every citation follows. move puts the entry into another .bib file or project (to = its path). copy: to = a .bib file, another project (its PDF and your notes come along), or empty for a duplicate under a new key. remove (entry and PDF) and remove_pdf go to the trash, restore with id. note: highlight quote (words of one page) with an optional note;
+    label = the printed page number when it differs. edit_note / delete_note take id. Other fields of an entry: edit the .bib file."""
+    return await _run("source_edit", project, lambda c, b: mcp_sources.change(c, b, project, action, source, query, title, file, to, quote, note, page, label, id))
 
 
 @mcp.tool()

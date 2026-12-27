@@ -246,3 +246,15 @@ def test_last_tab_closes_to_the_plain_welcome_screen(page):
     page.locator("#welcome .wDocTile", has_text="Only").click()
     expect(page.locator("#title")).to_have_text("Only")
     expect(page.locator("#welcome")).to_be_hidden()
+
+
+def test_a_tab_keeps_its_width_when_it_is_picked(page):
+    _setup(page, "tab_width")
+    for name in ("Main", "style.typ", "other.typ"):
+        page.locator("aside .doc.sub", has_text=name).first.click()
+        expect(page.locator("#tabs .on .tn")).to_contain_text(name)
+    widths = "() => [...document.querySelectorAll('#tabs .tabw')].map(tab => tab.getBoundingClientRect().width)"
+    before = page.evaluate(widths)
+    page.locator("#tabs button.tab", has_text="style.typ").click()
+    expect(page.locator("#tabs .on .tn")).to_contain_text("style.typ")
+    assert page.evaluate(widths) == before

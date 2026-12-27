@@ -17,6 +17,11 @@ async function sourceJump(project, hit) {
   if (project !== docProject) return
   if (file.doc_id && docId !== file.doc_id) await openDoc(file.doc_id)
   if (project !== docProject || (file.doc_id && file.doc_id !== docId)) return
+  if (/\.bib$/i.test(file.path || '') && bibAlone()) { // the source it belongs to
+    const at = hit.name ? -1 : parseBib(file.text).findIndex(e => e.from <= from && from <= e.to)
+    const entry = (await srcProjectEntries(true)).find(e => e.path === file.path && (hit.name ? e.key === hit.name : e.at === at))
+    return entry ? openSourceEntry(entry) : showBibSources(file.path)
+  }
   if (!await switchTab(file.path || '')) return
   if (file.doc_id && !await waitForDocumentText()) return
   if (getT() !== file.text.replace(/\r\n?/g, '\n')) return toast(t('nav.stale'))

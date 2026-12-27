@@ -367,15 +367,7 @@ CREATE TABLE IF NOT EXISTS source_marks (
  quote TEXT NOT NULL,
  spots TEXT NOT NULL,               -- JSON [{page, start, end, text}]: offsets into the text of the page
  note TEXT NOT NULL DEFAULT '',
- quoted INTEGER NOT NULL DEFAULT 0, -- taken into the text of the project
+ quoted INTEGER NOT NULL DEFAULT 0, -- 1: also taken into the text of the project, 2: made by that
  created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_source_marks ON source_marks(source_id);
-
--- source_names: the names of sources whose .bib file mirrors a Zotero library; a sync would drop them there. Others have theirs in the .bib file.
-CREATE TABLE IF NOT EXISTS source_names (
- project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
- key TEXT NOT NULL,                 -- citation key
- name TEXT NOT NULL,
- PRIMARY KEY (project_id, key)
-);

@@ -129,7 +129,7 @@ function sidebarInlineRename(host, label, value, opts = {}) { // rename in place
       input.replaceWith(label)
       host.draggable = wasDraggable
       host.classList.remove('renaming')
-      if (refocus) { // Esc/Enter keep keyboard context: label or row, whichever is focusable
+      if (refocus && host.id !== 'docCrumb') { // no ring around the name in the top bar. Esc/Enter keep keyboard context: label or row, whichever is focusable
         const target = label.hasAttribute('tabindex') ? label : host
         try { target.focus({ preventScroll: true }) } catch (e) {}
       }
@@ -219,6 +219,8 @@ async function openProjectEntryOnce(p, document, name) { // a file opens next to
   }
   if (docId !== document || openingDoc) await openDoc(document)
   if (docId !== document || docProject !== p.id) return
+  const inSources = !!name && /\.bib$/i.test(name) && docProject === srcProject && !window.changeSession
+  if (inSources) return showBibSources(name) // its sources are in their panel
   if (name && activeFile !== name) await switchTab(name)
   if (docId === document && docProject === p.id && activeFile === name) revealDrawerFile()
 }
@@ -962,23 +964,26 @@ async function trashFile(project, path) { // a delete names the version it remov
 }
 async function deleteProjectEntry(p, name) {
   if (!p) { toast(t('projects.contextGone')); return }
-  const doc = docId, epoch = openN
+  const doc = docId, epoch = openN, held = p.id === srcProject && /\.bib$/i.test(name) ? (srcEntries || await srcProjectEntries().catch(() => [])).filter(e => e.path === name).length : 0
   let res
   try { res = await trashFile(p.id, name) } catch (e) { toast(e.message); await sidebar(); return }
   if (docId === doc && openN === epoch && docProject === p.id) {
     if (activeFile === name && !tabDirty) await switchTab('', true)
     filesDirty = true; await loadProjectFiles(true); queueRender()
   }
+  if (held) bibBack()
   await sidebar()
   const undo = res?.trash_id ? async () => {
     try {
       await api('POST', `/api/trash/${res.trash_id}/restore`, {})
+      if (held) bibBack()
       if (docId && docProject === p.id) { filesDirty = true; await loadProjectFiles(true); queueRender() }
       await sidebar()
     } catch (e) { toast(e.message) }
   } : null
-  toast(t('docs.moveTrash'), undo, t('docs.restore'), 8000)
+  toast(held ? t('sources.bibGone', { file: name, n: held }) : t('docs.moveTrash'), undo, t('docs.restore'), 8000)
 }
+function bibBack() { srcPicks.files.clear(); loadSourcePdfs().catch(() => {}); queueSources(0) } // its sources went, or came back
 
 function projectFolderPaths(p) { return projectTree(p, projectEntries(p)).all }
 const folderBase = path => path.split('/').pop()

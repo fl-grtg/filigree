@@ -78,8 +78,13 @@ function filterMenu(menu, button, find, { render, clearAll }) {
   field.append($('srcSearch').querySelector('.qIco').cloneNode(true), search, clear)
   tools.append(field, reset)
   menu.prepend(tools)
-  const open = () => menu.matches(':popover-open')
-  const show = () => { clear.hidden = !search.value; render(search.value.trim().toLowerCase()) }
+  const open = () => menu.matches(':popover-open'), list = menu.querySelector('.panelOptions')
+  const fade = () => {
+    list.classList.toggle('moreAbove', list.scrollTop > 1)
+    list.classList.toggle('moreBelow', list.scrollHeight - list.clientHeight - list.scrollTop > 1)
+  }
+  list.onscroll = fade
+  const show = () => { clear.hidden = !search.value; render(search.value.trim().toLowerCase()); fade() }
   search.oninput = show
   clear.onclick = () => { search.value = ''; show(); search.focus() }
   reset.onclick = () => { clearAll(); search.focus() }

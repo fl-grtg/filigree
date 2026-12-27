@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from backend import deps
-from backend.services import cite_lookup, source_fetch, sources
+from backend.services import source_fetch, sources
 
 router = APIRouter(prefix="/api/projects/{project_id}/source-pdfs")
 
@@ -28,7 +28,27 @@ class FetchReq(Entry):
 class Name(BaseModel):
     path: str = Field(min_length=1, max_length=500)  # the .bib file
     key: str = Field(min_length=1, max_length=200)
-    name: str = Field("", max_length=500)
+    name: str = Field(min_length=1, max_length=500)
+
+
+class NewKey(BaseModel):
+    path: str = Field(min_length=1, max_length=500)
+    key: str = Field(min_length=1, max_length=200)
+    new: str = Field(min_length=1, max_length=200)
+
+
+class Move(BaseModel):
+    path: str = Field(min_length=1, max_length=500)
+    key: str = Field(min_length=1, max_length=200)
+    to: str = Field("", max_length=500)  # another .bib file
+    to_project: str = Field("", max_length=64)  # another project, into the file `to` or the one it uses most
+
+
+class Copy(BaseModel):  # to: another .bib file; to_project: another project; neither: a second one in its own file
+    path: str = Field(min_length=1, max_length=500)
+    key: str = Field(min_length=1, max_length=200)
+    to: str = Field("", max_length=500)
+    to_project: str = Field("", max_length=64)
 
 
 class Removal(BaseModel):  # an entry (path and key), its PDF (source_id), or both
@@ -69,18 +89,8 @@ async def upload(project_id: str, req: Request, key: str = Query("", max_length=
                  title: str = Query("", max_length=500), source_id: str = Query("", max_length=64), user: str = Depends(deps.me)) -> dict:
     deps.limited(req, "files")
     await asyncio.to_thread(sources.require_edit, project_id, user)
-    limit, size, head = sources.max_bytes(), 0, b""
-    tmp = await asyncio.to_thread(sources.new_tmp, project_id)
+    tmp = await sources.store_stream(project_id, req.stream())
     try:
-        with open(tmp, "wb") as out:  # to disk piece by piece: 50 MB per upload would not fit a small server's memory
-            async for chunk in req.stream():
-                size += len(chunk)
-                if size > limit:
-                    raise cite_lookup._error(413, "too_large", "The PDF is too large")
-                head += chunk[:source_fetch.PDF_MAGIC_IN] if len(head) < source_fetch.PDF_MAGIC_IN else b""
-                await asyncio.to_thread(out.write, chunk)
-        if not source_fetch.is_pdf(head):
-            raise cite_lookup._error(400, "not_pdf", "This file is not a PDF")
         return await asyncio.to_thread(sources.adopt, project_id, user, tmp, key, doi, title, source_id)
     finally:
         tmp.unlink(missing_ok=True)
@@ -101,8 +111,32 @@ async def fetch(project_id: str, b: FetchReq, req: Request, user: str = Depends(
 @router.put("/names")
 async def rename(project_id: str, b: Name, req: Request, user: str = Depends(deps.me)) -> dict:
     deps.limited(req, "files")
+    if not b.name.strip():
+        raise HTTPException(400, "A title is needed")
     await sources.rename(project_id, user, b.path, b.key, b.name.strip())
     return {"ok": True}
+
+
+@router.put("/keys")
+async def rekey(project_id: str, b: NewKey, req: Request, user: str = Depends(deps.me)) -> dict:
+    deps.limited(req, "files")
+    return await sources.rekey(project_id, user, b.path, b.key, b.new.strip())
+
+
+@router.post("/moves")
+async def move(project_id: str, b: Move, req: Request, user: str = Depends(deps.me)) -> dict:
+    deps.limited(req, "files")
+    if b.to_project and b.to_project != project_id:
+        return await sources.move_away(project_id, user, b.path, b.key, b.to_project, b.to)
+    if not b.to:
+        raise HTTPException(422, "to is needed")
+    return await sources.move(project_id, user, b.path, b.key, b.to)
+
+
+@router.post("/copies")
+async def copy(project_id: str, b: Copy, req: Request, user: str = Depends(deps.me)) -> dict:
+    deps.limited(req, "files")
+    return await sources.copy(project_id, user, b.path, b.key, b.to_project, b.to)
 
 
 @router.post("/remove")

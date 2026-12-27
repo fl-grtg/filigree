@@ -31,8 +31,7 @@ const srcTypOpen = () => /\.typ$/i.test(tabName(activeFile)) && !!docId
 // At the last cursor of the last open Typst text. The .bib joins the bibliography of the document when it is not there yet.
 async function srcInsert(text, bibPath, block = false) { // the inserted range, or null
   if (!lastFiles.some(f => f.path === bibPath)) { toast(t('sources.noEntry')); return null }
-  const gone = srcLastText && !srcLastText.startsWith('@') && !lastFiles.some(f => f.path === srcLastText) ? srcLastText : ''
-  if (gone) srcLastText = '' // deleted, or renamed by a co-author: the document takes it, and the message says so
+  if (srcLastText && !srcLastText.startsWith('@') && !lastFiles.some(f => f.path === srcLastText)) srcLastText = '' // deleted, or renamed by a co-author: the document takes it
   if (!srcTypOpen() && !await switchTab(srcLastText)) return null
   if (!srcTypOpen() || !cm.state.facet(EditorView.editable)) { toast(t('projects.readonly')); return null }
   const listed = mainBibliography(bibPath)
@@ -47,47 +46,36 @@ async function srcInsert(text, bibPath, block = false) { // the inserted range, 
   cm.dispatch({ changes: { from: at, insert }, selection: { anchor: at + insert.trimEnd().length }, scrollIntoView: true, userEvent: 'input' })
   srcCitedAt = 0
   queueSources(1500) // counts the new citation once the text is saved
-  const room = tabRoom(activeFile), from = at + insert.indexOf(text)
-  return { doc: docId, file: activeFile, gone, at, insert, from, rel: room && room.ytext.length === cm.state.doc.length ? relPos(at, room.ytext) : null }
-}
-async function srcUndo(done) { // switching tabs starts a new undo history, so the message offers this one step
-  if (docId !== done.doc || !await switchTab(done.file)) return
-  const room = tabRoom(done.file), at = (done.rel && room ? absPos(done.rel, room.ydoc) : null) ?? done.at, to = at + done.insert.length
-  if (cm.state.sliceDoc(at, to) !== done.insert || !cm.state.facet(EditorView.editable)) return toast(t('sources.undoLate'))
-  cm.dispatch({ changes: { from: at, to }, selection: { anchor: at }, userEvent: 'delete' })
-  cm.focus()
-  return true
+  return { from: at + insert.indexOf(text) }
 }
 async function srcCite(key, bibPath) {
-  const from = activeFile, cited = await srcInsert(srcCiteText(key), bibPath)
-  if (!cited) return
-  const said = cited.gone ? t('sources.textGone', { file: cited.gone }) : t('sources.citedNow', { key })
-  if (isSourceTab(from) && !mobileLayout.matches) return srcKeepReading(from, cited, said)
+  ({ key, path: bibPath } = await citeFromHere(key, bibPath))
+  if (await srcInsert(srcCiteText(key), bibPath)) srcShowInserted()
+}
+function srcShowInserted() { // one ends up where the words now stand
   autoCloseDrawer()
+  if (document.body.classList.contains('read')) setView(mobileLayout.matches ? 'editor' : 'split')
   cm.focus()
-  toast(said, null, null, 3500)
+  requestAnimationFrame(() => cm.dispatch({ effects: EditorView.scrollIntoView(cm.state.selection.main.head, { y: 'center' }) })) // after the switch put the old place back
 }
-async function srcKeepReading(from, done, said, then = () => {}) { // back to the paper; the message leads to what was inserted
-  if (isSourceTab(from)) await switchTab(from)
-  toast(said, async () => { if (docId === done.doc && await switchTab(done.file)) { cm.focus(); cm.dispatch({ effects: EditorView.scrollIntoView(cm.state.selection.main.head, { y: 'center' }) }); then() } }, t('sources.goThere'), 6000)
-}
-async function quoteSource(d, quote, pages, noted = null) { // quote: '' for a citation without its words; noted: marks the passage as cited, returns how to take that back
+async function quoteSource(d, quote, pages, noted = null) { // quote: '' for a citation without its words; noted: marks the passage as quoted
   const doc = docId, from = activeFile, lang = srcTextLang(mainText())
   getSelection().removeAllRanges()
   try {
-    const [entries] = await Promise.all([srcProjectEntries(true), loadSourcePdfs()]), entry = srcEntryOf(entries, d.id) // as they are now: key and file may have changed since the paper was opened
+    const [entries] = await Promise.all([srcProjectEntries(true), loadSourcePdfs()]), found = srcEntryOf(entries, d.id) // as they are now: key and file may have changed since the paper was opened
     if (docId !== doc) return
-    if (!entry) return toast(t('sources.noEntry'))
+    if (!found) return toast(t('sources.noEntry'))
+    const entry = await citeFromHere(found.key, found.path)
+    if (docId !== doc) return
     const labels = [pages[0], pages.at(-1)].map(n => d.labels[n - 1]), sure = pages.every(d.sure), text = quote ? srcQuoteText(quote, entry.key, labels, lang) : srcCiteText(entry.key, srcPageText(labels, lang))
     const done = await srcInsert(text, entry.path, text.startsWith('#quote'))
     if (!done) { if (isSourceTab(from) && activeFile !== from) await switchTab(from); return }
-    const said = done.gone ? t('sources.textGone', { file: done.gone }) : sure ? quote ? t('sources.quoted') : t('sources.citedNow', { key: entry.key }) : t('sources.checkPage'), back = noted?.(), undo = () => toast(said, () => srcUndo(done).then(undone => undone && back?.()), t('sources.undo'), 8000)
+    noted?.()
     if (!sure) { // the PDF does not say its page numbers: the number waits selected
       const page = srcPageText(labels, lang), at = done.from + text.lastIndexOf(page) + page.search(/\s/) + 1
       cm.dispatch({ selection: { anchor: at, head: done.from + text.lastIndexOf(page) + page.length } })
     }
-    if (mobileLayout.matches) return undo() // a phone shows one thing: the text with the new quote
-    await srcKeepReading(from, done, said, undo)
+    srcShowInserted()
   } catch (e) { toast(e.message) }
 }
 
@@ -105,12 +93,58 @@ function openCitedSource(pos) { // true when the click belongs to a citation who
   const line = cm.state.doc.lineAt(pos), hit = srcCiteAt(line.text, pos - line.from)
   if (!hit) return false
   const open = async () => {
+    const entry = srcHere((await srcProjectEntries()).filter(e => e.key === hit.key))[0] // another .bib file may use the key for another work
+    if (entry) return openSource(entry, hit.page)
     if (srcPdfProject !== docProject) await loadSourcePdfs()
-    if (!srcPdfs?.length) return false
-    let pdf = srcPdfs.find(p => p.key === hit.key)
-    if (!pdf) { const entries = await srcProjectEntries(), entry = entries.find(e => e.key === hit.key); pdf = entry && matchSourcePdfs(entries, srcPdfs).map.get(entry) }
+    const pdf = srcPdfs?.find(p => p.key === hit.key)
     return !!pdf && openSourceTab(pdf.id, { label: hit.page })
   }
   open().catch(() => false).then(ok => { if (!ok && window.navAvailable?.('definition')) projectTools('definition', '', pos) })
   return true
+}
+
+// --- A click in the preview ---
+async function openSource(entry, page = '') { // its PDF, at the page a citation names; its details when it has none
+  if (srcPdfProject !== docProject) await loadSourcePdfs()
+  const pdf = entry.wrong ? null : (all => matchSourcePdfs(all, srcPdfs || []).map.get(all.find(e => srcSame(e, entry))))(await srcProjectEntries()) || srcPdfs?.find(p => p.key === entry.key)
+  if (pdf) return openSourceTab(pdf.id, page ? { label: page } : null)
+  await openSourceEntry(entry)
+  return true
+}
+async function srcEntryIn(path, at, text = '') { // the entry at a place of a .bib file
+  const idx = parseBib(text || cachedText(path)).findIndex(e => e.from <= at && at <= e.to)
+  return (await srcProjectEntries()).find(e => e.path === path && e.at === idx) || null
+}
+async function openSourceIn(path, at) {
+  const entry = await srcEntryIn(path, at)
+  return entry ? openSource(entry) : showBibSources(path)
+}
+function srcDestEntry(dest) { // the .bib entry printed on the line where an internal link ends
+  const { items, y } = pvDestText(dest) || {}
+  if (!items) return null
+  const M = smMap()
+  for (const [ii, it] of items.entries()) {
+    if (it.rot || !/\p{L}/u.test(it.s || '') || it.y < y || it.y - y > 2 * (it.h || 10)) continue
+    const spot = smTokenAt(M, dest.page, ii, 0), place = spot && smResolve(M, spot.ti, 0)
+    if (/\.bib$/i.test(place?.key || '')) return place
+  }
+  return null
+}
+async function openPaperCite(pi, fx, fy, dest = null) { // true when the point on the page (as parts of its width and height), or the link there, belongs to a citation
+  if (!bibAlone() || window.Present?.isOn()) return false
+  if (!dest) { // the brackets around a linked number belong to it
+    const link = (pvLinks[pi] || []).find(l => { const lx = fx * l.vw, ly = fy * l.vh, h = l.y1 - l.y0; return l.dest && ly > l.y0 - 2 && ly < l.y1 + 2 && lx > l.x0 - h / 2 && lx < l.x1 + h / 2 })
+    if (link) { dest = link.dest; fx = (link.x0 + link.x1) / 2 / link.vw; fy = (link.y0 + link.y1) / 2 / link.vh }
+  }
+  const M = smMap(), items = pvTexts[pi] || [], x = fx * (items[0]?.vw || 1), y = fy * (items[0]?.vh || 1), ii = items.findIndex(it => !it.rot && String(it.s || '').trim() && x >= it.x0 - 1 && x <= it.x0 + (it.w || 0) + 1 && Math.abs(y - it.y) <= (it.h || 10) / 2 + 2)
+  const spot = ii < 0 ? null : smTokenAt(M, pi, ii, Math.min(items[ii].s.length - 1, Math.max(0, Math.floor((x - items[ii].x0) / (items[ii].w || 1) * items[ii].s.length)))), from = spot && smResolve(M, spot.ti, spot.k)
+  let cite = null
+  if (from && !/\.bib$/i.test(from.key || '')) {
+    const text = M.srcs.find(s => (s.key || '') === (from.key || ''))?.text || '', start = smLineStart(text, from.at)
+    cite = srcCiteAt(text.slice(start, smLineEnd(text, from.at)), from.at - start)
+  }
+  const target = dest && srcDestEntry(dest)
+  if (!cite && !target) return false
+  const entry = target && await srcEntryIn(target.key, target.at, M.srcs.find(s => s.key === target.key)?.text) || cite && srcHere((await srcProjectEntries()).filter(e => e.key === cite.key))[0]
+  return !!entry && openSource(entry, cite?.key === entry.key ? cite.page : '')
 }

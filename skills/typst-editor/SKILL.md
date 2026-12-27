@@ -1,6 +1,6 @@
 ---
 name: typst-editor
-description: Work on the user's self-hosted Typst projects through MCP (ls, read, write, edit, move, delete, search, render, export, upload, comment, propose, inbox, capabilities, diff, history, snapshot, restore, review, merge, suggestion, fonts, library, git, share, zotero). Use for any document or project file in the typst-editor server.
+description: Work on the user's self-hosted Typst projects through MCP (ls, read, write, edit, move, delete, search, render, export, upload, comment, propose, inbox, capabilities, diff, history, snapshot, restore, review, merge, suggestion, fonts, library, git, share, zotero, sources, source_edit). Use for any document or project file in the typst-editor server.
 ---
 
 # Typst Editor (MCP)
@@ -30,6 +30,18 @@ If the server is not connected yet: ask the user for the server address (as reac
 - `render` without `pages` is the cheap check; fix every error before looking at images.
 - `export` returns a `url` valid for 5 minutes (curl it) and, when small, `content_base64`; `upload` links work once. Roughly 40 calls per 16 s are allowed.
 
+## Sources (literature and PDFs)
+
+The `.bib` files hold the entries; PDFs and notes hang on them. Everything goes by citation key (or PDF id).
+
+- Find: `sources(action="find", query=…, filters={…})` → `source_edit(project, action="add", query=<id or DOI>)` writes the entry and fetches the free PDF. Cite with the returned `cite`.
+- Read: `sources(project)` lists; `action="text"` with `query` finds a passage and its page, with `pages="3-5"` reads; `action="pages"` shows figures, tables and scans; `action="download"` gives a link.
+- PDFs: `source_edit(action="upload_pdf")` returns a one-time curl link, without `source` it makes a new source; also `get_pdf`, `assign_pdf`, `remove_pdf`.
+- Notes: `source_edit(action="note", source, quote, note)` marks a passage of one page, quoted exactly as `text` shows it.
+- `source_edit(action="rename", source, to="newkey")` changes the citation key and every citation of it; with `title` it changes the title. Do not rename keys by hand.
+- A `.bib` you write or edit must be valid for Typst, else `bib_invalid` names the line; a file that is broken already may be repaired step by step.
+- `remove` returns a `trash_id` for `restore`. Quote only what you read in the PDF, with its page: `@key[p. 4]` (use `label`, the printed page number).
+
 ## Proposals
 
 Check `capabilities(project)` first. Direct editors write live, including in shared projects. Reviewer keys and legacy proposal modes submit changes instead. Use `propose` explicitly for review even with direct rights.
@@ -47,6 +59,7 @@ Check `capabilities(project)` first. Direct editors write live, including in sha
 | --- | --- |
 | `anchor_ambiguous` | add context from `candidates`, or `all=true` |
 | `anchor_gone` | `read` again; `closest` points at the likely line |
+| `bib_invalid` | nothing was saved; fix the named line of your BibTeX and send it again |
 | `stale_version` | `read` again, redo the change |
 | `compile_error` | fix `diagnostics` (path, line, col), `render` again |
 | `forbidden` | ask the human for a stronger key or a project share |
