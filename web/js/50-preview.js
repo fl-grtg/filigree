@@ -1378,21 +1378,20 @@ function pvStepAtMouse(d) {
 if (pvBox0 && pvBox0.addEventListener) {
   pvBox0.addEventListener('pointermove', e => { pvMousePos = { x: e.clientX, y: e.clientY } })
   pvBox0.addEventListener('pointerleave', () => { pvMousePos = null })
-  let pvWheelAcc = 0, pvWheelT = 0
+  let pvPinch = 0 // zoom of a trackpad pinch with its fraction: pvZoom itself is a whole number
   pvBox0.addEventListener('wheel', e => {
     pvScrollStop()
     if (!e.ctrlKey || typeof setPv !== 'function') return
     e.preventDefault()
-    const now = Date.now()
-    if (now - pvWheelT > 300) pvWheelAcc = 0 // leftover from an earlier notch must not fire a stray step later
-    pvWheelT = now
-    let d = e.deltaY
-    if (e.deltaMode === 1) d *= 33; else if (e.deltaMode === 2) d *= 100 // one notch: ~90-100px, 3 lines, or 1 page
-    pvWheelAcc += d
-    const steps = Math.abs(pvWheelAcc) < 90 ? 0 : Math.trunc(pvWheelAcc / 90)
-    if (!steps) return
-    pvWheelAcc -= steps * 90
-    pvZoomAt(pvZoom - steps * PV_STEP, e.clientX, e.clientY, e.target)
+    const d = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 100 : 1) // one notch: ~66-120px, 3 lines, or 1 page
+    if (Math.abs(d) >= 50) { // mouse wheel: whole steps
+      const steps = Math.sign(d) * Math.max(1, Math.round(Math.abs(d) / 100))
+      pvZoomAt(pvZoom - steps * PV_STEP, e.clientX, e.clientY, e.target)
+    } else if (d) { // trackpad pinch: many small deltas, the zoom follows the fingers (browsers send -100 * ln(scale))
+      if (Math.round(pvPinch) !== pvZoom) pvPinch = pvZoom
+      pvPinch = Math.max(PV_MIN, Math.min(PV_MAX, pvPinch * Math.exp(-d / 100)))
+      if (Math.round(pvPinch) !== pvZoom) pvZoomAt(pvPinch, e.clientX, e.clientY, e.target)
+    }
   }, { passive: false }) // non-passive: trackpad pinch zoom scales preview instead of the whole UI
   let pvGestBase = 0
   pvBox0.addEventListener('gesturestart', e => { e.preventDefault(); pvGestBase = typeof pvZoom === 'number' ? pvZoom : 1 }, { passive: false })
