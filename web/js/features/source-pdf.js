@@ -67,11 +67,11 @@ async function openSourceDoc(info) {
   for (const [b, key] of [[out, 'sources.zoomOut'], [fit, 'sources.fit'], [inn, 'sources.zoomIn'], [more, 'sources.actions']]) { b.type = 'button'; b.title = t(key); b.setAttribute('aria-label', b.title) }
   const pager = el('label', 'srcPager'), sizes = el('div', 'srcSizes')
   const info2 = srcDetailsButton(false, () => showSourceDetails(info.id)), end = el('div', 'srcSizes')
-  if (!d.path) end.append(info2, more)
+  end.append(el('span', 'srcReview')); if (!d.path) end.append(info2, more)
   pager.append(page, total); sizes.append(out, fit, inn); bar.append(pager, sizes, end)
   const seen = srcSeen.get(info.id) // its numbers are there from the start, so the bar stands still while the PDF loads
   page.value = seen?.label || ''; total.textContent = seen ? '/ ' + seen.last : ''; page.style.width = `calc(${seen?.size || 1}ch + 2px)`
-  srcBarBox.replaceChildren(bar); srcFile.replaceChildren(d.panes, srcCardBox)
+  srcBarBox.replaceChildren(bar); srcFile.replaceChildren(d.panes, srcCardBox); window.paintSourceReview()
   mountSourceMarks(d)
   d.panes.tabIndex = 0
   d.panes.append(el('div', 'srcNote', t('sources.opening')))

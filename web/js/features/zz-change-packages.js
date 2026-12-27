@@ -954,7 +954,7 @@ paintSuggestionControls = () => {
     $('suggestionToggle').classList.toggle('on', !!s); $('suggestionToggle').setAttribute('aria-pressed', String(!!s))
     $('suggestionToggle').onclick = () => s ? endChangeSession() : startChangeSession().catch(e => toast(e.message))
   }
-  window.paintBibNotes?.()
+  window.paintBibNotes?.(); window.paintSourceReview?.()
 }
 const sessionOriginalSwitchTab = switchTab
 switchTab = async (name, nosave, preserveView = false) => {

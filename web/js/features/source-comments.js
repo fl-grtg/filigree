@@ -8,6 +8,7 @@ function sessionNotes() { // called with each tab a session shows
   const path = window.changeSession && activeFile && TEXT_EXT.test(activeFile) && fileCommentsOk() ? activeFile : ''
   if (!path) { if (bibNotesOf) leaveFileComments() } else if (path !== bibNotesOf || mainThreads === null) enterFileComments(); else loadComments().catch(() => {})
   bibNotesOf = path
+  $('cNew').style.display = (!activeFile || mainThreads !== null) && !openedTrashed ? '' : 'none' // the tab before may have been one without comments
 }
 function sourceNoteRange(range, back = false) { // between the text of the file and that of the proposal
   const file = sourceNotes()
@@ -301,7 +302,7 @@ function bibSteps() { // from one changed source to the next
 // The bar of the details has the buttons of the text's toolbar that belong here.
 const bibToolbar = () => [bibSwitch, $('suggestionToggle'), originalButton, reviewButton].filter(b => !b.hidden && !(b === reviewButton && reviewTools.hidden))
 const bibReviewSig = () => [bibNoteMay(), bibLostEntries(), bibSteps()?.textContent, ...bibToolbar().map(b => [b.title, b.disabled, b.classList.contains('on')].join())].join()
-function bibReviewButtons() {
+function bibReviewButtons(note = true) { // a PDF has its own way to write on it
   const make = (like, title, run) => {
     const b = icoBtn('ibtn', like.querySelector('svg').outerHTML)
     b.type = 'button'; b.title = title; b.setAttribute('aria-label', title); b.disabled = like.disabled; b.classList.toggle('on', like.classList.contains('on'))
@@ -310,8 +311,14 @@ function bibReviewButtons() {
     return b
   }
   const out = bibToolbar().map(b => make(b, b.title, () => b.click()))
-  if (bibNoteMay()) out.splice(bibToolbar().indexOf($('suggestionToggle')) + 1, 0, make($('cNew'), t('comments.newAria'), bibComment))
+  if (!note && !bibSwitch.hidden) out.shift() // belongs to a .bib file
+  if (note && bibNoteMay()) out.splice(bibToolbar().indexOf($('suggestionToggle')) + 1, 0, make($('cNew'), t('comments.newAria'), bibComment))
   return out
+}
+window.paintSourceReview = () => { // the same buttons above a PDF
+  const box = srcBarBox.querySelector('.srcReview'), sig = box && bibReviewSig()
+  if (!box || box.dataset.sig === sig) return
+  box.dataset.sig = sig; box.replaceChildren(...bibReviewButtons(false))
 }
 Object.assign(window, { paintBibNotes, paintBibMarks })
 Object.assign(window, { openBibNote, bibNoteAt, bibNoteName, bibShowAt })

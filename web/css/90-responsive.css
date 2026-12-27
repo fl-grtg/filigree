@@ -179,7 +179,11 @@ html.touch-input aside .has-proposal .fhd.project:not(.menu-open) > .mini:not(.p
     border: 0;
     & > :is(#tools, #keySwitch, #typstKeys, #moreTools) { display: none; }
   }
-  #toolBarWrap:has(:is(#tools[style*="none"], #tools[hidden])) { display: none; }
+  #toolBarWrap:has(:is(#tools[style*="none"], #tools[hidden])):not(:has(:is(#paperBar, #bibBar):not([hidden]))) { display: none; }
+  #toolBarWrap:has(:is(#paperBar, #bibBar):not([hidden])) { flex-wrap: wrap; }
+  #toolBarWrap > :is(#paperBar, #bibBar) { flex: 1 0 100%; min-width: 0; }
+  #paperBar .srcBar { grid-template-columns: auto 1fr auto; padding-inline: 4px; border-bottom: 0; }
+  #paperBar .srcZoom { display: none; } /* room for the buttons; two fingers zoom too */
   #tools { flex: 1; min-width: 0; gap: 0; padding: 1px 0; border-bottom: 0; overscroll-behavior-x: contain; }
   #tools .fmt { gap: 0; padding: 0; margin: 0; border: 0; }
   #tools button, #keySwitch, #hideKeyboard, #moreTools { flex: none; min-width: 44px; height: 44px; }

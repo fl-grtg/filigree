@@ -1022,6 +1022,31 @@ def test_highlights_notes_and_comments_go_along_with_a_proposal(page, browser, b
     assert page.request.get(f"/api/projects/{project}/proposals").json()["packages"] == []
 
 
+def test_every_tab_has_the_buttons_of_the_suggestion_mode(page):
+    _, project = _open(page, "src_bars")
+    _attach(page, project)
+    _write(page, project, "part.typ", "Hi there\n")
+    page.reload()
+    wait_doc_sync(page)
+    page.locator("#suggestionToggle").click()
+    expect(page.locator("#suggestionToggle")).to_have_attribute("aria-pressed", "true")
+    _open_paper(page)
+    bar = page.locator("#paperBar")
+    expect(bar.get_by_role("button", name="Suggest", exact=True)).to_have_attribute("aria-pressed", "true")
+    expect(bar.get_by_role("button", name="Comment")).to_have_count(0)  # a PDF has notes
+    bar.get_by_role("button", name="Show original").click()
+    expect(bar.get_by_role("button", name="Show original")).to_have_attribute("aria-pressed", "true")
+    bar.get_by_role("button", name="Show original").click()
+    page.locator('.sbRail [data-rail="ws"]').click()
+    page.locator("#wsFiles .doc .t", has_text="part.typ").click()
+    expect(page.locator("#cNew")).to_be_visible()  # also after a tab that has no comments
+    page.locator("#tabs button.tab", has_text="Green Roofs at Work").click()
+    page.set_viewport_size({"width": 390, "height": 800})
+    expect(bar.get_by_role("button", name="Suggest", exact=True)).to_be_in_viewport()  # a phone shows the bar as well
+    expect(bar.get_by_role("button", name="Actions")).to_be_in_viewport()
+    expect(page.locator("#sugBar")).to_be_in_viewport()
+
+
 def test_no_tab_ever_shows_the_name_of_a_bib_file(page):
     _, project = _open(page, "src_tabs")
     more = BIB + "@book{lake2016,\n  title = {Sponge City},\n  year = {2016},\n}\n"
