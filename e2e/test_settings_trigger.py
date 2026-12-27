@@ -184,7 +184,12 @@ def test_custom_shortcuts_do_not_override_settings_picker_keys(page):
     expect(spell).to_have_text("German")
     expect(spell).to_be_enabled()
     spell.press("Tab")
-    expect(pop.get_by_role("link", name="LanguageTool")).to_be_focused()
+    expect(spell).not_to_be_focused()
+    pop.get_by_role("button", name="Grammar with LanguageTool").focus()
+    link = pop.get_by_role("link", name="languagetool.org")
+    expect(link).to_be_visible()
+    link.focus()
+    expect(link).to_be_focused()
 
 
 def test_apple_shortcuts_show_separate_modifiers_and_distinguish_control(page):

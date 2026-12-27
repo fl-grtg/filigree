@@ -51,8 +51,8 @@ async function renderHist(open = false) {
   }
   hideVerCard()
   body.onscroll = () => { hideVerCard(); fade() }
-  const top = el('div', 'sTop'), save = icoBtn('save', ICO_PLUS)
-  const saveLabel = el('span', null, t('history.saveSnap'))
+  const top = el('div', 'sTop'), save = el('button', 'save'); save.type = 'button'
+  const saveLabel = el('span', null, t('history.newVersion'))
   save.append(saveLabel)
   top.append(el('b', null, t('history.title')))
   const doSave = async label => {
@@ -63,7 +63,7 @@ async function renderHist(open = false) {
       await api('POST', historyUrl(doc), label ? { label } : {})
       if (doc === docId && epoch === openN) await renderHist()
     } catch (e) { toast(e.message) }
-    finally { save.disabled = false; saveLabel.textContent = t('history.saveSnap') }
+    finally { save.disabled = false; saveLabel.textContent = t('history.newVersion') }
   }
   save.onclick = () => {
     if (!historyUrl(doc).includes('/projects/')) return doSave('')
@@ -96,6 +96,9 @@ async function renderHist(open = false) {
     set.onclick = () => versionSettings(project)
     top.appendChild(set)
   }
+  const close = icoBtn(null, ICO_X); close.type = 'button'; close.title = t('common.close'); close.setAttribute('aria-label', close.title)
+  close.onclick = () => { p.style.display = 'none'; $('histBtn')?.setAttribute('aria-expanded', 'false') }
+  top.appendChild(close)
   frag.appendChild(top)
   if (loadErr) {
     body.appendChild(el('div', 'srow', t('history.loadError', { msg: loadErr })))

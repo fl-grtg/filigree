@@ -8,8 +8,8 @@ function pushSettings() {
     toggle.setAttribute('aria-describedby', 'pushHelpCard')
     return section
   }
-  const hint = el('div', 'val', t('push.hint'))
-  hint.id = 'pushHint'; hint.setAttribute('aria-live', 'polite'); toggle.setAttribute('aria-describedby', hint.id)
+  const hint = el('div', 'val') // only for blocked/failed: the explanation itself lives in the ? card (90-settings.js)
+  hint.id = 'pushHint'; hint.hidden = true; hint.setAttribute('aria-live', 'polite'); toggle.setAttribute('aria-describedby', 'pushHelpCard')
   section.append(hint)
   const url = '/api/notifications/push'
   async function refresh() {
@@ -19,7 +19,8 @@ function pushSettings() {
     toggle.checked = !!sub && sub.endpoint === status.endpoint
     const blocked = Notification.permission === 'denied'
     toggle.disabled = blocked && !toggle.checked
-    hint.textContent = blocked ? t('push.blocked') : t('push.hint')
+    hint.hidden = !blocked; hint.textContent = blocked ? t('push.blocked') : ''
+    toggle.setAttribute('aria-describedby', blocked ? ['pushHelpCard', hint.id].join(' ') : 'pushHelpCard')
     toggle.onchange = async () => {
       toggle.disabled = true
       try {
@@ -38,7 +39,7 @@ function pushSettings() {
       refresh().catch(failed)
     }
   }
-  function failed() { hint.textContent = t('push.failed'); toggle.disabled = true }
+  function failed() { hint.hidden = false; hint.textContent = t('push.failed'); toggle.setAttribute('aria-describedby', ['pushHelpCard', hint.id].join(' ')); toggle.disabled = true }
   refresh().catch(failed)
   return section
 }

@@ -33,8 +33,6 @@
   "missing": "W miejscu kursora nie ma pasującej definicji z projektu.",
   "done": "Zapisano zmiany. Liczba plików: {n}.",
   "current": "Bieżąca wersja",
-  "pdf": "Podgląd PDF",
-  "code": "Źródło",
   "rendering": "Renderowanie PDF…",
   "page": "Strona {n} z {total}",
   "prev": "Poprzednia strona",

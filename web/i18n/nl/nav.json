@@ -33,8 +33,6 @@
   "missing": "Geen passende definitie in het project op de cursorpositie.",
   "done": "Wijzigingen opgeslagen. Aantal bestanden: {n}.",
   "current": "Huidige versie",
-  "pdf": "PDF-voorbeeld",
-  "code": "Bron",
   "rendering": "PDF weergeven…",
   "page": "Pagina {n} van {total}",
   "prev": "Vorige pagina",

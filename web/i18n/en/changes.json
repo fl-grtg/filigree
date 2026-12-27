@@ -1,1 +1,5 @@
-{"added":"new","binAdded":"Binary file added ({b})","binChanged":"Binary file changed ({a} → {b})","binDeleted":"Binary file deleted ({a})","bytes":"{n} bytes","deleted":"deleted","expand":"Show {n} hidden lines","files":"{n} changed file(s)","lastSeen":"Last viewed","none":"No differences.","since":"Changes since","title":"Changes"}
+{"added":"new","binAdded":"Binary file added ({b})","binChanged":"Binary file changed ({a} → {b})","binDeleted":"Binary file deleted ({a})","bytes":"{n} bytes","deleted":"deleted","expand":"Show {n} hidden lines","lastSeen":"Last viewed","none":"No differences.","since":"Changes since","title":"Changes",
+  "code": "Code",
+  "preview": "Preview",
+  "filesOne": "1 changed file",
+  "filesMany": "{n} changed files"}

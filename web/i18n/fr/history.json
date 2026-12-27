@@ -19,7 +19,7 @@
   "restoreConfirm": "Restaurer cette version ? L’état actuel sera d’abord enregistré.",
   "restoreFail": "Échec de la restauration : {msg}",
   "restoreTitle": "Restaurer cette version",
-  "saveSnap": "Enregistrer la version",
+  "newVersion": "+ Nouvelle",
   "saving": "Enregistrement…",
   "sizeKb": " · {kb} ko",
   "title": "Historique des versions",

@@ -60,11 +60,9 @@ function spellSettingsSec() { // account preference
     catch (e) { sel.setValue(spellStored()); toast(e.message) } finally { sel.disabled = false }
   })
   sel.id = 'spellSel'
-  row.append(lab, sel)
-  const note = el('p', 'spellNote', t('editor.spellGrammar') + ' '), link = el('a', null, 'LanguageTool') // checks in the browser, the editor already works with it
-  link.href = 'https://languagetool.org/'; link.target = '_blank'; link.rel = 'noopener'
-  note.append(link)
-  sec.append(row, note)
+  const help = settingHelp('spellHelpCard', t('editor.spellGrammarAbout'), 'https://languagetool.org/', 'languagetool.org', t('editor.spellGrammar')) // show the address itself, not just a linked name
+  row.append(lab, help, sel)
+  sec.append(row)
   return sec
 }
 new MutationObserver(applySpell).observe($('title'), { childList: true, characterData: true, subtree: true })
