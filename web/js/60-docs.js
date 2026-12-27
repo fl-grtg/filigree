@@ -965,6 +965,7 @@ function leaveDoc() { // reset sync/peers/threads/media (openTpl/openDoc/del)
   const wd = $('wsDot'); if (wd) { wd.classList.remove('is-off', 'is-warn', 'is-saving'); wd.title = t('docs.offline') }; const wt0 = $('wsTxt'); if (wt0) wt0.textContent = t('docs.offline')
   threads = []; members = []; mentionAgents = []; lastC = ''; marks = new Set(); syncEdOff = 0; syncEdX = -1; cancelSyncPv(); cancelSyncEd(); smoothStop($('preview')); smoothStop(cm.scrollDOM) // do not carry click page/reading point or animations into next doc
   docProject = ''; docFolder = ''; docResReadonly = true
+  window.sessionEnding = null // its buffer goes with this document
   activeFile = ''; clearTimeout(fileT); bibKeys = []; bibMetaMap.clear() // tabs closed (see paintTabs)
   $('tabs').style.display = 'none'
   fileCache.clear(); lastMedia = ''; lastFiles = []; mediaOpen = false

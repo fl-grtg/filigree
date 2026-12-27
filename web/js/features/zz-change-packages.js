@@ -1,6 +1,6 @@
 // One working copy for all files in a project; source writes stay on the normal path outside it.
 window.changeSession = null
-window.sessionEnding = false
+window.sessionEnding = null // set while the editor still shows a file of the session that just ended
 let packageList = [], packageLoad = 0, sessionSequence = 0, sessionStarting = false
 const sessionKey = f => [f.kind, f.doc_id || '', f.path].join(':')
 const packageOpen = p => !!p?.open
@@ -362,18 +362,15 @@ async function endChangeSession(discard = false, preserveView = false, mainText 
   window.sourceProposal?.()
   if (current) {
     if (key) {
-      const epoch = typeof openN === 'undefined' ? null : openN
-      const seq = typeof tabSeq === 'undefined' ? null : tabSeq
-      window.sessionEnding = true
+      // activeFile stays: the editor still holds the proposal's text of this file and must not pass for the document text
+      const epoch = openN, buffer = cm.state.doc, ending = window.sessionEnding = {}
       tabDirty = false
       cm.dispatch({ effects: editableComp.reconfigure(editMode(false)) })
       let switched = false
-      try {
-        switched = await sessionOriginalSwitchTab(key, true, preserveView)
-      } finally { window.sessionEnding = false }
-      if (docId !== current || (epoch !== null && openN !== epoch)) { paintSuggestionControls(); await sidebar(); return true }
-      const superseded = seq !== null && tabSeq > seq + 1
-      if (!switched && !superseded && activeFile === key) { activeFile = ''; setT(shadow) }
+      try { switched = await sessionOriginalSwitchTab(key, true, preserveView) }
+      finally { if (window.sessionEnding === ending) window.sessionEnding = null }
+      if (docId !== current || openN !== epoch) { paintSuggestionControls(); await sidebar(); return true }
+      if (!switched && activeFile === key && cm.state.doc === buffer) { activeFile = ''; setT(shadow) } // failed or overtaken by a newer switch still loading: never unlock the proposal's text as the file's
     }
     else setT(mainText ?? shadow, preserveView && !addedTab)
     cm.dispatch({ effects: editableComp.reconfigure(editMode(tabCanEdit(activeFile))) })
