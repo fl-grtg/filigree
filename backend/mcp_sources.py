@@ -192,6 +192,8 @@ async def _remove(c: fs.Ctx, node: dict[str, Any], work: Work, file: str) -> dic
     if len(entries) > 1 and not path:
         raise fs.err(409, "ambiguous", "Several .bib files have this source", hint="pass file; its PDF stays until the last entry goes", candidates=[_agent_path(node, e["path"]) for e in entries])
     entry = next((e for e in entries if path in ("", e["path"])), None)
+    if path and entry is None:
+        raise fs.err(404, "not_found", f"{file} does not have this source", candidates=[_agent_path(node, e["path"]) for e in entries])
     pdf = work["pdf"]["id"] if work["pdf"] and len(entries) < 2 else ""
     trash = await sources.remove(node["project_id"], c.user, entry["path"] if entry else "", entry["key"] if entry else "", pdf, work["name"][:500])
     return {"removed": work["name"], "trash_id": trash, "hint": "source_edit(action='restore', id=<trash_id>) brings it back"}
@@ -267,7 +269,7 @@ async def _note(c: fs.Ctx, node: dict[str, Any], work: Work, quote: str, note: s
 async def _restore(c: fs.Ctx, node: dict[str, Any], trash_id: str) -> dict[str, Any]:
     con = db.connect()
     try:
-        mine = con.execute("SELECT 1 FROM trash_entries WHERE id=? AND owner=? AND project_id=? AND kind='source'", (trash_id, c.user, node["project_id"])).fetchone()
+        mine = con.execute("SELECT 1 FROM trash_entries WHERE id=? AND project_id=? AND kind='source'", (trash_id, node["project_id"])).fetchone()
     finally:
         con.close()
     done = await sources.restore(c.user, trash_id) if mine else None

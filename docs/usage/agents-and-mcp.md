@@ -108,7 +108,7 @@ The server describes its tools to the client. Overview:
 | `fonts`, `library` | Inspect fonts and copy modules with dependencies. |
 | `git`, `share` | Manage a GitHub mirror, commits, pushes, project membership and invitations. |
 | `sources` | List the sources of a project with their citations, PDFs and notes; search for papers; read the text of a PDF or search in it; look at its pages; download it. |
-| `source_edit` | Add sources (by DOI, arXiv ID, ISBN or title), fetch or upload their PDFs, assign and remove them, rename, remove and restore sources, change a citation key with all its citations, and write notes on passages. Except for notes, this needs a key with direct editing. Both tools need a key that is not limited to a folder. |
+| `source_edit` | Add sources (by DOI, arXiv ID, ISBN or title), fetch or upload their PDFs, assign and remove them, rename, move, copy, duplicate, remove and restore sources, also into other projects, change a citation key with all its citations, and write notes on passages. Except for notes, this needs a key with direct editing. Both tools need a key that is not limited to a folder. |
 | `zotero` | Search connected libraries and retrieve items with an unscoped key. Link, cite and sync operations affect live bibliographies; use item data in a proposal instead for review. |
 
 ## Paths

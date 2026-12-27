@@ -30,7 +30,7 @@ test('a new project file opens under the normalized server path', async () => {
 
 test('deleting a missing file reports the race without issuing a write', async () => {
   let writes = 0, message
-  const c = setup({ ask: async () => true, toast: value => { message = value },
+  const c = setup({ srcProject: '', ask: async () => true, toast: value => { message = value },
     api: async method => { if (method !== 'GET') writes++; return { files: [] } } })
   await c.deleteProjectEntry({ id: 'p' }, 'gone.typ')
   assert.equal(writes, 0)
@@ -41,7 +41,7 @@ test('deleting a missing file reports the race without issuing a write', async (
 
 test('deleting a file trashes the version the list shows', async () => {
   const calls = []
-  const c = setup({ ask: async () => true, queueRender: () => {}, api: async (method, url) => { calls.push([method, url]); return { files: [{ path: 'img/a.png', version: 'v7' }] } } })
+  const c = setup({ srcProject: '', ask: async () => true, queueRender: () => {}, api: async (method, url) => { calls.push([method, url]); return { files: [{ path: 'img/a.png', version: 'v7' }] } } })
   await c.deleteProjectEntry({ id: 'p' }, 'img/a.png')
   assert.deepEqual(calls.map(x => x.join(' ')), ['GET /api/projects/p/files', 'DELETE /api/projects/p/files/img/a.png?version=v7'])
 })
@@ -229,7 +229,7 @@ test('project tabs list only what was opened: documents and project files', () =
   const fn = files.slice(files.indexOf('function projectTabEntry('), files.indexOf('const tabErrs'))
   const c = setup({ window: {}, projects: [{ id: 'p', documents: [{ id: 'd' }, { id: 'other' }],
     files: [{ path: 'image.png' }, { path: 'data/data.csv' }, { path: 'closed.png' }] }],
-    lastFiles: [{ path: 'image.png' }, { path: 'closed.png' }], tabName: k => k })
+    lastFiles: [{ path: 'image.png' }, { path: 'closed.png' }], tabName: k => k, bibShut: () => false })
   vm.runInContext(fn, c)
   vm.runInContext("openTabs = ['d:d', 'd:other', 'f:image.png', 'f:data/data.csv', 'r:unused.typ', 'f:gone.png', 'f:d/image.png']", c)
   assert.deepEqual(Array.from(c.tabItems()), ['', '@doc/other', 'image.png', 'data/data.csv'])

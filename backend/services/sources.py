@@ -189,7 +189,7 @@ def _cites(text: str, key: str, new: str) -> str:
     """The Typst text with every citation of `key` naming `new`."""
     k = re.escape(key)
     text = re.sub(rf"(?<![\w:.@-])@{k}(?!(?:[\w-]|[:.]+[\w-]))", lambda m: "@" + new, text)
-    text = re.sub(rf"((?:cite\w*\(|key:)\s*<){k}>", lambda m: m[1] + new + ">", text)
+    text = re.sub(rf"((?:\b(?:cite\w*|ref)\((?:[^()]|\([^()]*\))*?|key:\s*)<){k}>", lambda m: m[1] + new + ">", text)
     return re.sub(rf"(\blabel\(\s*){re.escape(json.dumps(key, ensure_ascii=False))}", lambda m: m[1] + json.dumps(new, ensure_ascii=False), text)
 
 
@@ -242,7 +242,7 @@ async def rekey(project_id: str, user: str, path: str, key: str, new: str) -> di
 async def move(project_id: str, user: str, path: str, key: str, to: str) -> dict[str, str]:
     """Put the entry `key` of the .bib file `path` into the file `to`; its PDF and notes belong to the key and stay with it."""
     from backend.routers.change_packages import _broadcast
-    from backend.services import change_packages, cite_project, project_files  # these import this module
+    from backend.services import change_packages, project_files  # these import this module
 
     def change() -> list[Any]:
         con = db.connect()
@@ -264,7 +264,7 @@ async def move(project_id: str, user: str, path: str, key: str, to: str) -> dict
             raise HTTPException(409, {"code": "bib_macros", "message": "This entry uses @string shortcuts of its file"})
         rest, entry, _ = found
         there = next((e for e in zotero_bib.parse(texts[to]) if e["key"].lower() == key.lower()), None)
-        if there and not cite_project.same_work(there, own) and there["fields"] != own["fields"]:
+        if there and there["fields"] != own["fields"]:  # also of the same work: nothing it says may get lost
             raise HTTPException(409, {"code": "key_used", "message": f"{to} has another source with the key {key}"})
         after = texts[to] if there else (texts[to].rstrip() + "\n\n" if texts[to].strip() else "") + entry.strip() + "\n"
         files = [{"doc_id": "", "path": p, "base": texts[p], "content": new, "kind": "file", "id": str(n), "action": "modify"}
@@ -350,8 +350,19 @@ def _require_bib(con: sqlite3.Connection, project_id: str, path: str, *, mirror:
         raise HTTPException(409, "This file follows a Zotero library. Change the entry there.")
 
 
+def _trash_changed(project_id: str, user: str) -> None:
+    con = db.connect()
+    try:
+        owner = _owner(con, project_id)
+    finally:
+        con.close()
+    quota.invalidate_quota_cache(owner)
+    for name in {owner, user}:
+        notify_sidebar(name)
+
+
 async def remove(project_id: str, user: str, path: str, key: str, source_id: str, name: str) -> str:
-    """Put a source into the user's trash: its entry in the .bib file `path`, its PDF with all highlights, or both."""
+    """Put a source into the trash of the project's owner, from where whoever removed it may bring it back too: its entry in the .bib file `path`, its PDF with all highlights, or both."""
     def check() -> None:
         con = db.connect()
         try:
@@ -370,15 +381,15 @@ async def remove(project_id: str, user: str, path: str, key: str, source_id: str
                 _get(con, project_id, source_id)
                 con.execute("UPDATE sources SET removed_at=? WHERE id=?", (db.now_iso(), source_id))
             _wake(con, project_id)
-            place = json.dumps({"path": path, "following": following})
-            return trash.archive(con, user, "source", name if key else name + ".pdf", entry.encode(), project_id, source_id, place)
+            place = json.dumps({"path": path, "following": following, "by": user})
+            return trash.archive(con, _owner(con, project_id), "source", name if key else name + ".pdf", entry.encode(), project_id, source_id, place)
 
     await asyncio.to_thread(check)
     entry = following = ""
 
     def cut(text: str) -> str:
         nonlocal entry, following
-        found = zotero_bib.cut_entry(text, key)
+        found = zotero_bib.cut_entry(text, key, name)
         if found is None:
             raise HTTPException(404, "Entry not found")
         rest, entry, following = found
@@ -390,28 +401,26 @@ async def remove(project_id: str, user: str, path: str, key: str, source_id: str
         trash_id = await asyncio.to_thread(file_away, entry, following)
     except Exception:
         if entry:
-            await _put_entry(project_id, path, entry, following)
+            await sync.edit_doc(f"{sync.FILE_ROOM}{project_id}/{path}", lambda text: zotero_bib.put_entry(text, entry, following))
         raise
-    quota.invalidate_quota_cache(user)
-    notify_sidebar(user)
+    await asyncio.to_thread(_trash_changed, project_id, user)
     projects.notify(project_id)
     return trash_id
 
 
-async def _put_entry(project_id: str, path: str, entry: str, following: str) -> None:
-    await sync.edit_doc(f"{sync.FILE_ROOM}{project_id}/{path}", lambda text: zotero_bib.put_entry(text, entry, following))
-
-
 async def restore(user: str, trash_id: str) -> dict[str, str] | None:
-    """Bring a source back from the trash; None: the trash holds no such source."""
+    """Bring a source back from the trash; None: the trash holds no such source. Under a free key when another entry took its own."""
+    from backend.services import cite_project  # imports this module
+
     def look() -> tuple[str, str, str, dict[str, str]] | None:
         con = db.connect()
         try:
-            row = con.execute("SELECT * FROM trash_entries WHERE id=? AND owner=? AND kind='source'", (trash_id, user)).fetchone()
-            if not row:
+            row = con.execute("SELECT * FROM trash_entries WHERE id=? AND kind='source'", (trash_id,)).fetchone()
+            place = json.loads(row["line"]) if row else {}
+            if not row or user not in (row["owner"], place.get("by")):
                 return None
             projects.require(con, row["project_id"], user, edit=True)
-            place, entry = json.loads(row["line"]), bytes(row["content"]).decode()
+            entry = bytes(row["content"]).decode()
             if entry:
                 _require_bib(con, row["project_id"], place["path"])
             return row["project_id"], row["name"], entry, place
@@ -421,17 +430,29 @@ async def restore(user: str, trash_id: str) -> dict[str, str] | None:
     def finish(project_id: str) -> None:
         with db.tx() as con:
             row = con.execute("DELETE FROM trash_entries WHERE id=? RETURNING doc_id", (trash_id,)).fetchone()
+            if row and other:
+                con.execute("UPDATE sources SET key=? WHERE id=?", (other, row[0]))
             come_back(con, project_id, [row[0]] if row else [])
+
+    other = ""
+
+    def put(text: str) -> str:
+        nonlocal other
+        own, taken = zotero_bib.entry_keys(entry)[0], {k.lower() for k in zotero_bib.entry_keys(text)}
+        if own.lower() not in taken:
+            return zotero_bib.put_entry(text, entry, place["following"])
+        other = cite_project.free_key(own, taken | used)
+        return zotero_bib.put_entry(text, zotero_bib.set_key(entry, own, other), place["following"])
 
     found = await asyncio.to_thread(look)
     if found is None:
         return None
     project_id, name, entry, place = found
     if entry:
-        await _put_entry(project_id, place["path"], entry, place["following"])
+        used = await asyncio.to_thread(keys, project_id)
+        await sync.edit_doc(f"{sync.FILE_ROOM}{project_id}/{place['path']}", put)
     await asyncio.to_thread(finish, project_id)
-    quota.invalidate_quota_cache(user)
-    notify_sidebar(user)
+    await asyncio.to_thread(_trash_changed, project_id, user)
     projects.notify(project_id)
     return {"kind": "source", "name": name, "project_id": project_id, "doc_id": ""}
 

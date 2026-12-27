@@ -488,13 +488,15 @@ def test_a_removed_source_goes_to_the_trash_and_comes_back_whole(c):
     gone = drop(c, pid, sid, path="refs.bib", key="b")
     assert c.get(bib).text == text.replace("@book{b, year={2002}}\n\n", "")
     assert c.get(url).json()["sources"] == [] and c.get(f"{url}/{sid}/pdf").status_code == 404
+    login(c, "own9z")
     entry = c.get("/api/docs").json()["trash"][0]
     assert (entry["id"], entry["kind"], entry["title"], entry["project_id"], entry["pdf_only"]) == (gone, "source", "Roofs", pid, 0)
     assert c.get(f"/api/trash/{gone}").json()["content"].startswith("@book{b,")
     assert sources.purge_removed() == 0
-    login(c, "own9z")
-    assert c.post(f"/api/trash/{gone}/restore").status_code == 404  # in the trash of who removed it
+    login(c, "rev9z")
+    assert c.post(f"/api/trash/{gone}/restore").status_code == 404
     login(c, "ed9z")
+    assert c.get("/api/docs").json()["trash"] == []  # it is the owner's to empty; whoever removed it can undo it
     assert c.post(f"/api/trash/{gone}/restore").json()["kind"] == "source"
     assert c.post(f"/api/trash/{gone}/restore").status_code == 404
     assert c.get(bib).text == text and c.get("/api/docs").json()["trash"] == []
@@ -505,6 +507,7 @@ def test_a_removed_source_goes_to_the_trash_and_comes_back_whole(c):
     assert c.post(url + "/remove", json={"path": "refs.bib", "key": "b", "name": "x"}).status_code == 403
     login(c, "ed9z")
     gone = drop(c, pid, sid)
+    login(c, "own9z")
     assert c.get("/api/docs").json()["trash"][0]["title"] == "Roofs.pdf" and c.get("/api/docs").json()["trash"][0]["pdf_only"] and c.get(f"/api/trash/{gone}").json()["binary"]
     assert put(c, pid, key="b").json()["id"] != sid
     assert c.post("/api/trash/restore", json={"ids": [gone]}).json()["restored"] == [gone]  # its entry has another PDF now
@@ -512,6 +515,40 @@ def test_a_removed_source_goes_to_the_trash_and_comes_back_whole(c):
     gone = drop(c, pid, path="refs.bib", key="b")
     assert c.delete(bib, params={"version": project_files.version(c.get(bib).content)}).status_code == 200
     assert c.post(f"/api/trash/{gone}/restore").status_code == 404 and c.get("/api/docs").json()["trash"]  # kept until its file is back
+
+
+def test_a_source_comes_back_under_a_free_key(c):
+    pid = setup_project(c, "own9y")
+    url, bib = f"/api/projects/{pid}/source-pdfs", f"/api/projects/{pid}/files/refs.bib"
+    assert c.put(bib, content=b"@book{b, title={Old}}\n").status_code == 200
+    sid = put(c, pid, key="b").json()["id"]
+    gone = drop(c, pid, sid, path="refs.bib", key="b")
+    assert c.post(f"/api/projects/{pid}/cite", json={"bib_path": "refs.bib", "bibtex": "@book{b, title={New}}"}).json()["key"] == "b"
+    assert c.post(f"/api/trash/{gone}/restore").status_code == 200
+    assert c.get(bib).text == "@book{b, title={New}}\n@book{ba, title={Old}}\n"
+    assert [(s["id"], s["key"]) for s in c.get(url).json()["sources"]] == [(sid, "ba")]
+    bib = bib.replace("refs.bib", "two.bib")
+    assert c.put(bib, content=b"@book{x, title={One}}\n@book{x, title={Two}}\n").status_code == 200
+    r = c.post(url + "/remove", json={"path": "two.bib", "key": "x", "name": "Two"})  # of two with one key the one that was meant
+    assert c.get(bib).text == "@book{x, title={One}}\n"
+    assert c.post(f"/api/trash/{r.json()['trash_id']}/restore").status_code == 200
+    assert "title={One}" in c.get(bib).text and "title={Two}" in c.get(bib).text
+
+
+def test_moving_onto_the_same_work_loses_nothing(c):
+    pid = setup_project(c, "own9x")
+    base = f"/api/projects/{pid}/files"
+    texts = {"a.bib": "@book{k, title={One}, doi={10.1/x}, abstract={Long}}\n", "b.bib": "@book{k, title={Uno}, doi={10.1/x}}\n"}
+    for name, text in texts.items():
+        assert c.put(f"{base}/{name}", content=text.encode()).status_code == 200
+    r = c.post(f"/api/projects/{pid}/source-pdfs/moves", json={"path": "a.bib", "key": "k", "to": "b.bib"})
+    assert (r.status_code, r.json()["detail"]["code"]) == (409, "key_used")
+    assert {n: c.get(f"{base}/{n}").text for n in texts} == texts
+
+
+def test_every_way_to_cite_follows_a_new_key():
+    text = '#cite(form: "prose", <k>) #cite(\n  supplement: [p. (3)],\n  <k>) #ref(<k>) @k #cite(<kk>) <k>'
+    assert sources._cites(text, "k", "n") == '#cite(form: "prose", <n>) #cite(\n  supplement: [p. (3)],\n  <n>) #ref(<n>) @n #cite(<kk>) <k>'
 
 
 def test_a_cut_entry_at_the_end_comes_back():

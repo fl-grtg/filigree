@@ -69,6 +69,8 @@ test('a mistake in one entry costs only that entry, and tells its line', () => {
   assert.equal(wrong('@book{a, title={One}}', ['a']), 'sources.wrongDouble')
   assert.deepEqual([wrong('@book{a, title={One}'), wrong('@book{a, title={One} year=2}'), wrong('@book{a b, title={One}}'), wrong('words'), wrong('@book{a, title={One}}\n@book{b, title={Two}}')],
     ['sources.wrongBrace', 'sources.wrongComma', 'sources.wrongKey', 'sources.wrongOther', 'sources.wrongOther'])
+  assert.deepEqual([wrong('@book{a, title={5 $}}'), wrong('@book{a, title={$x$}, url={a$b}}')], ['sources.wrongOther', '']) // Typst looks for the end of the formula
+  assert.deepEqual([c.bibTexSafe('5 $'), c.bibTexSafe('$x$'), c.bibTexSafe('a\\')], ['5 \\$', '$x$', 'a'])
 })
 
 test('duplicates and keys are checked against the files on the server, not the cached list', async () => {

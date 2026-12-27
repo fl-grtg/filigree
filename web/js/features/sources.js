@@ -343,7 +343,7 @@ async function renameSource(entry, pdf, head = null) { // in its row, or in the 
         const all = srcSiblings(entry).filter(e => !srcLocked(e) && !e.wrong), here = all.find(e => e.path === activeFile && !!bibShown()), own = here && parseBib(getT())[here.at], field = own?.key === here?.key && own && !own.invalid && bibField(own, 'title')
         for (const e of all) { e.title = typed.replace(/[{}\\]/g, ' '); srcTitles[e.key] = typed } // at once: saving takes a moment
         tabSig = ''; paintTabs(false); paintSources(true)
-        if (field?.simple && cm.state.facet(EditorView.editable)) { replaceBib(field.from, field.to, '{' + typed.replace(/[{}\\]/g, ' ') + '}'); all.splice(all.indexOf(here), 1) }
+        if (field?.simple && cm.state.facet(EditorView.editable)) { replaceBib(field.from, field.to, '{' + typed.replace(/[{}\\]/g, ' ').replace(/[&%$#_]/g, '\\$&') + '}'); all.splice(all.indexOf(here), 1) }
         for (const e of all) {
           await api('PUT', srcUrl('names'), { path: e.path, key: e.key, name: typed })
         }

@@ -133,8 +133,6 @@ def test_quote_from_the_paper(page):
     page.locator('.srcPage[data-page="2"]').scroll_into_view_if_needed()
     _select(page, 2, "On average", "summer rain")
     page.get_by_role("button", name="Quote", exact=True).click()
-    expect(page.locator("#tabs .tabw.on")).to_contain_text(TAB)  # reading goes on
-    page.get_by_role("button", name="Go there").click()
     expect(line).to_have_text('Rain gardens help. "On average, the planted roofs held back 58 percent of the summer rain" @hill2019[p. 2]')
 
     page.locator("#tabs .tab", has_text=TAB).click()
@@ -146,8 +144,6 @@ def test_quote_from_the_paper(page):
     expect(quoted).to_have_count(1)
     page.locator(".srcMarkRow.is-mark").get_by_role("button", name="Highlight actions").click()
     page.get_by_role("menuitem", name="Cite page").click()  # in the writer's own words
-    expect(page.get_by_text("Cited @hill2019 in the text.").first).to_be_visible()  # said once the paper is on screen again
-    page.locator("#tabs .tab", has_text="Paper").click()
     expect(line).to_contain_text("summer rain\" @hill2019[p. 2] @hill2019[p. 2]")
     row = page.locator(".srcRow", has_text="Green Roofs at Work")
     row.hover()
@@ -187,10 +183,9 @@ def test_quote_follows_the_cursor_in_a_chapter_and_can_be_undone(page):
     _write(page, project, "ch.typ", "A line from a co-author.\n" + chapter)
     _select(page, 1, "Each roof", "outlet")
     page.get_by_role("button", name="Quote", exact=True).click()
-    page.get_by_role("button", name="Go there").click()
     line = text.locator(".cm-line", has_text="Rain falls")
     expect(line).to_have_text('Rain falls on the city. "Each roof carries a gauge at the outlet" @hill2019[p. 1]')
-    page.get_by_role("button", name="Undo", exact=True).click()
+    page.keyboard.press("Control+z")  # the quote is an edit like any other
     expect(line).to_have_text("Rain falls on the city.")
     expect(text).to_contain_text("A line from a co-author.")
 
@@ -199,8 +194,6 @@ def test_quote_follows_the_cursor_in_a_chapter_and_can_be_undone(page):
     wait_until(page, lambda: page.request.delete(delete + _version(page, project, "ch.typ")).ok, "chapter deleted")
     _select(page, 1, "Each roof", "outlet")
     page.get_by_role("button", name="Quote", exact=True).click()  # the chapter is gone: the document takes it
-    expect(page.locator("#toast")).to_contain_text("ch.typ is no longer there")
-    page.get_by_role("button", name="Go there").click()
     expect(page.locator("#tabs .tabw.on")).to_contain_text("Paper")
     expect(text).to_contain_text("carries a gauge")
 
@@ -219,7 +212,6 @@ def test_quote_uses_the_key_and_file_of_now(page):
     assert moved.ok, moved.text()
     _select(page, 1, "Each roof", "outlet")
     page.get_by_role("button", name="Quote", exact=True).click()
-    page.get_by_role("button", name="Go there").click()
     text = page.locator("#cm .cm-content")
     expect(text).to_contain_text('at the outlet" @new1[p. 1]')
     expect(text).to_contain_text('#bibliography("lit.bib")')
@@ -231,8 +223,9 @@ def test_replace_follows_a_renamed_entry(page):
     source = page.request.put(f"/api/projects/{project}/source-pdfs?key=old1&doi=10.1/rain", data=PDF).json()["id"]
     page.locator('.sbRail [data-rail="sources"]').click()
     page.locator(PDF_ROW).get_by_role("button", name="Source actions").click()
+    page.locator("#menu").get_by_text("PDF", exact=True).click()
     with page.expect_file_chooser() as chooser:
-        page.get_by_role("menuitem", name="Replace PDF").click()
+        page.locator("#submenu").get_by_text("Replace PDF").click()
     with page.expect_response(lambda r: r.request.method == "PUT" and "source-pdfs" in r.url) as stored:
         chooser.value.set_files({"name": "new.pdf", "mimeType": "application/pdf", "buffer": PDF})
     assert (stored.value.json()["id"], stored.value.json()["key"]) == (source, "new1")
@@ -252,8 +245,8 @@ def test_a_reviewer_reads_but_does_not_quote(page, browser, base_url):
         wait_doc_sync(guest)
         _open_paper(guest)
         guest.evaluate(SELECT, [1, "We compared", "outflow"])
-        guest.locator(".srcRow").get_by_role("button", name="Source actions").click()
-        expect(guest.get_by_role("menuitem", name="Cite")).to_be_disabled()
+        guest.locator(".srcBar").get_by_role("button", name="Source actions").click()
+        expect(guest.get_by_role("menuitem", name="Cite", exact=True)).to_be_disabled()
         guest.keyboard.press("Escape")
         guest.evaluate(SELECT, [1, "We compared", "outflow"])
         expect(guest.get_by_role("button", name="Note", exact=True)).to_be_visible()
@@ -422,9 +415,29 @@ def test_sources_without_a_catalogue_come_from_bibtex_or_by_hand(page):
     page.keyboard.type("City archive, box 12")
     page.keyboard.press("Enter")
     dialog.get_by_role("button", name="Enter it yourself: “City archive, box 12”").click()
-    expect(page.locator('.bibField[data-field="title"] textarea')).to_have_value("City archive, box 12")
+    expect(page.locator('.bibPiece[data-field="title"]')).to_have_text("City archive, box 12")
     expect(page.locator(".srcRow.on")).to_contain_text("City archive, box 12")
     expect(page.locator(".bibList")).to_have_count(0)  # the panel is the only list
+
+
+def _edit(page, piece, text):  # one part of the entry, where it stands
+    piece.click()
+    page.keyboard.press("Control+a")
+    page.keyboard.type(text)
+    page.keyboard.press("Enter")
+
+
+def _type_bibtex(page, text):
+    page.locator(".bibCm .cm-content").click()
+    page.keyboard.press("Control+a")
+    page.keyboard.insert_text(text)
+
+
+def _wait_draft(page):
+    wait_doc_sync(page)
+    page.locator('.sbRail [data-rail="sources"]').click() if page.locator("#srcSide").is_hidden() else None
+    page.locator('.srcRow[data-key="lake2016"]').click()
+    expect(page.locator(".bibCm .cm-content")).to_contain_text("Sponge City}")
 
 
 def test_a_broken_entry_stays_in_the_list_and_can_be_repaired(page):
@@ -434,20 +447,19 @@ def test_a_broken_entry_stays_in_the_list_and_can_be_repaired(page):
     rows = page.locator(".srcRow")
     expect(rows).to_have_count(2)  # the panel opens with the sources of this file, also those behind the mistake
     rows.filter(has_text="Sponge City").get_by_role("button", name=re.compile("bracket is missing in or after line 2")).click()
-    text = page.get_by_role("textbox", name="BibTeX")
-    save = page.locator(".bibText").get_by_role("button", name="Save")
-    expect(save).to_be_disabled()
-    text.fill("@book{lake2016,\n  title = {Sponge City},\n  year = {2016},\n}")
-    save.click()
+    _type_bibtex(page, "@book{lake2016,\n  title = {Sponge City},\n  year = {2016},\n")
+    expect(page.locator(".bibState")).to_contain_text("Discard")  # not saved, but kept
+    page.reload()
+    _wait_draft(page)
+    _type_bibtex(page, "@book{lake2016,\n  title = {Sponge City},\n  year = {2016},\n}")
     expect(page.locator(".srcWarn")).to_have_count(0)
-    key = page.locator('.bibField[data-field="$entryKey"] input')
-    key.fill("sea")
-    expect(page.locator('.bibField[data-field="$entryKey"]')).to_contain_text("Name already exists")
-    key.fill("hill2019")
-    key.press("Tab")
-    expect(page.locator('.bibField[data-field="$entryKey"]')).to_contain_text("The project already uses this key.")
-    key.fill("lake")
-    key.press("Tab")  # a new key reaches the text
+    page.get_by_role("button", name="BibTeX").click()
+    key, wrong = page.locator(".bibKey .bibPiece"), page.locator(".bibSheet .bibWrong")
+    _edit(page, key, "sea")
+    expect(wrong).to_contain_text("Name already exists")
+    _edit(page, key, "hill2019")
+    expect(wrong).to_contain_text("The project already uses this key.")
+    _edit(page, key, "lake")  # a new key reaches the text
     expect(page.locator('.srcRow[data-key="lake"]')).to_have_count(1)
     page.locator("#tabs").get_by_text("Paper", exact=True).click()
     expect(page.locator("#cm .cm-content")).to_contain_text("Rain @hill2019 and @lake.")
@@ -538,22 +550,19 @@ def test_a_paper_without_page_numbers_and_a_selection_over_many_pages(page, brow
     }""")
     expect(page.locator(".srcQuoteBar")).to_be_visible()
     page.get_by_role("button", name="Quote", exact=True).click()
-    expect(page.locator("#toast")).to_contain_text("Check the page number")
-    page.get_by_role("button", name="Go there").click()
     text = page.locator("#cm .cm-content")
     expect(text).to_contain_text("Rain on day one of the walk Rain on day two of the walk")
     expect(text).to_contain_text("Rain on day seven of the walk Rain")
-    page.keyboard.type("41–48")
+    page.keyboard.type("41–48")  # the paper does not say its numbers: they wait selected
     expect(text).to_contain_text("@hill2019[pp. 41–48]")
 
     page.locator("#tabs .tab", has_text=TAB).click()  # the cursor stays in the page number
     _select(page, 2, "Rain", "two")
     page.get_by_role("button", name="Quote", exact=True).click()
-    page.get_by_role("button", name="Go there").last.click()
     expect(text).to_contain_text('seven of the walk Rain] "Rain on day two" @hill2019[p. 2]')  # behind the block quote, not in it
 
 
-def test_go_there_does_nothing_in_another_document(page):
+def test_a_quote_stays_in_its_document(page):
     _, project = _open(page, "src_left")
     _attach(page, project)
     assert page.request.post(f"/api/projects/{project}/docs", data={"title": "Other", "content": "= Other"}).ok
@@ -561,11 +570,8 @@ def test_go_there_does_nothing_in_another_document(page):
     page.locator('.sbRail [data-rail="ws"]').click()
     _select(page, 1, "Each roof", "outlet")
     page.get_by_role("button", name="Quote", exact=True).click()
-    page.locator("#toast .toast").hover()  # keeps the message
+    expect(page.locator("#cm .cm-content")).to_contain_text("carries a gauge")
     page.locator("#wsFiles .doc .t", has_text="Other").first.dispatch_event("click")
-    expect(page.locator("#cm .cm-content")).to_have_text("= Other")
-    page.get_by_role("button", name="Go there").click()
-    expect(page.locator("#toast .toast")).to_have_count(0)
     expect(page.locator("#cm .cm-content")).to_have_text("= Other")
     expect(page.locator("#title")).to_have_text("Other")
 
@@ -580,6 +586,7 @@ def test_one_key_in_two_files_keeps_the_pdf_of_its_own_entry(page):
     other = page.locator('.srcRow[title*="Snow Loads"]')
     expect(page.locator(PDF_ROW)).to_have_count(1)
     other.get_by_role("button", name="Source actions").click()
+    page.locator("#menu").get_by_text("Add a PDF").click()
     expect(page.get_by_role("menuitem", name="Get free PDF")).to_be_disabled()
     expect(page.get_by_role("menuitem", name="Upload PDF")).to_be_disabled()
 
@@ -661,7 +668,8 @@ def test_a_source_folds_gets_a_name_and_a_pdf(page):
     assert "hill2019" in page.request.get(f"/api/projects/{project}/files/refs.bib").text()
     page.locator(PDF_ROW).click(button="right")
     page.locator("#menu").get_by_text("Edit details").click()
-    page.locator(".bibFooter").get_by_role("button", name="Remove source").click()  # the same as in the list
+    page.locator(".srcBar").get_by_role("button", name="Source actions").click()
+    page.locator("#menu").get_by_text("Remove source").click()  # the same as in the list
     expect(page.locator(PDF_ROW)).to_have_count(0)
     page.reload()  # without Undo it is in the trash
     trash_panel(page)
@@ -673,7 +681,8 @@ def test_a_source_folds_gets_a_name_and_a_pdf(page):
     page.locator('.sbRail [data-rail="sources"]').click()
     expect(page.locator(PDF_ROW)).to_have_attribute("aria-expanded", "false")
     page.locator(PDF_ROW).click(button="right")
-    page.locator("#menu").get_by_text("Remove PDF").click()
+    page.locator("#menu").get_by_text("PDF", exact=True).click()
+    page.locator("#submenu").get_by_text("Remove PDF").click()
     expect(page.locator(PDF_ROW)).to_have_count(0)
     expect(row).to_have_count(1)
     trash_panel(page)
@@ -734,3 +743,79 @@ def test_the_paper_search_says_what_went_wrong_and_takes_the_newest_words(page):
     papers.first.locator(".paperText").press("Enter")  # and takes it
     expect(dialog.get_by_role("alert")).to_contain_text("Registry is down")
     expect(papers).to_have_count(3)
+
+
+def test_a_source_is_edited_where_it_stands_and_goes_to_another_project(page):
+    _, project = _open(page, "src_places")
+    other = page.request.post("/api/projects", data={"title": "Second"}).json()["id"]
+    for name in ("one.bib", "two.bib"):
+        assert put_file(page.request, other, name, "% x\n").ok
+    _attach(page, project)
+    page.reload()
+    wait_doc_sync(page)
+    page.locator('.sbRail [data-rail="sources"]').click()
+    row = page.locator('.srcRow[data-key="hill2019"]')
+
+    def menu(name):
+        row.hover()
+        row.get_by_role("button", name="Source actions").click()
+        page.locator("#menu").get_by_text(name, exact=True).click()
+    menu("Edit details")
+    author = page.locator('.bibPiece[data-field="author"]')
+    expect(author).to_have_text("Ann Hill and Bo Moor")
+    author.click()
+    expect(author).to_have_text("Hill, Ann and Moor, Bo")  # what the file says
+    _edit(page, author, "Winter, Paul")
+    expect(author).to_have_text("Paul Winter")
+    wait_until(page, lambda: "author = {Winter, Paul}" in file_text(page.request, project, "refs.bib"), "the author in the file")
+    menu("Copy to")
+    page.locator("#submenu").get_by_text("Second").click()
+    page.locator("#submenu").get_by_text("two.bib").click()
+    expect(page.locator("#toast")).to_contain_text("Copied to Second")
+    assert "Winter, Paul" in file_text(page.request, other, "two.bib")
+    def held():
+        return [s["key"] for s in page.request.get(f"/api/projects/{other}/source-pdfs").json()["sources"]]
+    assert held() == ["hill2019"]
+    menu("Move to")
+    page.locator("#submenu").get_by_text("Second").click()
+    page.locator("#submenu").get_by_text("one.bib").click()
+    expect(row).to_have_count(0)
+    page.get_by_role("button", name="Undo", exact=True).click()
+    expect(row).to_have_count(1)
+    assert held() == ["hill2019"]  # it was there before
+
+
+def test_a_pdf_without_an_entry_gets_one_with_its_details(page):
+    _, project = _open(page, "src_loose")
+    assert page.request.put(f"/api/projects/{project}/source-pdfs?title=Salt", data=PDF).ok
+    page.locator('.sbRail [data-rail="sources"]').click()
+    page.locator(PDF_ROW).click()
+    page.locator(".srcBar .srcDetails").click()
+    expect(page.locator('.bibPiece[data-field="title"]')).to_have_text("Salt")
+    assert "title = {Salt}" in file_text(page.request, project, "refs.bib")
+
+
+def test_a_pdf_among_the_project_files_opens_in_the_viewer(page):
+    _, project = _open(page, "src_letter")
+    assert put_file(page.request, project, "letter.pdf", PDF).ok
+    page.reload()
+    wait_doc_sync(page)
+    page.locator("#wsFiles .doc .t", has_text="letter.pdf").click()
+    expect(page.locator('.srcPage[data-page="1"][data-ready]')).to_be_visible()
+    expect(page.locator("#tools")).to_be_hidden()
+    expect(page.locator(".srcBar .srcDetails")).to_have_count(0)  # it is a file, not a source
+    page.locator("#tabs .tab", has_text="Paper").click()
+    expect(page.locator("#sourceFile")).to_be_hidden()
+    expect(page.locator("#cm")).to_be_visible()
+
+
+def test_a_comment_in_a_bib_file_opens_at_its_line(page):
+    doc, project = _open(page, "src_comment")
+    assert page.request.post(f"/api/docs/{doc}/comments", data={"path": "refs.bib", "text": "Which year?", "anchor": 2}).ok
+    page.reload()
+    wait_doc_sync(page)
+    page.locator("#reviewRail").click()
+    page.locator("#reviewList .cRow", has_text="Which year?").click()
+    expect(page.locator("#pop")).to_contain_text("Which year?")
+    expect(page.locator("#commentPopTitle")).to_contain_text("Line 2")
+    expect(page.locator("#cm .cm-content")).to_contain_text("@article{hill2019")

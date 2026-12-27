@@ -77,10 +77,18 @@ function bibOpenAt(text, body, to) { // where a bracket stays open: the line abo
 }
 const bibLine = (text, at) => text.slice(0, at).split('\n').length
 const BIB_WRONG = { brace: 'sources.wrongBrace', comma: 'sources.wrongComma', key: 'sources.wrongKey', double: 'sources.wrongDouble', other: 'sources.wrongOther' }
+const BIB_VERBATIM = /^(url|doi|file|eprint)$/i // taken as written
+const bibTexOdd = value => (value.replace(/\\[^]/g, '').match(/\$/g) || []).length % 2 > 0 || /(^|[^\\])(\\\\)*\\$/.test(value) // Typst cannot read a formula without an end, nor a backslash before the closing brace
+function bibTexSafe(value) { // a price is no formula, and a last backslash says nothing
+  value = value.replace(/((?:^|[^\\])(?:\\\\)*)\\$/, '$1')
+  return bibTexOdd(value) ? value.replace(/\\[^]|\$/g, m => m === '$' ? '\\$' : m) : value
+}
 function bibTextWrong(text, taken = []) { // what is wrong with the text of one entry, '' when it may be saved
   const [entry, more] = parseBib(text)
   if (!entry || more || text.slice(0, entry.from).trim() || text.slice(entry.to).trim()) return t(BIB_WRONG.other, { n: more ? bibLine(text, more.from) : 1 })
   if (entry.invalid) return t(BIB_WRONG[entry.wrong.kind], { n: bibLine(text, entry.wrong.at) })
+  const odd = entry.fields.find(f => !BIB_VERBATIM.test(f.name) && bibTexOdd(f.value))
+  if (odd) return t(BIB_WRONG.other, { n: bibLine(text, odd.from) })
   return taken.includes(entry.key) ? t(BIB_WRONG.double, { key: entry.key }) : ''
 }
 function bibValidValue(raw) { // one or more '#'-joined braced/quoted values, numbers or macro names (catches missing field commas)
@@ -805,6 +813,10 @@ async function openBibAt(path, at) { // the details of one source: the number of
   bibPicked.set(path, at); bibGo = path
   try { return await switchTab(path) } finally { bibGo = '' }
 }
+async function openBibText(path) { // a comment stands at a line, so only it still shows the file itself
+  bibGo = path
+  try { return await switchTab(path) } finally { bibGo = '' }
+}
 const bibAlone = () => !tplName && !!srcProject && srcProject === docProject && !window.changeSession
 async function rekeySource(key, next) { // of the open .bib file, with every citation of it in the project
   const project = docProject, path = activeFile, doc = docId
@@ -913,7 +925,7 @@ function syncFileToolbar(ext) {
   toolIcon(gridSwitch, csvRaw ? 'editor.cells' : 'editor.source', csvRaw ? 'cells' : 'source')
   toolIcon(gridClear, 'editor.clearCell', 'clear'); gridClear.disabled = !editable; gridClear.hidden = csvRaw
   toolIcon(bibSwitch, bibRaw ? 'editor.entries' : 'editor.source', bibRaw ? 'entries' : 'source')
-  const alone = bib && bibAlone() // sources are added in their panel; the text of the file only shows where a comment or a search leads to it
+  const alone = bib && bibAlone() // sources are added in their panel; the text of the file only shows where a comment leads to it
   bibSwitch.hidden = alone && !bibRaw; bibNew.hidden = alone
   toolIcon(bibNew, 'editor.newEntry', 'new'); bibNew.disabled = !editable
   const projectBib = bib && !tplName && !!docProject && !!activeFile && !window.changeSession // Zotero writes go live, past a change package

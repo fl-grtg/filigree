@@ -90,7 +90,7 @@ function bibSheet(host, entry, editable, labels, saveField) {
     const show = people ? value => value && bibNames(bibPeople(value)) : name === 'pages' ? value => srcPlain(value).replace(/\s*--+\s*/g, '–') : /date$|^year$/.test(name) ? bibDay : srcPlain
     const save = value => {
       const e = now(), twins = name === 'title' ? srcTwins(entry) : [] // before the title changes: it tells which entries are one work
-      if (e) saveField(real)(e, value)
+      if (e) saveField(real)(e, BIB_VERBATIM.test(name) ? value : bibTexSafe(value))
       bibPending.get(entry.key)?.delete(real)
       if (name === 'title') titleTwins(twins, value)
     }

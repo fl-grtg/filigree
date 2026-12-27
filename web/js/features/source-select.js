@@ -64,7 +64,7 @@ for (const [kind, icon, key, run] of [
 function hideSourceBar() { srcQuoteBar.hidden = true }
 async function showSourceBar() {
   const d = srcDoc, sel = getSelection()
-  if (!d || srcFile.hidden || sel.isCollapsed) return hideSourceBar()
+  if (!d || d.path || srcFile.hidden || sel.isCollapsed) return hideSourceBar()
   const unread = d.pages.filter(p => !p.divs && !p.items && sel.getRangeAt(0).intersectsNode(p.box))
   if (unread.length && unread.length <= SRC_PAGES) { await Promise.all(unread.map(p => sourcePageText(d, p))); if (d.closed || srcFile.hidden) return }
   d.picked = srcPicked(d)

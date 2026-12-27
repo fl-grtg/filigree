@@ -281,7 +281,7 @@ function paintTabs(revealActive = true) {
     const ec = tabErrs(k)
     if (ec) { const e = el('span', 'te', String(ec)); e.title = t('files.tabErrors', { n: ec }); b.appendChild(e) }
     b.setAttribute('aria-label', t('files.editTab', { name: nm }) + (ec ? ' · ' + t('files.tabErrors', { n: ec }) : ''))
-    b.onclick = () => { if (!twin) switchTab(k) }
+    b.onclick = () => twin ? true : switchTab(k)
     b.ondblclick = tabRun(() => { if (source && srcMayAttach()) return face ? face.entry && renameSource(face.entry, face.pdf) : renameSource(null, srcPdf(k)); if (canEdit && !source) { const p = projects.find(p => p.id === docProject); if (main) return renameProjectDocument({ id: entry.document, title }); if (p) return renameProjectEntry(p, entry.name); toast(t('projects.contextGone')) } })
     const shut = async () => { if (twin) await switchTab(k); await closeTab(k); if (twin) { await closeTab(twin) } }
     w.appendChild(b)
@@ -691,10 +691,11 @@ function updateFileView() {
   const filename = tplName || (activeFile ? tabName(activeFile) : (docTitle || 'document').replace(/\.typ$/i, '') + '.typ')
   const extension = fileExt(filename)
   const source = tab && isSourceTab(activeFile)
-  if (!source && $('sourceFile')) paintSourceFile('')
-  paintImageFile(source ? '' : filename)
-  if (source) paintSourceFile(activeFile)
-  $('tools').hidden = source || !!bibFace(activeFile)?.entry // nothing to format in a paper or its details
+  const paper = source || tab && /\.pdf$/i.test(activeFile)
+  if (!paper && $('sourceFile')) paintSourceFile('')
+  paintImageFile(paper ? '' : filename)
+  if (paper) paintSourceFile(activeFile)
+  $('tools').hidden = paper || !!bibFace(activeFile)?.entry // nothing to format in a paper or its details
   $('fontBtn').classList.toggle('type-hidden', $('cmWrap').hidden) // font slider belongs to the source view, not the rendered files
   $('dlTyp').dataset.extension = extension
   $('dlTyp').dataset.kind = file ? 'file' : 'document'

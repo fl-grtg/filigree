@@ -305,8 +305,8 @@ function commandItems() { // what can be done right now: shortcuts, menus, visib
   function menu(entries, group = '') {
     for (const item of entries) {
       if (item.head) group = item.head
-      if (item.on === false || item.disabled || !item.label) continue
-      if (item.submenu) menu(item.submenu(), item.label)
+      if (item.on === false || item.disabled || !item.label) continue // a list of targets has no label: a project's name must open it, not copy something there
+      if (item.submenu) menu(typeof item.submenu === 'function' ? item.submenu() : item.submenu, item.label)
       else if (item.run || item.href) add(item.label, item.run || (() => window.open(item.href, '_blank', 'noopener')), group || undefined, item.kbd, item.icon, { danger: item.danger })
     }
   }

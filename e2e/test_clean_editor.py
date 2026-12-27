@@ -86,10 +86,10 @@ def test_bib_draft_marks_and_opens_changed_input_immediately(page):
     assert put_file(page.request, project, 'sources.bib', base).ok
     page.reload()
     page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='Live Bib').click()
-    page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='sources.bib').click()
     expect(page.locator('#wsTxt')).to_have_text('Live')
     page.locator('#suggestionToggle').click()
     expect(page.locator('#suggestionToggle')).to_have_attribute('aria-pressed', 'true')
+    page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='sources.bib').click()
     title = page.locator('.bibField[data-field="title"]')
     title.locator('textarea').fill('A longer new title')
     expect(title).to_have_class(re.compile('bib-proposed'))
@@ -111,9 +111,9 @@ def test_tab_opening_while_suggestion_mode_starts_stays_locked_until_it_is_part_
     expect(page.locator('#wsTxt')).to_have_text('Live')
     document = next(d for d in page.request.get('/api/docs').json()['own'] if d['title'] == 'Lock Bib')
     project = document['project_id']
-    base = '@book{key, title={Old title}, author={Jane}, year={2026}}\n'
-    assert put_file(page.request, project, 'sources.bib', base).ok
-    row = page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='sources.bib')
+    base = 'Old title\n'
+    assert put_file(page.request, project, 'part.typ', base).ok
+    row = page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='part.typ')
     expect(row).to_be_visible()
     lists, released = [], []
 
@@ -130,30 +130,43 @@ def test_tab_opening_while_suggestion_mode_starts_stays_locked_until_it_is_part_
 
     # Hold every read of the file from the moment its tab is open: that is suggestion mode taking the tab over.
     page.evaluate("""() => {
-      const plain = window.fetch, open = () => document.querySelector('#tabs .tab[aria-selected=true]')?.title.includes('sources.bib')
+      const plain = window.fetch, open = () => document.querySelector('#tabs .tab[aria-selected=true]')?.title.includes('part.typ')
       const released = new Promise(done => { window.__release = done })
       window.fetch = async (...args) => {
-        if (String(args[0].url || args[0]).endsWith('/files/sources.bib') && open()) { window.__heldRead = true; await released }
+        if (String(args[0].url || args[0]).endsWith('/files/part.typ') && open()) { window.__heldRead = true; await released }
         return plain(...args)
       }
     }""")
     released.append(True)
     for route in lists:
         route.continue_()
-    title = page.locator('.bibField[data-field="title"] textarea')
-    expect(title).to_have_value('Old title')
+    title = page.locator('#cm .cm-content')
+    expect(title).to_have_text(re.compile('^Old title'))
     page.wait_for_function('window.__heldRead')
     expect(title).not_to_be_editable()  # text typed now would be lost
     page.evaluate('window.__release()')
-    title.fill('A longer new title')
-    expect(page.locator('.bibField[data-field="title"]')).to_have_class(re.compile('bib-proposed'))
-    expect(title).to_have_value('A longer new title')
-    assert file_text(page.request, project, 'sources.bib') == base
+    expect(title).to_be_editable()
+    title.click()
+    page.keyboard.press('ControlOrMeta+Home')
+    page.keyboard.type('New ')
+    expect(title).to_contain_text('New Old title')
+    assert file_text(page.request, project, 'part.typ') == base
 
 
-def _wait_file(page, project, path, needle):
-    """The module tab is live: its text reaches the server through the file's room, not a PUT."""
-    wait_until(page, lambda: needle in file_text(page.request, project, path), f'{needle!r} in {path}')
+def _open_form(page):
+    """Suggestion mode shows a .bib file as a form; live, the project has the Sources panel."""
+    expect(page.locator('#wsTxt')).to_have_text('Live')
+    page.locator('#suggestionToggle').click()
+    expect(page.locator('#suggestionToggle')).to_have_attribute('aria-pressed', 'true')
+    page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='sources.bib').click()
+
+
+def _draft(page):
+    return page.evaluate("[...window.changeSession.files.values()].find(f => f.path === 'sources.bib')?.content || ''")
+
+
+def _wait_draft(page, needle):
+    wait_until(page, lambda: needle in _draft(page), f'{needle!r} in the suggestion')
 
 
 def test_bib_form_adds_custom_field(page):
@@ -165,7 +178,7 @@ def test_bib_form_adds_custom_field(page):
     assert put_file(page.request, project, 'sources.bib', base).ok
     page.reload()
     page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='Added field').click()
-    page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='sources.bib').click()
+    _open_form(page)
     page.get_by_role('button', name='Add field', exact=True).click()
     page.fill('.bibInlineAdd input', 'isbn')
     page.keyboard.press('Enter')
@@ -173,8 +186,8 @@ def test_bib_form_adds_custom_field(page):
     expect(isbn.locator('input')).to_be_focused()
     expect(page.locator('#cm .cm-content')).not_to_contain_text('isbn')  # the empty row never reaches the document
     isbn.locator('input').fill('978-3-16-148410-0')
-    _wait_file(page, project, 'sources.bib', 'isbn = {978-3-16-148410-0}')
-    assert 'isbn = {978-3-16-148410-0}' in file_text(page.request, project, 'sources.bib')
+    _wait_draft(page, 'isbn = {978-3-16-148410-0}')
+    assert file_text(page.request, project, 'sources.bib') == base
 
 
 def test_bib_form_pending_field_survives_entry_rename(page):
@@ -186,19 +199,19 @@ def test_bib_form_pending_field_survives_entry_rename(page):
     assert put_file(page.request, project, 'sources.bib', base).ok
     page.reload()
     page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='Pending rename').click()
-    page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='sources.bib').click()
+    _open_form(page)
     page.get_by_role('button', name='Add field', exact=True).click()
     page.fill('.bibInlineAdd input', 'isbn')
     page.keyboard.press('Enter')
     page.locator('.bibField[data-field="$entryKey"] input').fill('renamed')
     page.keyboard.press('Tab')
-    page.locator('.srcRow[data-key="second"]').click()
-    page.locator('.srcRow[data-key="renamed"]').click()
+    page.locator('.bibRow', has_text='second').locator('button').first.click()
+    page.locator('.bibRow', has_text='renamed').locator('button').first.click()
     isbn = page.locator('.bibField[data-field="isbn"]')
     expect(isbn.locator('input')).to_have_value('')
     isbn.locator('input').fill('978-3-16-148410-0')
-    _wait_file(page, project, 'sources.bib', 'isbn = {978-3-16-148410-0}')
-    content = file_text(page.request, project, 'sources.bib')
+    _wait_draft(page, 'isbn = {978-3-16-148410-0}')
+    content = _draft(page)
     assert content.startswith('@book{renamed,')
     assert 'isbn = {978-3-16-148410-0}' in content
 
@@ -212,7 +225,7 @@ def test_bib_form_add_field_rejects_duplicate_invalid_and_cancel(page):
     assert put_file(page.request, project, 'sources.bib', base).ok
     page.reload()
     page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='Field checks').click()
-    page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='sources.bib').click()
+    _open_form(page)
     add = page.get_by_role('button', name='Add field', exact=True)
     add.click()
     inp = page.locator('.bibInlineAdd input')
@@ -244,7 +257,7 @@ def test_bib_form_add_field_accepts_ui_label_names(page):
     assert put_file(page.request, project, 'sources.bib', base).ok
     page.reload()
     page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='Field labels').click()
-    page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='sources.bib').click()
+    _open_form(page)
     for name, value in [('Type', 'article'), ('constructor', 'value')]:
         page.get_by_role('button', name='Add field', exact=True).click()
         page.fill('.bibInlineAdd input', name)
@@ -254,8 +267,8 @@ def test_bib_form_add_field_accepts_ui_label_names(page):
         expect(row.locator('label').first).to_have_text(name)
         expect(row).to_be_visible()
         row.locator('input').fill(value)
-        _wait_file(page, project, 'sources.bib', f'{name} = {{{value}}}')
-    content = file_text(page.request, project, 'sources.bib')
+        _wait_draft(page, f'{name} = {{{value}}}')
+    content = _draft(page)
     assert 'Type = {article}' in content
     assert 'constructor = {value}' in content
 
@@ -522,7 +535,7 @@ def test_review_across_empty_document_and_resource_toggle_preserve_view(page):
     document = page.request.post('/api/docs/create', data={'title': 'Report', 'content': base}).json()['id']
     project = page.request.get(f'/api/docs/{document}').json()['project_id']
     assert page.request.post(f'/api/projects/{project}/docs', data={'title': 'Empty', 'content': ''}).ok
-    assert put_file(page.request, project, 'sources.bib', '@book{key, title={Writing}, year={2026}}\n').ok
+    assert put_file(page.request, project, 'data.csv', 'key,title\n1,Writing\n').ok
     response = page.request.post(f'/api/projects/{project}/proposals', data={'title': 'Review offsets', 'files': [{
         'kind': 'document', 'doc_id': document, 'path': 'main.typ', 'action': 'modify',
         'base': base, 'content': base.replace('offset', 'position'),
@@ -543,19 +556,19 @@ def test_review_across_empty_document_and_resource_toggle_preserve_view(page):
     expect(page.locator('#cm .cm-content')).to_contain_text('position')
     page.locator('#sugDiscard').click()
     page.wait_for_function('!window.changeSession')
-    page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='sources.bib').click()
-    expect(page.locator('#title')).to_have_text('sources.bib')
+    page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='data.csv').click()
+    expect(page.locator('#title')).to_have_text('data.csv')
     expect(page.locator('#tools')).to_be_visible()
-    expect(page.locator('#fontBtn')).to_be_hidden()  # graphical bibliography: no editor font to set
+    expect(page.locator('#fontBtn')).to_be_hidden()  # table view: no editor font to set
     page.locator('#suggestionToggle').click()
     page.wait_for_function('!!window.changeSession')
     expect(page.locator('body')).not_to_have_class(re.compile(r'\bfile-view\b'))  # a file tab keeps the document preview
     expect(page.locator('#viewSeg')).to_be_visible()
     page.locator('#suggestionToggle').click()
     page.wait_for_function('!window.changeSession')
-    expect(page.locator('#title')).to_have_text('sources.bib')
+    expect(page.locator('#title')).to_have_text('data.csv')
     expect(page.locator('#viewSeg')).to_be_visible()
-    expect(page.locator('#cm .cm-content')).to_contain_text('@book{key')
+    expect(page.locator('#cm .cm-content')).to_contain_text('key,title')
     assert errors == []
 
 

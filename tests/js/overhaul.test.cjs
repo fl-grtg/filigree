@@ -90,7 +90,7 @@ test('an old document save cannot clear a new document draft', async () => {
 
 test('a file read does not change the active buffer before it finishes', async () => {
   const pending = deferred()
-  const c = context({ activeFile: '', tabDirty: false, tabSeq: 0, TEXT_EXT: /\.(typ|bib|csv|tsv|json|yaml|yml|toml|xml|txt|csl)$/i,
+  const c = context({ bibShut: () => false, activeFile: '', tabDirty: false, tabSeq: 0, TEXT_EXT: /\.(typ|bib|csv|tsv|json|yaml|yml|toml|xml|txt|csl)$/i,
     lastFiles: [{ path: 'chapter.typ', version: 'v1' }], loadProjectFiles: async () => true, fileRead: () => pending.promise,
     flushTab: async () => true, stashFileLive: () => true, tabSaveState: () => {}, setT: () => { throw new Error('must not replace dirty text') },
   })
@@ -107,7 +107,7 @@ test('a file read does not change the active buffer before it finishes', async (
 
 test('a file opened before the file list knows it saves against the version it was read at', async () => {
   let shown = ''
-  const c = context({ activeFile: '', tabDirty: false, tabSeq: 0, TEXT_EXT: /\.(typ|bib|csv|tsv|json|yaml|yml|toml|xml|txt|csl)$/i,
+  const c = context({ bibShut: () => false, activeFile: '', tabDirty: false, tabSeq: 0, TEXT_EXT: /\.(typ|bib|csv|tsv|json|yaml|yml|toml|xml|txt|csl)$/i,
     lastFiles: [], loadProjectFiles: async () => false, fileRead: async () => ({ text: 'New file', version: 'v-read' }),
     flushTab: async () => true, stashFileLive: () => true, tabSaveState: () => {}, setT: text => { shown = text },
     cm: { dispatch: () => {} }, editableComp: { reconfigure: () => {} }, tabLock: () => {},

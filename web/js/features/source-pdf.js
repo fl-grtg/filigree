@@ -3,7 +3,17 @@ let srcDoc = null // the open viewer: { id, version, pdf, pages, labels, zoom, .
 const srcSeen = new Map() // id -> { page, zoom, label, last, size }: where a paper was left, and its page field
 let srcJump = null // { id, label | mark } to go to once the pages are there
 
-function paintSourceFile(key) { // from updateFileView(): key of the source tab on screen, '' for any other tab
+function projectPdf(path) { // a PDF among the project's files opens in the same viewer, only without highlights and details
+  const session = window.changeSession, proposed = session?.files.get(sessionKey({ kind: 'file', path }))
+  const version = [lastFiles.find(f => f.path === path)?.version || '', ...session ? [session.previewRevision, session.original] : []].join(':')
+  return { id: `file:${docProject}/${path}`, version, path, load: () => {
+    if (!proposed) return { url: fileUrl(path) }
+    const data = sessionBytes(proposed, session.original || proposed.action === 'delete')
+    if (data == null) throw Error(t('packages.fileAbsent'))
+    return { data: new Uint8Array(data).slice() }
+  } }
+}
+function paintSourceFile(key) { // from updateFileView(): key of the PDF's tab on screen, '' for any other tab
   if (!key) {
     if (srcFile.hidden) return
     srcFile.hidden = true
@@ -11,7 +21,7 @@ function paintSourceFile(key) { // from updateFileView(): key of the source tab 
     return
   }
   $('cmWrap').hidden = true
-  const pdf = srcPdf(key), back = srcFile.hidden
+  const pdf = isSourceTab(key) ? srcPdf(key) : projectPdf(key), back = srcFile.hidden
   srcFile.hidden = false
   if (!pdf) { if (srcPdfProject !== docProject) loadSourcePdfs().catch(e => srcFile.replaceChildren(el('div', 'srcNote', e.message))); return }
   if (srcDoc?.id === pdf.id && srcDoc.version === pdf.version) {
@@ -23,7 +33,7 @@ function paintSourceFile(key) { // from updateFileView(): key of the source tab 
 }
 
 function closeSourceDoc(unlessOpen = false) { // a paper holds up to hundreds of MB
-  if (!srcDoc || unlessOpen && openTabs.includes('s:' + srcDoc.id)) return
+  if (!srcDoc || unlessOpen && openTabs.includes(srcDoc.path ? tabAbs(srcDoc.path) : 's:' + srcDoc.id)) return
   srcDoc.closed = true
   srcDoc.observer?.disconnect(); srcDoc.resize?.disconnect()
   srcDoc.task?.destroy()
@@ -38,13 +48,18 @@ function srcDetailsButton(on, run) {
   return b
 }
 async function showSourceDetails(id) {
-  const entry = srcEntryOf(await srcProjectEntries(), id)
+  let entries = await srcProjectEntries(), entry = srcEntryOf(entries, id)
+  if (!entry && srcMayAdd()) { // a PDF from a proposal or from before: its details begin with its name
+    await assignSourcePdf(srcPdf(id), 'new', entries)
+    entries = await srcProjectEntries(true); entry = srcEntryOf(entries, id)
+    srcEntries = entries; paintSources(true)
+  }
   if (!entry) return toast(t('sources.noEntry'))
   await openSourceEntry(entry)
 }
 async function openSourceDoc(info) {
   closeSourceDoc()
-  const d = srcDoc = { id: info.id, version: info.version, zoom: srcSeen.get(info.id)?.zoom || 1, pages: [], labels: [] }
+  const d = srcDoc = { id: info.id, path: info.path, version: info.version, zoom: srcSeen.get(info.id)?.zoom || 1, pages: [], labels: [] }
   const bar = el('div', 'srcBar'), page = el('input'), total = el('span'), out = icoBtn('ibtn', svgI('<path d="M3.5 8h9"/>')), fit = el('button', 'srcZoom', Math.round(d.zoom * 100) + '%'), inn = icoBtn('ibtn', ICO_PLUS)
   const more = icoBtn('ibtn', ICO_MORE)
   d.panes = el('div', 'srcPages'); d.total = total; d.pageField = page; d.fit = fit
@@ -52,7 +67,8 @@ async function openSourceDoc(info) {
   for (const [b, key] of [[out, 'sources.zoomOut'], [fit, 'sources.fit'], [inn, 'sources.zoomIn'], [more, 'sources.actions']]) { b.type = 'button'; b.title = t(key); b.setAttribute('aria-label', b.title) }
   const pager = el('label', 'srcPager'), sizes = el('div', 'srcSizes')
   const info2 = srcDetailsButton(false, () => showSourceDetails(info.id)), end = el('div', 'srcSizes')
-  end.append(info2, more); pager.append(page, total); sizes.append(out, fit, inn); bar.append(pager, sizes, end)
+  if (!d.path) end.append(info2, more)
+  pager.append(page, total); sizes.append(out, fit, inn); bar.append(pager, sizes, end)
   const seen = srcSeen.get(info.id) // its numbers are there from the start, so the bar stands still while the PDF loads
   page.value = seen?.label || ''; total.textContent = seen ? '/ ' + seen.last : ''; page.style.width = `calc(${seen?.size || 1}ch + 2px)`
   srcFile.replaceChildren(bar, d.panes, srcCardBox)
@@ -68,10 +84,10 @@ async function openSourceDoc(info) {
   d.panes.addEventListener('wheel', e => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoom(d.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)) } }, { passive: false })
   d.panes.onscroll = () => { if (!srcFile.hidden) d.top = d.panes.scrollTop; paintSourcePager(d); hideSourceBar(); srcTipHide(); placeSourceCard() }
   try {
-    d.task = pdfjsLib.getDocument({ ...srcPdfOptions, url: srcUrl(info.id, '/pdf') })
+    d.task = pdfjsLib.getDocument({ ...srcPdfOptions, ...d.path ? info.load() : { url: srcUrl(info.id, '/pdf') } })
     d.pdf = await d.task.promise
-    const [first, stored, entries] = await Promise.all([d.pdf.getPage(1), d.pdf.getPageLabels().catch(() => null), srcProjectEntries().catch(() => [])])
-    d.entry = srcEntryOf(entries, info.id)
+    const [first, stored, entries] = await Promise.all([d.pdf.getPage(1), d.pdf.getPageLabels().catch(() => null), d.path ? null : srcProjectEntries().catch(() => [])])
+    d.entry = entries && srcEntryOf(entries, info.id)
     d.labels = srcPageLabels(d.pdf.numPages, stored, d.entry?.pages)
     d.sure = () => true // is the number of this page certain, or only a guess?
     if (!d.labels) {

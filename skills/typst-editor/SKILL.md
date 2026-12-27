@@ -39,6 +39,7 @@ The `.bib` files hold the entries; PDFs and notes hang on them. Everything goes 
 - PDFs: `source_edit(action="upload_pdf")` returns a one-time curl link, without `source` it makes a new source; also `get_pdf`, `assign_pdf`, `remove_pdf`.
 - Notes: `source_edit(action="note", source, quote, note)` marks a passage of one page, quoted exactly as `text` shows it.
 - `source_edit(action="rename", source, to="newkey")` changes the citation key and every citation of it; with `title` it changes the title. Do not rename keys by hand.
+- `source_edit(action="move" or "copy", source, to="other.bib" or "/Other project")`; `copy` without `to` duplicates under a new key. Another project gets its own copy of the PDF with your notes.
 - A `.bib` you write or edit must be valid for Typst, else `bib_invalid` names the line; a file that is broken already may be repaired step by step.
 - `remove` returns a `trash_id` for `restore`. Quote only what you read in the PDF, with its page: `@key[p. 4]` (use `label`, the printed page number).
 

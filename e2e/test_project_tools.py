@@ -208,7 +208,7 @@ def test_pins_citations_and_tablet_orientation(page):
     expect(page.locator("#cm .cm-content")).to_contain_text("See @abc")
     page.keyboard.press("Alt+F12")
     expect(page.locator(".bibEditor")).to_be_visible()
-    expect(page.locator(".bibField[data-field=\"$entryKey\"] input")).to_have_value("abc")
+    expect(page.locator(".bibKey .bibPiece")).to_have_text("abc")
     page.locator('.sbRail [data-rail="home"]').click()
     page.locator('#welcome .wCover[data-template="slides"]').click()
     expect(page.locator("#modal")).to_be_visible()

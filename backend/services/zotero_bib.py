@@ -101,21 +101,32 @@ def _entries(text: str) -> Iterator[tuple[int, int, int, str]]:
             yield m.start(), comma + 1, end, text[m.end():comma].strip()
 
 
-def cut_entry(text: str, key: str) -> tuple[str, str, str] | None:
-    """The text without entry `key`, the entry with the blank lines behind it, and the key of the one that followed ("" at the end)."""
+def cut_entry(text: str, key: str, title: str = "") -> tuple[str, str, str] | None:
+    """The text without entry `key`, the entry with the blank lines behind it, and the key of the one that followed ("" at the end).
+    title: tells two entries apart that share the key."""
     found = list(_entries(text))
-    for i, (start, _, end, name) in enumerate(found):
-        if name == key:
-            end += len(text[end:]) - len(text[end:].lstrip())
-            return text[:start] + text[end:], text[start:end], found[i + 1][3] if i + 1 < len(found) else ""
-    return None
+    hits = [i for i, (_, _, _, name) in enumerate(found) if name == key]
+    if not hits:
+        return None
+
+    def named(i: int) -> str:
+        own = parse(text[found[i][0]:found[i][2]])
+        return re.sub(r"[\W_]+", "", plain(own[0]).get("title", "")).lower() if own else ""
+
+    want = re.sub(r"[\W_]+", "", title).lower()
+    i = next((i for i in hits if named(i) == want), hits[0]) if len(hits) > 1 and want else hits[0]
+    start, end = found[i][0], found[i][2]
+    end += len(text[end:]) - len(text[end:].lstrip())
+    return text[:start] + text[end:], text[start:end], found[i + 1][3] if i + 1 < len(found) else ""
+
+
+def entry_keys(text: str) -> list[str]:
+    return [key for _, _, _, key in _entries(text)]
 
 
 def put_entry(text: str, entry: str, following: str) -> str:
-    """Undo cut_entry; at the end when the entry that followed is gone. Unchanged when the key is there again."""
+    """Undo cut_entry; at the end when the entry that followed is gone."""
     have = {key: start for start, _, _, key in _entries(text)}
-    if any(key in have for _, _, _, key in _entries(entry)):
-        return text
     at = have.get(following, len(text)) if following else len(text)
     return text[:at] + ("\n" if at and text[at - 1] != "\n" else "") + entry + text[at:]
 
