@@ -73,7 +73,7 @@ def test_review_structured_files(page):
         page.locator("#reviewList .cRow", has_text=path).click()
         expect(page.locator("#pop")).to_contain_text(path)
         expect(page.locator("#pop")).to_be_visible()
-        expect(page.locator("#commentPopTitle")).to_contain_text("Line 2")
+        expect(page.locator("#commentPopTitle")).to_contain_text("Title" if path == "refs.bib" else "Line 2")
 
 
 def test_comment_on_text_files(page):
@@ -81,7 +81,7 @@ def test_comment_on_text_files(page):
     api = page.request
     doc = api.post("/api/docs/create", data={"title": "Plain", "content": "Hello"}).json()["id"]
     pid = api.get(f"/api/docs/{doc}").json()["project_id"]
-    files = {"notes.txt": "One\nTwo", "data.csv": "a,b\n1,2", "refs.bib": "@book{key,\ntitle={Book}\n}"}
+    files = {"notes.txt": "One\nTwo", "data.csv": "a,b\n1,2"}
     for path, content in files.items():
         assert put_file(api, pid, path, content).ok
     page.goto("/")
@@ -89,7 +89,7 @@ def test_comment_on_text_files(page):
     for path in files:
         page.locator(f'#wsFiles [data-package-key="file::{path}"]').click()
         expect(page.locator("#tabs button.tab[aria-selected=true]")).to_have_attribute("title", f"/{path}")
-        if path != "notes.txt":  # comments anchor to source lines, not to the table or entry view
+        if path != "notes.txt":  # comments anchor to source lines, not to the table view
             expect(page.locator("#cNew")).to_be_hidden()
             page.locator("#tools .fileTools:visible button:visible").first.click()
         page.click("#cm .cm-content")

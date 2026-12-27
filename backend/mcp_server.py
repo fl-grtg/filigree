@@ -22,7 +22,7 @@ from fastmcp.utilities.types import Image
 from mcp.types import Annotations, ToolAnnotations
 from pydantic import BaseModel, Field
 
-from backend import db, mcp_render, mcp_review, mcp_view
+from backend import db, mcp_render, mcp_review, mcp_sources, mcp_view
 from backend import mcp_fs as fs
 from backend.routers import change_packages, comments, library_copy, projects, snapshots
 from backend.routers import fonts as fonts_router
@@ -42,7 +42,8 @@ Work: ls -> read(outline=true) -> edit/write -> render (errors) -> render(pages=
 Check capabilities(project) before writing. Pass base_version when overwriting. Keep related changes in ONE proposal.
 Use package=<id> on ls/read/search/render/export and edits to inspect and improve it before review. Use snapshot=<id>
 from history(project) for old project states. Review changes with diff; merge only the reviewed revision. You may delete your own
-proposals and comments. Large files: upload / export give one-time curl links. inbox shows mentions and review results."""
+proposals and comments. Large files: upload / export give one-time curl links.
+Papers: sources lists, finds and reads them (text, page images, notes), source_edit adds, marks and removes them. Cite with edit. inbox shows mentions and review results."""
 
 mcp = FastMCP("typst-editor", instructions=INSTRUCTIONS)
 
@@ -125,7 +126,7 @@ def _log(key_id: str, tool: str, path: str, ok: bool) -> None:
 async def _run(tool: str, path: str, call):
     ctx, key_id, base = _auth()
     try:
-        if ctx.cap == "reader" and tool not in {"ls", "read", "search", "render", "export", "diff", "history", "capabilities", "inbox", "fonts"}:
+        if ctx.cap == "reader" and tool not in {"ls", "read", "search", "render", "export", "diff", "history", "capabilities", "inbox", "fonts", "sources"}:
             raise fs.err(403, "forbidden", "This agent is read-only")
         out = call(ctx, base)
         out = await out if hasattr(out, "__await__") else out
@@ -145,7 +146,7 @@ async def ls(path: str = "/", depth: int = 1, versions: bool = False, package: s
 
 @mcp.tool(annotations=READ_ONLY, output_schema=None)
 async def read(path: str, offset: int = 1, limit: int = 0, outline: bool = False, version: str = "", package: str = "", snapshot: str = "") -> ToolResult | dict:
-    """Read a document, text file, template or proposal. Returns content, version (pass it as base_version when writing), total_lines and for documents the open comments (id, line, quote, text). outline=true adds headings, labels, #let names and imports with what they resolve to. version=<snapshot id> reads an older document version. Images come back as images."""
+    """Read a document, text file, template or proposal. Returns content, version (pass it as base_version when writing), total_lines and the open comments (id, line, quote, text). outline=true adds headings, labels, #let names and imports with what they resolve to. version=<snapshot id> reads an older document version. Images come back as images."""
     out, image = await _run("read", path, lambda c, b: asyncio.to_thread(
         lambda: fs.read(c, path, offset, limit, outline, version, mcp_view.View(c, path, package, snapshot) if package or snapshot else None)))
     if image is None:
@@ -213,7 +214,7 @@ async def upload(path: str, package: str = "") -> dict:
 @mcp.tool()
 async def comment(path: str, text: str = "", quote: str = "", line: int = 0, reply_to: str = "", id: str = "",
                   resolved: bool | None = None, delete: bool = False, package: str = "") -> dict:
-    """Comment on a document: text plus quote (the marked passage, moves with the text) or line; reply_to=<thread id> answers a thread. With id: resolved=true/false closes or reopens a thread, delete=true removes your own comment. @name mentions people or keys."""
+    """Comment on a document or a text file (.typ, .bib: an entry of a source): text plus quote (the marked passage, moves with the text) or line; reply_to=<thread id> answers a thread. With id: text rewrites your own comment, resolved=true/false closes or reopens a thread, delete=true removes your own comment. @name mentions people or keys."""
     return await _run("comment", path, lambda c, b: asyncio.to_thread(mcp_review.comment, c, path, text, quote, line, reply_to, id, resolved, delete, package))
 
 
@@ -444,6 +445,27 @@ async def share(project: str, action: Literal["members", "set", "remove", "invit
             return share_router.drop_project_invite(pid, hint, req, c.user)
         return share_router.list_project_invites(pid, req, c.user)
     return await _run("share", project, call)
+
+
+@mcp.tool(annotations=READ_ONLY, output_schema=None)
+async def sources(project: str = "", action: Literal["list", "find", "text", "pages", "download"] = "list", source: str = "", query: str = "",
+                  file: str = "", pages: str = "", scale: float = 1.0, filters: mcp_sources.PaperFilter | None = None, package: str = "") -> ToolResult | dict:
+    """The project's sources: the entries of all its .bib files with their PDFs and notes; one work in several files is one source.
+    list: everything, or what matches query / file; entries give the text that cites them. find: search papers worldwide by query and filters (no project needed).
+    text: the PDF's text, pages like "3" or "2-9", or with query the pages that have these words. pages: images of up to 20 pages (figures, scans). download: a curl link.
+    source is a citation key or a PDF id. package=<id> shows entries and notes as that proposal has them. Comments on an entry are comments on its .bib file (read, comment)."""
+    return await _run("sources", project or "/", lambda c, b: mcp_sources.look(c, b, project, action, source, query, file, pages, scale, filters, package))
+
+
+@mcp.tool()
+async def source_edit(project: str, action: Literal["add", "get_pdf", "upload_pdf", "assign_pdf", "remove_pdf", "rename", "move", "copy", "remove", "restore", "note", "edit_note", "delete_note", "accept_note"],
+                      source: str = "", query: str = "", title: str = "", file: str = "", to: str = "", quote: str = "", note: str = "",
+                      page: int = 0, label: str = "", id: str = "", quoted: bool = False, package: str = "") -> dict:
+    """Change sources, live; without direct rights add, rename and remove become a proposal. package=<id> puts these and note into an open proposal. add: query = DOI, arXiv ID, ISBN or an id from find (its free PDF comes along), or only a title; file defaults to the .bib the documents read.
+    get_pdf fetches the free PDF, upload_pdf gives a curl link; without source the PDF becomes a new source. assign_pdf: to = another key or "new".
+    rename sets title, or the citation key with to: every citation follows. move puts the entry into another .bib file or project (to = its path). copy: to = a .bib file, another project (its PDF and your notes come along), or empty for a duplicate under a new key. remove (entry and PDF) and remove_pdf go to the trash, restore with id. note: highlight quote (words of one page) with an optional note;
+    label = the printed page number when it differs, quoted = these words stand as a quote in the text. edit_note / delete_note / accept_note (take a proposed one into the project) take id. Other fields of an entry: edit the .bib file."""
+    return await _run("source_edit", project, lambda c, b: mcp_sources.change(c, b, project, action, source, query, title, file, to, quote, note, page, label, id, quoted, package))
 
 
 @mcp.tool()

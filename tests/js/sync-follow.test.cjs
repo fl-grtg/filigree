@@ -23,7 +23,7 @@ test('typing waits for the matching PDF, holds visible lines still and follows a
     SYNC_MS: 40, SYNC_PX: 8, linkPvRaf: 0, linkEdRaf: 0, syncEdT: 0, renderN: 1,
     docId: 'd', activeFile: '', tplName: '', scrollRestore: null,
     scrollAnims: new Map([[pv, { follow: true }]]), smoothStop: el => c.scrollAnims.delete(el),
-    window: {}, document: { body: { classList: { contains: () => false } } },
+    bibShown: () => '', window: {}, document: { body: { classList: { contains: () => false } } },
     cm: { state: { selection: { main: { head: 3 } }, doc: { length: 3, lineAt: () => ({ number: 1 }) } } },
     $: () => pv, pvCanvasList: () => [{ getBoundingClientRect: rect }],
     pvSecAtLine: () => null, pvImgLineHit: () => null, pvMathLineHit: () => null, pvTextDone: [true],

@@ -24,6 +24,9 @@
   "draftMode": "Tryb sugerowania",
   "commentCountOne": "1 komentarz",
   "commentCountMany": "Komentarze: {n}",
+  "markCountOne": "1 wyróżnienie",
+  "markCountMany": "Wyróżnienia: {n}",
+  "acceptMark": "Zaakceptuj wyróżnienie",
   "discardConfirm": "Odrzucić wszystkie niewysłane zmiany i komentarze?",
   "draftBadge": "Wersja robocza"
 }

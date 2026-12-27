@@ -510,8 +510,8 @@ function paintPosStats(doc, nm, ext, csv, bib, code, textish, rendered) {
   const ls = $('lines'); if (ls) ls.textContent = code && !rendered ? String(doc.lines) : ''
   const src = csv || bib ? doc.toString() : ''
   const rs = $('rows'); if (rs) rs.textContent = csv ? (!src ? '0' : String(typeof parseCsv === 'function' ? parseCsv(src, ext === 'tsv' ? '\t' : ',').length : src.split('\n').filter(l => l.trim()).length)) : ''
-  const en = $('entries'); if (en) en.textContent = bib ? String((src.match(/^\s*@(?!comment|string|preamble)\w+\s*[{(]/gim) || []).length) : ''
-  const fs = $('fsize'); if (fs && textish) fs.textContent = fmtSize(utf8BytesDoc(doc)) // live byte count without allocating encoded buffer
+  const en = $('entries'); if (en) en.textContent = bib && !bibShown() ? String((src.match(/^\s*@(?!comment|string|preamble)\w+\s*[{(]/gim) || []).length) : ''
+  const fs = $('fsize'); if (fs && textish) fs.textContent = bibShown() ? '' : fmtSize(utf8BytesDoc(doc)) /* one source is on screen, not its file */ // live byte count without allocating encoded buffer
 }
 function updPos() { // cursor line/column into the hover card (no aria-live: no SR spam per keystroke)
   const p = $('pos')
@@ -534,6 +534,7 @@ function updPos() { // cursor line/column into the hover card (no aria-live: no 
 }
 const lineOf = pos => getT().slice(0, pos).split('\n').length
 function gutter() { // refresh markers: CM paints numbers itself (wrap-safe), only new marks need refresh
+  window.paintBibNotes?.() // not there yet while the page starts
   let m = new Set()
   const suggestions = new Set()
   if (docId && !tplName && !activeFile) {
@@ -586,7 +587,7 @@ function openPop(anchor, fresh, suggestion = null, focusId = null) {
   movePop()
 }
 function closePop(force) { if (!force && $('pop').classList.contains('errs') && $('pop').style.display !== 'none') return // error list: only its x closes it
-  if ($('pop').contains(document.activeElement)) try { cm.focus() } catch (e) {}; popAnchor = null; popThreadId = popHomeId = popUp = null; popDrafts.clear(); window.suggestionPopup = null; cm.contentDOM.style.paddingTop = ''; $('pop').style.display = 'none'; const c = $('cNew'); if (c) c.setAttribute('aria-expanded', 'false'); const eb = $('eBadge'); if (eb) eb.setAttribute('aria-expanded', 'false'); paintCardView() }
+  if ($('pop').contains(document.activeElement)) try { cm.focus() } catch (e) {}; popAnchor = null; popThreadId = popHomeId = popUp = null; popDrafts.clear(); window.suggestionPopup = null; cm.contentDOM.style.paddingTop = ''; $('pop').style.display = 'none'; window.paintBibMarks?.(); const c = $('cNew'); if (c) c.setAttribute('aria-expanded', 'false'); const eb = $('eBadge'); if (eb) eb.setAttribute('aria-expanded', 'false'); paintCardView() }
 const popTriggers = id => document.querySelectorAll(`[aria-controls="${id}"]`)
 function closeHeaderPops(inside = null) { // inside: keep the popover holding this element (a row menu opened from it)
   if (!inside && typeof cancelHistOpen === 'function') cancelHistOpen()
@@ -649,7 +650,7 @@ function movePop() {
   const to = target?.to ?? from
   const r = $('editWrap').getBoundingClientRect(), editor = cm.scrollDOM.getBoundingClientRect()
   const first = cm.coordsAtPos(Math.min(from, text.length)), last = cm.coordsAtPos(Math.min(to, text.length))
-  const nodes = window.suggestionPopup?.nodes || []
+  const nodes = window.suggestionPopup?.nodes || [window.bibNoteAt?.(from, to)].filter(Boolean)
   const boxes = nodes.map(connectedNode).filter(Boolean).map(node => node.getBoundingClientRect())
   if ($('cmWrap').hidden && boxes.length) {
     const anchor = boxes[0], above = Math.max(0, anchor.top - r.top - 8), below = Math.max(0, r.bottom - anchor.bottom - 8)
@@ -725,7 +726,7 @@ function renderPop() {
   if (popAnchor != null) popAnchor = Math.max(1, Math.min(cm.state.doc.lines || 1, popAnchor)) // doc shrank while open: never address a dead line
   const bar = el('div', 'bar') // fixed header: X overlaps nothing
   const title = el('span', 'barTitle'); title.id = 'commentPopTitle'
-  title.append(el('b', null, window.suggestionPopup?.label || t('comments.lineHead', { n: popAnchor })))
+  title.append(el('b', null, window.suggestionPopup?.label || window.bibNoteName?.() || t('comments.lineHead', { n: popAnchor })))
   const barActs = el('span', 'barActs')
   const x = icoBtn('ib', ICO_X); x.title = t('common.close'); x.setAttribute('aria-label', x.title); x.onclick = closePop
   bar.append(title, barActs); pop.appendChild(bar)
@@ -775,9 +776,10 @@ function newBox() {
   const selection = popFresh ? cm.state.selection.main : null
   const target = selection ? { from: selection.from, to: selection.to } : { from: cm.state.doc.line(popAnchor).from, to: cm.state.doc.line(popAnchor).from }
   const live = !pkg && (session || suggestion)
-  const from = live ? editorToSource(target.from) : target.from
-  const to = live ? editorToSource(target.to, true) : target.to
-  const source = live ? shadow : getT()
+  const file = pkg ? null : window.sourceNotes?.(), own = file && window.sourceNoteRange(target, true)
+  const from = own ? own.from : live ? editorToSource(target.from) : target.from
+  const to = own ? own.to : live ? editorToSource(target.to, true) : target.to
+  const source = file ? file.base || '' : live ? shadow : getT()
   const anchor = source.slice(0, from).split('\n').length
   const quote = selection ? visibleSelectionQuote(target.from, target.to) : ''
   const anchorQuote = source.slice(from, to).slice(0, 500)
@@ -795,8 +797,8 @@ function newBox() {
     if (doc !== docId || epoch !== openN || session !== window.changeSession || suggestion !== window.suggestionDraft || pkg !== commentPackage() || !inp.value.trim() || commentTooLong(inp) || ok.disabled) return
     ok.disabled = true
     try {
-      if (draft) { target.doc = doc; draft.commentRanges.set(target, target) }
-      const body = { anchor, text: inp.value, quote, anchor_quote: anchorQuote.trim() ? anchorQuote : '', anchor_range: anchorRange, package_id: pkg, path: mainThreads !== null ? activeFile : '' }
+      if (draft) { target.doc = doc; target.path = commentScope(); draft.commentRanges.set(target, target) }
+      const body = { anchor, text: inp.value, quote, anchor_quote: anchorQuote.trim() ? anchorQuote : '', anchor_range: anchorRange, package_id: pkg, path: commentScope() }
       const result = draft ? await postReviewComment(draft, doc, body, target) : await api('POST', `/api/docs/${doc}/comments`, body)
       if (draft) { draft.commentRanges.delete(target); draft.commentRanges.set(result.id, target) }
       if (doc === docId && epoch === openN && pkg === commentPackage()) {
@@ -871,12 +873,12 @@ function commentsReadOnly() { // a completed proposal is a record
 function syncPackageMeta(s, meta) {
   if (!meta || !s.package) return
   if (meta.revision === s.package.revision + 1) s.package.revision = meta.revision // only our own bump: anything else needs a reopen
-  s.package.comment_changes = meta.comment_changes; s.package.open = meta.open
+  s.package.comment_changes = meta.comment_changes; s.package.mark_count = meta.mark_count; s.package.open = meta.open
   sessionStash(); paintSuggestionControls()
 }
 function proposeCommentChange(s, doc, item, change) { // change: { text } | { resolved } | { deleted: true }; one change per comment, like the server
   if (s.package) {
-    return api('POST', `/api/docs/${doc}/comments`, { anchor: 1, text: change.text || '', resolved: change.resolved, deleted: !!change.deleted, replaces_id: item.id, package_id: s.package.id, base: (item._live || item).text })
+    return api('POST', `/api/docs/${doc}/comments`, { anchor: 1, text: change.text || '', resolved: change.resolved, deleted: !!change.deleted, replaces_id: item.id, package_id: s.package.id, path: commentScope(), base: (item._live || item).text })
       .then(res => syncPackageMeta(s, res.package))
   }
   const live = item._live || { text: item.text, resolved: !!item.resolved }
@@ -889,7 +891,7 @@ function proposeCommentChange(s, doc, item, change) { // change: { text } | { re
   }
   s.draftComments = s.draftComments.filter(c => c !== prev)
   if (next.deleted || next.text || next.resolve != null) {
-    s.draftComments.push({ ...next, id: 'draft-comment-' + crypto.randomUUID(), package_id: 'draft', replaces_id: item.id, doc_id: doc, username: user, created_at: new Date().toISOString(), replies: [] })
+    s.draftComments.push({ ...next, id: 'draft-comment-' + crypto.randomUUID(), package_id: 'draft', replaces_id: item.id, doc_id: doc, path: commentScope(), username: user, created_at: new Date().toISOString(), replies: [] })
   }
   sessionStash(); paintSuggestionControls()
   return Promise.resolve()
@@ -1066,6 +1068,7 @@ function commentPackage() {
   const s = window.changeSession
   return s && !s.original ? s.package?.id || 'draft' : ''
 }
+const commentScope = () => mainThreads !== null ? activeFile : '' // the project file whose comments are on screen, '' for the document's
 let commentsSeq = 0, commentsShown = 0 // live events, polls and own refreshes overlap: an older answer never wins
 async function loadComments(force) {
   const doc = docId, epoch = openN, seq = ++commentsSeq
@@ -1073,14 +1076,14 @@ async function loadComments(force) {
   const session = window.changeSession, pkg = commentPackage()
   const scoped = threads.filter(th => !th.package_id || th.package_id === pkg)
   if (scoped.length !== threads.length) { threads = scoped; paintBadge() }
-  const url = `/api/docs/${doc}/comments`, scope = mainThreads !== null ? activeFile : ''
-  const liveRequest = api('GET', scope ? url + '?path=' + encodeURIComponent(scope) : url)
+  const url = `/api/docs/${doc}/comments`, scope = commentScope(), asked = scope ? 'path=' + encodeURIComponent(scope) : ''
+  const liveRequest = api('GET', asked ? url + '?' + asked : url)
   const [live, proposed] = await Promise.all([
     pkg === 'draft' ? liveRequest.catch(() => ({ comments: scoped.filter(th => !th.package_id) })) : liveRequest,
-    pkg === 'draft' ? (session.draftComments || []).filter(th => th.doc_id === doc)
-      : pkg ? api('GET', `${url}?package_id=${encodeURIComponent(pkg)}`).then(data => [...data.comments, ...(data.changes || [])]) : [],
+    pkg === 'draft' ? (session.draftComments || []).filter(th => (th.path || '') === scope && (scope || th.doc_id === doc))
+      : pkg ? api('GET', `${url}?package_id=${encodeURIComponent(pkg)}${asked && '&' + asked}`).then(data => [...data.comments, ...(data.changes || [])]) : [],
   ])
-  if (doc !== docId || epoch !== openN || session !== window.changeSession || pkg !== commentPackage() || scope !== (mainThreads !== null ? activeFile : '')) return
+  if (doc !== docId || epoch !== openN || session !== window.changeSession || pkg !== commentPackage() || scope !== commentScope()) return
   const paintPop = () => {
     const draft = [...$('pop').querySelectorAll('input,textarea,[data-comment-input]')].some(i => i.value.trim())
     if (popAnchor != null && !draft && (force || !$('pop').contains(document.activeElement))) renderPop()
@@ -1093,7 +1096,7 @@ async function loadComments(force) {
   const prevById = new Map(threads.map(th => [th.id, th]))
   lastC = s; threads = combined
   for (const th of threads) {
-    const docLen = (!th.package_id && ((activeFile && !scope) || window.suggestionDraft || session) ? shadow : getT()).length
+    const docLen = (!th.package_id && window.sourceNotes?.() ? window.sourceNotes().base || '' : !th.package_id && ((activeFile && !scope) || window.suggestionDraft || session) ? shadow : getT()).length
     th.anchor = Math.max(1, +th.anchor || 1) // heal legacy anchor 0 -> 1
     const prev = prevById.get(th.id)
     if (prev && !th.suggestion_status && th.quote === prev.quote && th.anchor_quote === prev.anchor_quote) {
@@ -1253,6 +1256,7 @@ async function jumpThread(t) {
   let { from: a, to: b } = threadEditorRange(t)
   if (b < a) b = a
   b = Math.min(doc.length, b)
+  if (window.bibShowAt && bibShown() && !bibShowAt(a, b)) bibSwitch.click() // between the sources: only the text has this line
   cm.dispatch({ selection: { anchor: a, head: b },
     effects: EditorView.scrollIntoView(b, { y: 'center' }) })
   cm.focus()
@@ -1261,6 +1265,7 @@ async function jumpThread(t) {
 }
 function openThreadCard(line, th) { // a proposal session shows a line's changes and threads in one card
   const s = window.changeSession
+  if (window.openBibNote && th.a != null && bibShown() && !bibCm) return openBibNote(th)
   if (s && !s.original && th.a != null) openSessionLine(line, 't:' + th.id)
   else openPop(line, false, null, th.id)
 }

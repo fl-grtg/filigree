@@ -259,10 +259,11 @@ test('session tab wrapper forwards view preservation through both loaders', asyn
   const c = context(), calls = []
   c.session.files.clear()
   Object.assign(c, { switchTab: async (...args) => { calls.push(args); return true },
+    cm: { dispatch: () => calls.push('locked') }, editableComp: { reconfigure() {} }, editMode() {},
     sessionActivate: async preserve => calls.push(preserve), paintTabs() {} })
   vm.runInContext(packages.slice(packages.indexOf('const sessionOriginalSwitchTab'), packages.indexOf('const sessionOriginalOpenDoc')), c)
   await c.switchTab('scrolling.typ', true, true)
-  assert.deepEqual(calls, [['scrolling.typ', true, true], true])
+  assert.deepEqual(calls, [['scrolling.typ', true, true], 'locked', true]) // no typing before the text of the proposal is there
 })
 
 test('unmodified project documents load their text before websocket sync instead of caching an empty buffer', async () => {

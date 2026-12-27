@@ -25,15 +25,16 @@ def test_word_count_follows_tab_and_document_switches(page):
     response = put_file(page.request, doc_project(page.request, doc_id), 'sources.bib', '@book{key, title={Some bibliography words here}, year={2026}}')
     assert response.ok, response.text()
     page.locator('aside .doc.sub .t').filter(has_text='sources.bib').click()
-    bib = page.locator('#tabs button.tab').filter(has_text='sources.bib')
-    expect(bib).to_be_visible()
-    expect(page.locator('#words')).to_have_text('')  # .bib is reference text: entries counted, words not
-    expect(page.locator('#lines')).to_have_text('')  # structured bib view hides the source: no line count
-    expect(page.locator('#entries')).to_have_text('1')
+    page.locator('.srcRow[data-key="key"]').click()  # the file shows its sources in their panel
+    expect(page.locator('.bibTitle')).to_contain_text('Some bibliography words here')
+    expect(page.locator('#words')).to_have_text('')  # a source has no word count
+    expect(page.locator('#lines')).to_have_text('')
+    expect(page.locator('#entries')).to_have_text('')
     expect(page.locator('#save')).not_to_contain_text('words')  # save state stays clean
 
     response = put_file(page.request, doc_project(page.request, doc_id), 'chapter.typ', 'alpha beta gamma')
     assert response.ok, response.text()
+    page.locator('.sbRail [data-rail="ws"]').click()
     page.locator('aside .doc.sub .t').filter(has_text='chapter.typ').click()
     expect(page.locator('#tabs button.tab').filter(has_text='chapter.typ')).to_be_visible()
     expect(page.locator('#words')).to_have_text('3')

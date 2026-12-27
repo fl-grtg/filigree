@@ -1,11 +1,13 @@
 const fileLanguages = { typ: projectTypst, json: CMV.json(), yaml: CMV.yaml(), yml: CMV.yaml(), xml: CMV.xml(), csl: CMV.xml(), toml: CMV.StreamLanguage.define(CMV.toml) }
 const fileStatus = el('div', 'fileStatus'); fileStatus.hidden = true; $('leftCol').insertBefore(fileStatus, $('editWrap'))
 const bibPanel = el('div', 'bibEditor'); bibPanel.hidden = true; $('editWrap').append(bibPanel)
+const bibBarBox = el('div'); bibBarBox.id = 'bibBar'; bibBarBox.hidden = true; $('tools').after(bibBarBox) // the bar of the details, in the place of the text's toolbar
 const emptyFileLanguage = []
 let bibEditing = false
 let bibQuery = ''
-let bibSource = null, bibSelected = 0, bibRaw = false, bibIdentity = '', bibEditable = false, bibProposal = null, bibOriginal = false, validationTimer = 0, bibPending = new Map(), bibAddEntry = null, bibUsage = new Map(), bibUsageProject = '', bibUsageAt = 0, bibUsageReq = 0, bibFieldSeq = 0
+let bibSource = null, bibSelected = 0, bibRaw = false, bibIdentity = '', bibEditable = false, bibWasAlone = false, bibProposal = null, bibOriginal = false, validationTimer = 0, bibPending = new Map(), bibAddEntry = null, bibUsage = new Map(), bibUsageProject = '', bibUsageAt = 0, bibUsageReq = 0, bibFieldSeq = 0
 const bibModes = new Map()
+const bibPicked = new Map() // .bib file -> number of the entry shown last
 function parseBib(text) {
   const entries = [], re = /@(\w+)\s*([{(])/y
   let i = 0
@@ -27,16 +29,24 @@ function parseBib(text) {
       if (ch === open) depth++
       else if (ch === close && --depth === 0) break
     }
-    if (depth) { entries.push({ from, to: text.length, type: match[1], invalid: true, fields: [] }); break }
+    if (depth) { // a lost bracket hides only its own entry: the next line that starts one is read again
+      const next = /^[ \t]*(?=@\w+\s*[{(])/gm
+      next.lastIndex = body
+      const found = next.exec(text), to = found ? next.lastIndex : text.length
+      entries.push({ from, to, type: match[1], key: /^\s*([^\s,={}"#]+)\s*,/.exec(text.slice(body, to))?.[1], invalid: true, wrong: { kind: 'brace', at: bibOpenAt(text, body, to) }, fields: [] })
+      i = to; continue
+    }
     i = end + 1
     if (/^(comment|string|preamble)$/i.test(match[1])) continue
     const comma = text.indexOf(',', body)
-    if (comma < body || comma >= end) { entries.push({ from, to: end + 1, type: match[1], invalid: true, fields: [] }); continue }
+    if (comma < body || comma >= end) { entries.push({ from, to: end + 1, type: match[1], key: /^\s*([^\s,={}"#]+)\s*$/.exec(text.slice(body, end))?.[1], invalid: true, wrong: { kind: 'comma', at: from }, fields: [] }); continue }
     const entry = { from, to: end + 1, type: match[1], typeFrom: from + 1, typeTo: from + 1 + match[1].length, key: text.slice(body, comma).trim(), keyFrom: body, keyTo: comma, fields: [], end }
+    const wrong = (kind, at) => { entry.invalid = true; entry.wrong ||= { kind, at } }
+    if (!entry.key || /[\s={}",#]/.test(entry.key)) { wrong('key', from); entry.key = '' }
     let pos = comma + 1
     while (pos < end) {
       const field = /^\s*,?\s*([\w-]+)\s*=\s*/.exec(text.slice(pos, end))
-      if (!field) { if (text.slice(pos, end).trim()) entry.invalid = true; break }
+      if (!field) { const rest = text.slice(pos, end); if (rest.trim()) wrong('other', pos + rest.search(/\S/)); break }
       const valueFrom = pos + field[0].length
       let stop = valueFrom, braces = 0, quoted = false
       for (; stop < end; stop++) {
@@ -46,7 +56,7 @@ function parseBib(text) {
         if (!quoted) { if (ch === '{') braces++; else if (ch === '}') braces--; else if (ch === ',' && !braces) break }
       }
       const raw = text.slice(valueFrom, stop).trimEnd(), valueTo = valueFrom + raw.length
-      if (!bibValidValue(raw) || braces !== 0 || quoted) entry.invalid = true
+      if (!bibValidValue(raw) || braces !== 0 || quoted) wrong(/^(\{[^]*\}|"[^]*"|\w+)\s+[\w-]+\s*=/.test(raw) ? 'comma' : 'other', valueFrom)
       const simple = bibSimpleValue(raw)
       entry.fields.push({ statementFrom: pos, statementTo: Math.min(end, stop + 1), name: field[1], from: valueFrom, to: valueTo, value: simple && (raw.startsWith('{') || raw.startsWith('"')) ? raw.slice(1, -1) : raw, simple })
       pos = stop + 1
@@ -54,6 +64,33 @@ function parseBib(text) {
     entries.push(entry)
   }
   return entries
+}
+function bibOpenAt(text, body, to) { // where a bracket stays open: the line above the first field that starts inside another one
+  let depth = 1, line = body
+  for (let i = body; i < to; i++) {
+    const ch = text[i]
+    if (ch === '\\') { i++; continue }
+    if (ch === '\n') { if (depth > 1 && /^\s*[\w-]+\s*=\s*[{"\d]/.test(text.slice(i + 1, i + 200))) return line; line = i + 1 }
+    if (ch === '{') depth++
+    if (ch === '}') depth--
+  }
+  return body
+}
+const bibLine = (text, at) => text.slice(0, at).split('\n').length
+const BIB_WRONG = { brace: 'sources.wrongBrace', comma: 'sources.wrongComma', key: 'sources.wrongKey', double: 'sources.wrongDouble', other: 'sources.wrongOther' }
+const BIB_VERBATIM = /^(url|doi|file|eprint)$/i // taken as written
+const bibTexOdd = value => (value.replace(/\\[^]/g, '').match(/\$/g) || []).length % 2 > 0 || /(^|[^\\])(\\\\)*\\$/.test(value) // Typst cannot read a formula without an end, nor a backslash before the closing brace
+function bibTexSafe(value) { // a price is no formula, and a last backslash says nothing
+  value = value.replace(/((?:^|[^\\])(?:\\\\)*)\\$/, '$1')
+  return bibTexOdd(value) ? value.replace(/\\[^]|\$/g, m => m === '$' ? '\\$' : m) : value
+}
+function bibTextWrong(text, taken = []) { // what is wrong with the text of one entry, '' when it may be saved
+  const [entry, more] = parseBib(text)
+  if (!entry || more || text.slice(0, entry.from).trim() || text.slice(entry.to).trim()) return t(BIB_WRONG.other, { n: more ? bibLine(text, more.from) : 1 })
+  if (entry.invalid) return t(BIB_WRONG[entry.wrong.kind], { n: bibLine(text, entry.wrong.at) })
+  const odd = entry.fields.find(f => !BIB_VERBATIM.test(f.name) && bibTexOdd(f.value))
+  if (odd) return t(BIB_WRONG.other, { n: bibLine(text, odd.from) })
+  return taken.includes(entry.key) ? t(BIB_WRONG.double, { key: entry.key }) : ''
 }
 function bibValidValue(raw) { // one or more '#'-joined braced/quoted values, numbers or macro names (catches missing field commas)
   if (!raw) return false
@@ -184,6 +221,7 @@ const BIB_ALL_FIELDS = [
   'entryset', 'crossref', 'xref', 'xdata', 'ids', 'file', 'pdf', 'library', 'howpublished', 'isan', 'ismn', 'isrn', 'iswc',
   'addendum', 'annotation', 'annote', 'gender', 'key', 'sortkey', 'nameaddon', 'reprinttitle', 'indextitle'
 ]
+const BIB_MORE_FIELDS = ['url', 'urldate', 'doi', 'editor', 'booktitle', 'publisher', 'location', 'edition', 'series', 'volume', 'number', 'pages', 'isbn', 'note']
 function bibCanonicalType(type) {
   const clean = String(type || '').toLowerCase()
   return BIB_TYPE_ALIASES[clean] || (BIB_TYPE_CORE[clean] ? clean : 'misc')
@@ -212,6 +250,7 @@ function replaceBib(from, to, text) {
   if (getT().slice(from, to) === text) return
   if (bibEditing) bibSource = getT().slice(0, from) + text + getT().slice(to)
   cm.dispatch({ changes: { from, to, insert: text }, userEvent: 'input' })
+  srcFollow()
 }
 
 function loadBibUsage() {
@@ -225,7 +264,7 @@ function loadBibUsage() {
     const next = new Map(Object.entries(result?.usage || {}))
     const unchanged = bibUsage.size === next.size && [...next].every(([key, count]) => bibUsage.get(key) === count)
     if (unchanged) return
-    bibUsage = next
+    bibUsage = next; paintBibCited()
     const entriesNow = parseBib(getT())
     bibPanel.querySelectorAll('.bibEntry').forEach((button, i) => {
       const key = entriesNow[i]?.key, count = bibUsage.get(key) || 0, usage = button.querySelector('.bibEntryUsage')
@@ -234,20 +273,40 @@ function loadBibUsage() {
     })
   }).catch(() => {})
 }
+function fitBibField(input) { // as tall as its text, up to six lines
+  const least = uiPx(38)
+  input.style.height = least + 'px'
+  input.style.height = Math.min(uiPx(134), Math.max(least, input.scrollHeight + 2)) + 'px'
+}
+const bibFits = new ResizeObserver(rows => { // once it is on screen, and when its width changes
+  for (const { target } of rows) {
+    const width = String(target.clientWidth)
+    if (width === '0' || width === target.dataset.width) continue
+    target.dataset.width = width
+    fitBibField(target)
+  }
+})
 function paintBib() {
   const on = /\.bib$/i.test(tplName || tabName(activeFile)) && !!(docId || tplName)
   bibPanel.hidden = !on || bibRaw
   $('cmWrap').style.paddingTop = ''
   if (!on) { bibSource = null; bibAddEntry = null; return }
   const identity = [docId, tplName, activeFile].join('/')
-  if (identity !== bibIdentity) { bibIdentity = identity; bibSelected = 0; bibRaw = !!bibModes.get(identity); bibQuery = ''; bibPending.clear(); bibUsageAt = 0 }
+  if (identity !== bibIdentity) { bibIdentity = identity; bibSelected = !tplName && bibPicked.get(activeFile) || 0; bibRaw = !!bibModes.get(identity); bibQuery = ''; bibPending.clear(); bibUsageAt = 0 }
   $('cmWrap').hidden = !bibRaw
   bibPanel.hidden = bibRaw
-  const source = getT(), editable = cm.state.facet(EditorView.editable)
-  const proposal = window.changeSession?.files.get(sessionKey(sessionCurrent())) || null, original = !!window.changeSession?.original
-  if (source === bibSource && editable === bibEditable && proposal === bibProposal && original === bibOriginal) return
+  const alone = bibAlone() // the Sources panel is the list
+  const source = getT(), locked = alone && srcLocked({ path: activeFile }), editable = cm.state.facet(EditorView.editable) && !locked
+  const proposal = window.changeSession?.files.get(sessionKey(sessionCurrent())) || null, original = window.changeSession ? !!window.changeSession.original : null
+  if (alone && proposal) bibToChange(proposal)
+  if (alone) paintBibBar()
+  if (source === bibSource && alone === bibWasAlone && editable === bibEditable && proposal === bibProposal && original === bibOriginal) return
+  if (alone && bibWasAlone && editable === bibEditable && source !== bibSource && bibSource !== null && bibCm?.follow()) { bibSource = source; paintBibBar(); paintTabs(); srcFollow(); return }
+  if (alone && bibWasAlone && bibHeld() && editable) { bibLate = true; return } // not under someone's hands
+  bibLate = false; bibCm = null; bibBarBox.querySelector('.bibState')?.replaceChildren()
   const listScroll = bibPanel.querySelector('.bibEntries')?.scrollTop || 0
-  bibSource = source; bibEditable = editable; bibProposal = proposal; bibOriginal = original; bibPanel.replaceChildren()
+  bibSource = source; bibWasAlone = alone; bibEditable = editable; bibProposal = proposal; bibOriginal = original; bibPanel.replaceChildren()
+  if (alone) { bibPicked.set(activeFile, bibSelected); paintBibBar(); paintTabs(); srcFollow() }
   const entries = parseBib(source)
   loadBibUsage()
   const bibInlinePrompt = (host, ph, label, maxLen, onSubmit, suggestions = []) => { // inline 1-field input inside BibTeX UI (Enter saves, Esc/blur cancels)
@@ -334,7 +393,7 @@ function paintBib() {
   }
   bibAddEntry = () => {
     const identity = bibIdentity
-    const host = (!bibRaw && bibPanel.querySelector('.bibList')) || bibTools
+    const host = (!bibRaw && (bibPanel.querySelector('.bibList') || bibBarBox.querySelector('.bibState'))) || bibTools
     bibInlinePrompt(host, 'author2026', t('editor.entryKey'), 100, key => {
       if (identity !== bibIdentity || !cm.state.facet(EditorView.editable)) return
       const clean = key.replace(/[^\w:.-]/g, '_')
@@ -345,7 +404,7 @@ function paintBib() {
       replaceBib(before.length, before.length, `${gap}@book{${clean},\n}\n`)
       setTimeout(() => {
         if (identity !== bibIdentity) return
-        bibPanel.querySelector('.bibField[data-field="title"] textarea, .bibField[data-field="title"] input')?.focus()
+        bibPanel.querySelector('.bibPiece[data-field="title"], .bibField[data-field="title"] textarea, .bibField[data-field="title"] input')?.focus()
       }, 0)
     })
   }
@@ -353,7 +412,7 @@ function paintBib() {
   const body = el('div', 'bibBody'), list = el('div', 'bibList'), form = el('div', 'bibForm')
   bibSelected = Math.min(bibSelected, Math.max(0, entries.length - 1))
   const searchWrap = el('div', 'bibListSearch'), search = el('input'), entryList = el('div', 'bibEntries'), noMatches = el('div', 'bibListEmpty', t('editor.noEntriesFound'))
-  search.type = 'search'; search.placeholder = t('editor.searchEntries'); search.setAttribute('aria-label', search.placeholder)
+  search.type = 'search'; search.placeholder = t('sources.filter'); search.setAttribute('aria-label', search.placeholder)
   search.value = bibQuery
   searchWrap.append(search); list.append(searchWrap, entryList, noMatches)
   entries.forEach((entry, i) => {
@@ -370,28 +429,32 @@ function paintBib() {
     const title = bibField(entry, 'title')?.value || entry.type
     b.append(el('span', 'bibEntryKey', entry.key || '@' + entry.type), usage, el('span', 'bibEntryTitle', title), type)
     if (!b.title) b.title = `${entry.key}\n${title}`
-    b.onclick = () => { bibSelected = i; bibSource = null; paintBib() }; entryList.append(b)
+    b.onclick = () => { bibSelected = i; bibSource = null; paintBib() }
+    const row = el('div', 'bibRow'), more = icoBtn('srcAct', ICO_MORE)
+    row.append(b); entryList.append(row)
+    if (!editable) return
+    more.type = 'button'; more.title = t('sources.actions'); more.setAttribute('aria-label', more.title); more.setAttribute('aria-haspopup', 'menu')
+    more.onclick = async event => { event.stopPropagation(); const items = await bibEntryMenu(entry); if (more.isConnected) window.showMenuAt(more, items, 'left') }
+    b.oncontextmenu = event => { event.preventDefault(); more.click() }
+    row.append(more)
   })
   const paintFilter = () => {
     let visible = 0
-    entryList.querySelectorAll('button').forEach(b => { b.hidden = !b.textContent.toLowerCase().includes(bibQuery.toLowerCase()); if (!b.hidden) visible++ })
+    entryList.querySelectorAll('.bibRow').forEach(row => { row.hidden = !row.textContent.toLowerCase().includes(bibQuery.toLowerCase()); if (!row.hidden) visible++ })
     noMatches.hidden = visible > 0 || !entries.length
   }
   search.oninput = () => { bibQuery = search.value; paintFilter() }
   paintFilter()
   entryList.onscroll = () => searchWrap.style.setProperty('--fade', Math.min(1, entryList.scrollTop / 32))
-  body.append(list, form); bibPanel.append(body); entryList.scrollTop = listScroll
+  body.classList.toggle('alone', alone)
+  body.append(...alone ? [form] : [list, form]); bibPanel.append(body); entryList.scrollTop = listScroll
   entryList.onscroll()
   const formInner = el('div', 'bibFormInner'); form.append(formInner)
   const entry = entries[bibSelected]
-  if (!entry) { const empty = el('div', 'bibEmpty'); empty.append(el('p', null, t('editor.emptyEntries'))); if (editable && (tplName || !window.projectZoteroLink?.(docProject, activeFile))) { const find = el('button', 'btn', t('cite.title')); find.onclick = openCiteLookup; empty.append(find) } formInner.append(empty); return }
-  if (entry.invalid) {
-    const empty = el('div', 'bibEmpty'), openSource = el('button', 'btn', t('editor.source'))
-    empty.append(el('p', null, t('editor.bibInvalid')))
-    openSource.onclick = () => { bibRaw = true; bibModes.set(bibIdentity, true); bibSource = null; paintBib(); syncFileToolbar('bib') }
-    empty.append(openSource); formInner.append(empty); return
-  }
-  const labels = new Map([
+  if (!entry) { const empty = el('div', 'bibEmpty'); empty.append(el('p', null, t('editor.emptyEntries'))); if (editable && (tplName || !window.projectZoteroLink?.(docProject, activeFile))) { const find = el('button', 'btn', t(alone ? 'sources.addSource' : 'cite.title')); find.onclick = () => alone ? openPaperSearch() : openCiteLookup(); empty.append(find) } formInner.append(empty); return }
+  if (locked) formInner.append(el('p', 'bibLocked', t('sources.ofZotero')))
+  if (entry.invalid || alone && (bibAsText || bibDraft(entry))) { bibEntryText(formInner, entry, editable); return }
+  const labels = bibLabels = new Map([
     ['title', t('editor.field_title')], ['author', t('editor.field_author')], ['year', t('editor.field_year')], ['date', t('editor.field_date')],
     ['doi', t('editor.field_doi')], ['url', t('editor.field_url')], ['editor', t('editor.field_editor')], ['booktitle', t('editor.field_booktitle')],
     ['publisher', t('editor.field_publisher')], ['journaltitle', t('editor.field_journal')], ['journal', t('editor.field_journal')],
@@ -409,6 +472,24 @@ function paintBib() {
     const key = bibAliasKey(name)
     if (!coreKeys.has(name.toLowerCase()) && !extraSeen.has(key)) { extraSeen.add(key); extraNames.push(name) }
   }
+  const saveField = name => (e, value) => {
+    const f = bibField(e, name)
+    if (f && !f.simple) return
+    // Keep macros, unknown fields and comments outside the edited value intact.
+    if (!value) {
+      if (f) replaceBib(f.statementFrom, f.statementTo, '')
+      if (!coreKeys.has(name.toLowerCase())) {
+        const pending = bibPending.get(e.key) || new Set()
+        pending.add(name); bibPending.set(e.key, pending)
+      }
+      return
+    }
+    bibPending.get(e.key)?.delete(name)
+    const text = '{' + value + '}'
+    if (f) replaceBib(f.from, f.to, text)
+    else { const before = getT().slice(e.from, e.end).trimEnd(); replaceBib(e.from + before.length, e.end, (before.endsWith(',') ? '' : ',') + '\n  ' + name + ' = ' + text + ',\n') }
+  }
+  if (alone) { bibSheet(formInner, entry, editable, labels, saveField); return }
   const proposalPainters = []
   function field(container, label, value, save, multiline, disabled, name = label, options = {}) {
     const row = el('div', 'bibField' + (multiline ? ' wide' : '')); row.dataset.field = name
@@ -566,10 +647,10 @@ function paintBib() {
     }
     proposalPainters.push(paintProposal); paintProposal()
     row.append(caption); input.value = value; input.spellcheck = false
-    if (multiline) input.style.height = uiPx(Math.min(134, 38 + 18 * (value.split('\n').length - 1))) + 'px'
+    if (multiline) bibFits.observe(input)
     input.readOnly = !editable || !!disabled
     input.oninput = () => {
-      if (multiline) { input.style.height = uiPx(38) + 'px'; input.style.height = Math.min(uiPx(134), Math.max(uiPx(38), input.scrollHeight)) + 'px' }
+      if (multiline) fitBibField(input)
       const latest = parseBib(getT())[bibSelected]
       if (!latest || latest.invalid) return
       const invalid = validation(input.value)
@@ -609,10 +690,11 @@ function paintBib() {
       input.oninput()
       if (options.repaint && !input.validationMessage) { bibSource = null; paintBib() }
     }
-    paintNote()
+    paintNote(name === '$entryKey' ? validation(value) : '')
     row.append(control, note); container.append(row)
   }
   const metadata = el('div', 'bibMetadata'); formInner.append(metadata)
+  const keyFree = value => !/^[\w:.-]+$/.test(value) ? t('editor.entryKeyInvalid') : parseBib(getT()).some((x, i) => i !== bibSelected && x.key === value) ? t('common.nameExists') : ''
   field(metadata, t('editor.entryKey'), entry.key, (e, value) => {
     if (!/^[\w:.-]+$/.test(value) || parseBib(getT()).some((x, i) => i !== bibSelected && x.key === value)) return
     // Pending rows are keyed by entry key: move them along when the key changes.
@@ -620,7 +702,7 @@ function paintBib() {
     if (pending) { bibPending.delete(e.key); bibPending.set(value, pending) }
     replaceBib(e.keyFrom, e.keyTo, value)
   }, false, false, '$entryKey', {
-    validate: value => !/^[\w:.-]+$/.test(value) ? t('editor.entryKeyInvalid') : parseBib(getT()).some((x, i) => i !== bibSelected && x.key === value) ? t('common.nameExists') : ''
+    validate: keyFree
   })
   field(metadata, t('editor.entryType'), entry.type, (e, value) => { if (/^[A-Za-z]\w*$/.test(value)) replaceBib(e.typeFrom, e.typeTo, value) }, false, false, '$entryType', {
     typeSelect: true, repaint: true,
@@ -653,23 +735,6 @@ function paintBib() {
     }, suggestions)
   }
   fieldControls.append(el('span', 'bibFieldsLabel', t('editor.fields')), addField)
-  const saveField = name => (e, value) => {
-    const f = bibField(e, name)
-    if (f && !f.simple) return
-    // Keep macros, unknown fields and comments outside the edited value intact.
-    if (!value) {
-      if (f) replaceBib(f.statementFrom, f.statementTo, '')
-      if (!coreKeys.has(name.toLowerCase())) {
-        const pending = bibPending.get(e.key) || new Set()
-        pending.add(name); bibPending.set(e.key, pending)
-      }
-      return
-    }
-    bibPending.get(e.key)?.delete(name)
-    const text = '{' + value + '}'
-    if (f) replaceBib(f.from, f.to, text)
-    else { const before = getT().slice(e.from, e.end).trimEnd(); replaceBib(e.end, e.end, (before.endsWith(',') ? '' : ',') + '\n  ' + name + ' = ' + text + ',\n') }
-  }
   coreNames.forEach(name => {
     const existing = bibField(entry, name)
     field(mainFields, labels.get(name) || name, existing?.value || '', saveField(name), BIB_TEXTAREA_FIELDS.has(name), existing && !existing.simple, name)
@@ -696,14 +761,98 @@ function paintBib() {
   })
   formInner.append(fieldControls, fieldPrompt, mainFields, extraFields)
   const remove = el('button', 'btn', t('editor.deleteEntry')); remove.disabled = !editable
-  remove.onclick = async () => {
-    const identity = bibIdentity, key = entry.key
-    if (!await ask(t('editor.deleteEntry') + ': ' + key, { noInput: true, danger: true, ok: t('common.delete') })) return
-    if (identity !== bibIdentity) return
-    const latest = parseBib(getT()).find(e => e.key === key)
-    if (latest) { bibPending.delete(latest.key); replaceBib(latest.from, latest.to, '') }
+  remove.onclick = () => deleteBibEntry(entry)
+  const footer = el('div', 'bibFooter'), asText = el('button', 'btn bibAsText', 'BibTeX')
+  asText.onclick = () => { formInner.replaceChildren(); bibEntryText(formInner, entry, editable) }
+  footer.append(asText, remove); formInner.append(footer)
+}
+function bibFace(k) { // the source whose details the tab of a .bib file shows: { entry, pdf, tab: of its PDF, name }; null for all others
+  if (!k || !/\.bib$/i.test(k) || k === activeFile && bibRaw) return null
+  if (!bibAlone()) return !tplName && docProject && srcProject !== docProject && projects.find(p => p.id === docProject)?.role !== 'guest' ? { entry: null, pdf: null, tab: '', name: '' } : null // its sources are not read yet
+  const live = k === activeFile && bibIdentity === [docId, tplName, k].join('/'), text = live ? getT() : cachedText(k) || srcTexts.get(k)?.text || ''
+  const at = live ? bibSelected : bibPicked.get(k) || 0, sig = [srcPdfRev, at, live, k === activeFile ? '' : JSON.stringify(srcTitles), text].join('|')
+  if (bibFaces.get(k)?.sig !== sig) {
+    const all = citeEntriesOf(text, k, true), found = all.find(e => e.at === at), before = live || found ? null : bibFaces.get(k) // while its text loads, what one knew of it
+    const entry = found || before?.entry || null, pdf = found ? matchSourcePdfs(all, srcPdfs || []).map.get(found) || null : before?.pdf || null
+    bibFaces.set(k, { sig, entry, pdf, tab: pdf ? '@source/' + pdf.id : '', name: entry ? !live && k !== activeFile && srcTitles[entry.key] || srcNameOf(entry) : live ? t('sources.title') : '' })
   }
-  const footer = el('div', 'bibFooter'); footer.append(remove); formInner.append(footer)
+  return bibFaces.get(k)
+}
+const bibFaces = new Map()
+let bibLabels = new Map() // names of the fields as people read them
+function paintBibBar() { // the bar of the paper, with the details switched on
+  const face = bibFace(activeFile), old = bibBarBox.firstElementChild
+  if (!face?.entry) return old?.remove()
+  const { entry, pdf } = face, sig = [entry.path, entry.key, entry.at, pdf?.id, langCur, srcMayAttach(), bibAsText, !!bibDraft(entry), !!entry.wrong, bibReviewSig()].join('|')
+  if (old?.dataset.sig === sig) return
+  const bar = el('div', 'srcBar'), end = el('div', 'srcSizes'), more = icoBtn('ibtn', ICO_MORE)
+  bar.dataset.sig = sig
+  more.type = 'button'; more.title = t('sources.actions'); more.setAttribute('aria-label', more.title)
+  more.onclick = e => {
+    e.stopPropagation()
+    const now = bibFace(activeFile), link = now?.entry && srcLink(now.entry)
+    if (now?.entry) window.showMenuAt(more, [...srcMenuItems(now.entry, now.pdf).filter(item => item.shows !== activeFile), ...link ? [{ sep: true }, { label: t('zotero.syncNow'), run: () => window.syncZoteroFile(docProject, activeFile) }, ...window.zoteroMenuItems(docProject, activeFile)] : []], 'right')
+  }
+  end.append(...bibReviewButtons())
+  const ways = pdf || !srcMayAttach() || window.changeSession ? [] : srcPdfWays(entry).filter(i => !i.disabled)
+  if (!entry.wrong || entry.wrong.kind === 'double') {
+    const code = icoBtn('ibtn', svgI('<path d="M6 3c-1.700 0-2 .7-2 2v1.400C4 7.400 3.500 8 2.600 8 3.500 8 4 8.600 4 9.600V11c0 1.300.3 2 2 2M10 3c1.700 0 2 .7 2 2v1.400c0 1 .5 1.600 1.400 1.600-.9 0-1.400.6-1.400 1.600V11c0 1.300-.3 2-2 2"/>'))
+    code.type = 'button'; code.title = 'BibTeX'; code.setAttribute('aria-label', code.title); code.setAttribute('aria-pressed', String(bibAsText || !!bibDraft(entry)))
+    code.onclick = () => { if (bibDraft(entry)) return bibCm?.view.focus(); /* only the text shows what is not saved yet */ bibAsText = !bibAsText; bibSource = null; paintBib() }
+    end.append(code)
+  }
+  if (pdf) end.append(srcDetailsButton(true, () => openSourceTab(pdf.id)))
+  else if (ways.length) {
+    const get = el('button', 'srcGetPdf', t('sources.addPdf'))
+    get.type = 'button'; get.onclick = e => { e.stopPropagation(); ways.length > 1 ? window.showMenuAt(get, ways, 'right') : ways[0].run() }
+    end.append(get)
+  }
+  end.append(more); const state = el('div', 'bibState'), steps = bibSteps()
+  if (steps) end.prepend(steps)
+  if (bibCm) state.append(bibCm.foot)
+  bar.classList.add('bibBar'); bar.append(state, end)
+  bibBarBox.replaceChildren(bar)
+}
+let bibAsText = false // like the details themselves: stays on from source to source
+let bibGo = '' // the .bib file whose source is being opened
+const bibShut = path => bibAlone() && /\.bib$/i.test(path) && bibGo !== path && !(bibPicked.has(path) && openTabs.includes(tabAbs(path))) // the file itself never opens: its sources are in their panel
+async function openBibAt(path, at) { // the details of one source: the number of its entry
+  bibPicked.set(path, at); bibGo = path
+  try { return await switchTab(path) } finally { bibGo = '' }
+}
+const bibAlone = () => !tplName && !!srcProject && srcProject === docProject
+async function rekeySource(key, next) { // of the open .bib file, with every citation of it in the project
+  const project = docProject, path = activeFile, doc = docId
+  if (!await flushTab()) throw new Error(t('nav.stale'))
+  const { texts } = await api('PUT', srcUrl('keys'), { path, key, new: next })
+  if (project !== docProject) return
+  filesDirty = true; bibUsageAt = 0; srcCitedAt = 0; queueRender()
+  if (docId === doc && activeFile === path && !liveTab(path) && !tabDirty) await loadTabTheirs(doc, path)
+  srcRecent = srcRecent.map(k => k === key ? next : k)
+  if (bibPending.has(key)) { bibPending.set(next, bibPending.get(key)); bibPending.delete(key); bibSource = null; paintBib() } // a field added but still empty
+  if (texts) toast(t('sources.keyChanged'), null, null, 3000)
+  await loadSourcePdfs(); queueSources(0)
+}
+async function bibSourceOf(entry) { // { found, pdf } when it is a source of the open project
+  if (tplName || !entry.key) return {}
+  try {
+    if (srcProject && srcPdfProject !== docProject) await loadSourcePdfs()
+    const all = await srcProjectEntries(), found = all.find(e => e.path === activeFile && e.key === entry.key)
+    return { found, pdf: found && matchSourcePdfs(all, srcPdfs || []).map.get(found) }
+  } catch { return {} }
+}
+async function bibEntryMenu(entry) { // what the list of sources offers for it
+  const { found, pdf } = await bibSourceOf(entry), items = found ? srcMenuItems(found, pdf, true).filter(item => item.shows !== activeFile) : []
+  return items.length ? items : [{ label: t('editor.deleteEntry'), icon: ICO_TRASH, danger: true, run: () => deleteBibEntry(entry) }]
+}
+async function deleteBibEntry(entry) { // a source goes to the trash with its PDF; other entries have none, so this asks
+  const identity = bibIdentity, key = entry.key, { found, pdf } = await bibSourceOf(entry)
+  if (identity !== bibIdentity) return
+  if (found && srcMayAdd() && !srcLink(found)) return removeSource(found, pdf)
+  if (!await ask(t('editor.deleteEntry') + ': ' + key, { noInput: true, danger: true, ok: t('common.delete') })) return
+  if (identity !== bibIdentity) return
+  const latest = parseBib(getT()).find(e => e.key === key)
+  if (latest) { bibPending.delete(latest.key); replaceBib(latest.from, latest.to, '') }
 }
 function paintFileExtras() {
   const name = tplName || tabName(activeFile), ext = name.split('.').pop().toLowerCase()
@@ -731,17 +880,17 @@ const bibTools = el('span', 'fmt fileTools'), bibSwitch = el('button'), bibNew =
 bibSwitch.onclick = () => { bibRaw = !bibRaw; bibModes.set(bibIdentity, bibRaw); bibSource = null; paintBib(); syncFileToolbar('bib') }
 bibNew.onclick = () => bibAddEntry?.()
 bibLookup.onclick = () => openCiteLookup()
-bibZoteroAdd.onclick = () => { if (tplName) window.openZoteroBibImport?.('', tplName); else if (docProject && activeFile) window.openZoteroBibImport?.(docProject, activeFile) }
+bibZoteroAdd.onclick = () => { if (tplName) window.openZoteroBibImport?.(tplName) }
 bibZoteroAdd.hidden = true
 bibSync.onclick = () => { if (docProject && activeFile) window.syncZoteroFile?.(docProject, activeFile) }
 bibZoteroMenu.onclick = e => { e.stopPropagation(); if (docProject && activeFile) window.showMenuAt(bibZoteroMenu, window.zoteroMenuItems?.(docProject, activeFile) || [], 'left') }
 bibSync.hidden = bibZoteroMenu.hidden = true
-bibTools.append(bibSwitch, bibNew, bibLookup, bibZoteroAdd, bibSync, bibZoteroMenu); $('tools').insertBefore(bibTools, $('tools').querySelector('.tsp'))
+bibTools.append(bibSwitch, bibNew, bibLookup, bibZoteroAdd, bibSync, bibZoteroMenu); $('tools').insertBefore(bibTools, $('suggestionToggle'))
 const gridTools = el('span', 'fmt fileTools gridTools'), gridSwitch = el('button'), gridClear = el('button')
 gridSwitch.onclick = () => { csvRaw = !csvRaw; csvSource = null; paintCsv(); if (!csvRaw) { csvWindow = ''; csvRender() } syncFileToolbar((tplName || tabName(activeFile)).split('.').pop()) }
 gridClear.onmousedown = e => e.preventDefault()
 gridClear.onclick = () => { if (!cm.state.facet(EditorView.editable)) return; csvClearSelection() }
-gridTools.append(gridSwitch, gridClear); $('tools').insertBefore(gridTools, $('tools').querySelector('.tsp'))
+gridTools.append(gridSwitch, gridClear); $('tools').insertBefore(gridTools, $('suggestionToggle'))
 let zoteroCutN = 0
 const zoteroIcon = d => { // the plain glyph with a small red Z laid over its corner: Zotero asks third-party tools not to use its logo alone
   const id = 'zoteroCut' + ++zoteroCutN, z = 'M11,11h4l-4,4h4'
@@ -779,15 +928,17 @@ function syncFileToolbar(ext) {
   toolIcon(gridSwitch, csvRaw ? 'editor.cells' : 'editor.source', csvRaw ? 'cells' : 'source')
   toolIcon(gridClear, 'editor.clearCell', 'clear'); gridClear.disabled = !editable; gridClear.hidden = csvRaw
   toolIcon(bibSwitch, bibRaw ? 'editor.entries' : 'editor.source', bibRaw ? 'entries' : 'source')
+  const alone = bib && bibAlone() // sources are added in their panel; the text of the file only shows for a comment between them
+  bibSwitch.hidden = alone && !bibRaw && !bibLostEntries(); bibNew.hidden = alone
   toolIcon(bibNew, 'editor.newEntry', 'new'); bibNew.disabled = !editable
   const projectBib = bib && !tplName && !!docProject && !!activeFile && !window.changeSession // Zotero writes go live, past a change package
   const zlink = projectBib ? window.projectZoteroLink?.(docProject, activeFile) : null
-  bibZoteroAdd.hidden = !(projectBib && !zlink) && !(bib && tplName) // a linked .bib mirrors Zotero: items are added there
+  bibZoteroAdd.hidden = !(bib && tplName)
   if (!bibZoteroAdd.hidden) {
     toolIcon(bibZoteroAdd, 'zotero.importCitation', 'zotero')
     bibZoteroAdd.disabled = !editable
   }
-  toolIcon(bibLookup, 'cite.title', 'lookup'); bibLookup.disabled = !editable; bibLookup.hidden = !tplName && !!window.projectZoteroLink?.(docProject, activeFile) // also in a proposal, which cannot change a Zotero mirror
+  toolIcon(bibLookup, 'cite.title', 'lookup'); bibLookup.disabled = !editable; bibLookup.hidden = alone || !tplName && !!window.projectZoteroLink?.(docProject, activeFile)
   bibSync.hidden = bibZoteroMenu.hidden = !zlink
   if (zlink) {
     const busy = !!window.isZoteroSyncing?.(docProject, activeFile)
@@ -805,16 +956,24 @@ function syncFileToolbar(ext) {
 }
 window.paintFileExtras = paintFileExtras
 window.syncZoteroToolbarState = () => syncFileToolbar((tplName || tabName(activeFile)).split('.').pop().toLowerCase())
-window.refreshBibAfterSync = (selectKey = '') => {
+window.bibFollowCursor = () => { // a click on an entry in the preview shows that source
+  if (bibRaw || bibPanel.hidden) return
+  const at = cm.state.selection.main.head, idx = parseBib(getT()).findIndex(e => e.from <= at && at <= e.to)
+  if (idx < 0 || idx === bibSelected) return
+  bibSelected = idx; bibSource = null; paintBib(); if (srcOn) paintSources()
+}
+window.refreshBibAfterSync = (selectKey = '', at = -1) => { // at: its place in the file, when the key stands there twice
   bibUsageAt = 0
   if (selectKey) {
-    const idx = parseBib(getT()).findIndex(e => e.key === selectKey)
+    const entries = parseBib(getT()), idx = entries[at]?.key === selectKey ? at : entries.findIndex(e => e.key === selectKey)
     if (idx >= 0) bibSelected = idx
   }
   bibSource = null
   paintBib()
   window.syncZoteroToolbarState?.()
+  if (srcOn) paintSources() // marks the row of the entry
 }
+const bibShown = () => bibAlone() && !bibRaw && /\.bib$/i.test(activeFile) ? activeFile + '|' + bibSelected : ''
 new MutationObserver(() => { paintCsv(); paintFileExtras() }).observe($('tabs'), { childList: true })
 new MutationObserver(() => { paintCsv(); paintFileExtras() }).observe($('title'), { childList: true })
 new MutationObserver(() => { paintCsv(); paintFileExtras() }).observe(cm.contentDOM, { attributes: true, attributeFilter: ['contenteditable'] })

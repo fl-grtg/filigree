@@ -199,7 +199,7 @@ test('failed and skipped compiles release cursor navigation without following th
   const { c, render, previewEl } = renderContext()
   previewEl.querySelector = () => ({})
   const followed = []
-  Object.assign(c, { cm: { state: { doc: {} } }, SYNC_MS: 40, setTimeout: fn => fn(), syncToPv: () => followed.push(1) })
+  Object.assign(c, { cm: { state: { doc: {} } }, SYNC_MS: 40, setTimeout: fn => fn(), bibShown: () => '', syncToPv: () => followed.push(1) })
   vm.runInContext(settings.slice(settings.indexOf('let syncOn ='), settings.indexOf('const SCROLL_LEAD_MS')), c)
   for (const compile of [async () => { throw Object.assign(new Error('unclosed bracket'), { diags: [] }) }, async () => ({ skip: true })]) {
     c.pvCall = compile

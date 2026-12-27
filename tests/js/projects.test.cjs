@@ -13,6 +13,7 @@ function setup(extra = {}) {
     loadProjectFiles: async () => true, fileUrl: (path, project = 'p') => '/api/projects/' + project + '/files/' + path, docFolder: '',
     refTo: path => path, sidebar: async () => {}, sidebarFresh: async () => {}, t: x => x, toast: () => {}, tabRemapEntry: () => {}, tabRemapPrefix: () => {}, ...extra })
   vm.runInContext(source, c)
+  c.sidebarRowOf = async () => null // no sidebar here: the dialog asks
   return c
 }
 
@@ -29,7 +30,7 @@ test('a new project file opens under the normalized server path', async () => {
 
 test('deleting a missing file reports the race without issuing a write', async () => {
   let writes = 0, message
-  const c = setup({ ask: async () => true, toast: value => { message = value },
+  const c = setup({ srcProject: '', ask: async () => true, toast: value => { message = value },
     api: async method => { if (method !== 'GET') writes++; return { files: [] } } })
   await c.deleteProjectEntry({ id: 'p' }, 'gone.typ')
   assert.equal(writes, 0)
@@ -40,7 +41,7 @@ test('deleting a missing file reports the race without issuing a write', async (
 
 test('deleting a file trashes the version the list shows', async () => {
   const calls = []
-  const c = setup({ ask: async () => true, queueRender: () => {}, api: async (method, url) => { calls.push([method, url]); return { files: [{ path: 'img/a.png', version: 'v7' }] } } })
+  const c = setup({ srcProject: '', ask: async () => true, queueRender: () => {}, api: async (method, url) => { calls.push([method, url]); return { files: [{ path: 'img/a.png', version: 'v7' }] } } })
   await c.deleteProjectEntry({ id: 'p' }, 'img/a.png')
   assert.deepEqual(calls.map(x => x.join(' ')), ['GET /api/projects/p/files', 'DELETE /api/projects/p/files/img/a.png?version=v7'])
 })
@@ -228,7 +229,7 @@ test('project tabs list only what was opened: documents and project files', () =
   const fn = files.slice(files.indexOf('function projectTabEntry('), files.indexOf('const tabErrs'))
   const c = setup({ window: {}, projects: [{ id: 'p', documents: [{ id: 'd' }, { id: 'other' }],
     files: [{ path: 'image.png' }, { path: 'data/data.csv' }, { path: 'closed.png' }] }],
-    lastFiles: [{ path: 'image.png' }, { path: 'closed.png' }], tabName: k => k })
+    lastFiles: [{ path: 'image.png' }, { path: 'closed.png' }], tabName: k => k, bibShut: () => false })
   vm.runInContext(fn, c)
   vm.runInContext("openTabs = ['d:d', 'd:other', 'f:image.png', 'f:data/data.csv', 'r:unused.typ', 'f:gone.png', 'f:d/image.png']", c)
   assert.deepEqual(Array.from(c.tabItems()), ['', '@doc/other', 'image.png', 'data/data.csv'])
@@ -325,7 +326,7 @@ test('empty trash sends one bulk request for twelve entries and never opens a do
   const c = vm.createContext({ $: id => { if (!nodes.has(id)) nodes.set(id, node()); return nodes.get(id) },
     el: node, icoBtn: node, t: key => key, kb: () => {}, sidebarDropTarget: () => {}, sidebarDrag: () => {},
     secShut: new Set(), docId: 'active', activeFile: '', ICO_UNDO: '', ICO_TRASH: '', ICO_MORE: '',
-    searchOn: () => false, searchFilters: {}, searchFold: new Set(), searchEmpty: node,
+    TRASH_KINDS: new Set(), searchOn: () => false, searchFilters: {}, searchFold: new Set(), searchEmpty: node,
     searchMatch: () => false, searchContent: () => 0, searchTextEl: (cls, text) => node(cls, text),
     searchHitBadge: () => {}, searchFindQ: () => '', findWith: () => {},
     ask: async () => true, sidebar: async () => {}, reanchorSideMenu: () => {}, closeView: () => assert.fail('active document must stay open'),
@@ -395,6 +396,7 @@ test('opening a project swaps the full sidebar for its panel, going home brings 
   c.requestAnimationFrame = f => f()
   c.searchOn = () => c.searching
   c.syncProjectComments = id => { c.review = id }
+  c.syncSources = () => {}
   vm.runInContext(fn + '; globalThis.sync = syncWs; globalThis.shown = () => wsShown', c)
   const open = (doc, project, file = '') => { c.docId = doc; c.docProject = project; c.activeFile = file; c.sync() }
 
@@ -656,12 +658,13 @@ test('welcome recent lists projects only and pins whole projects above newer one
 test('tabKind gives every project document tab the typ badge', () => {
   const files = readFileSync('web/js/80-files-images.js', 'utf8')
   const line = files.slice(files.indexOf('const tabKind ='), files.indexOf('\n', files.indexOf('const tabKind =')))
-  const c = vm.createContext({})
+  const c = vm.createContext({ isSourceTab: k => k.startsWith('@source/') })
   vm.runInContext(line + '\nglobalThis.tabKind = tabKind', c)
   assert.equal(c.tabKind(''), 'typ')
   assert.equal(c.tabKind('@doc/abc123'), 'typ')
   assert.equal(c.tabKind('@proposal-doc/d_1.typ'), 'typ')
   assert.equal(c.tabKind('img/fig.png'), 'png')
+  assert.equal(c.tabKind('@source/s_1'), 'pdf')
   assert.equal(c.tabKind('README'), '')
 })
 

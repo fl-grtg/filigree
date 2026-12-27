@@ -21,14 +21,14 @@
 #cm .cm-editor { height: 100%; }
 #cm .cm-editor.cm-focused { outline: none; }
 /* Lengths in the text lines and their gutter are PX: they go with the editor font size, not with the interface size. */
-#cmWrap .cm-content { font: var(--ed)/var(--lh) var(--mono); color: var(--text); caret-color: var(--acc); }
-#cmWrap .cm-line { padding: 0 10PX 0 6PX; }
-#cmWrap .cm-cursor { border-left-color: var(--acc); border-left-width: 2PX; }
-#cmWrap .cm-selectionBackground { background: var(--acc-soft) !important; }
-#cmWrap .cm-focused .cm-selectionBackground { background: color-mix(in srgb, var(--acc) 24%, transparent) !important; }
+:is(#cmWrap, .bibCm) .cm-content { font: var(--ed)/var(--lh) var(--mono); color: var(--text); caret-color: var(--acc); }
+:is(#cmWrap, .bibCm) .cm-line { padding: 0 10PX 0 6PX; }
+:is(#cmWrap, .bibCm) .cm-cursor { border-left-color: var(--acc); border-left-width: 2PX; }
+:is(#cmWrap, .bibCm) .cm-selectionBackground { background: var(--acc-soft) !important; }
+:is(#cmWrap, .bibCm) .cm-focused .cm-selectionBackground { background: color-mix(in srgb, var(--acc) 24%, transparent) !important; }
 #cmWrap .cm-activeLine { background: var(--hover); }
-#cmWrap .cm-gutters { background: var(--editor); border: 0; color: var(--faint); }
-#cmWrap .cm-lineNumbers .cm-gutterElement { min-width: 64PX; padding: 0 12PX 0 16PX; font: 11.5PX var(--mono); line-height: var(--lh); text-align: right; }
+:is(#cmWrap, .bibCm) .cm-gutters { background: var(--editor); border: 0; color: var(--faint); }
+:is(#cmWrap, .bibCm) .cm-lineNumbers .cm-gutterElement { min-width: 64PX; padding: 0 12PX 0 16PX; font: 11.5PX var(--mono); line-height: var(--lh); text-align: right; }
 #cmWrap .cm-scroller::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; } /* compact rail on both axes */
 #cmWrap .cm-scroller::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 6px; }
 #cmWrap .cm-scroller::-webkit-scrollbar-track, #cmWrap .cm-scroller::-webkit-scrollbar-track-piece, #cmWrap .cm-scroller::-webkit-scrollbar-corner { background: transparent; }
@@ -44,12 +44,12 @@
 #cmWrap .cm-foldGutter .foldMk:hover { background: var(--hover); color: var(--text); opacity: 1; }
 @media (hover: none) { #cmWrap .cm-foldGutter .foldMk { opacity: 1; } } /* touch: no hover-reveal, always show */
 #cmWrap .cm-foldPlaceholder { background: var(--hover); color: var(--sub); border: 1PX solid var(--line-2); border-radius: 4PX; padding: 0 6PX; margin: 0 4PX; font-size: 11PX; }
-#cmWrap .cm-tooltip { border: 1px solid var(--line-2); border-radius: var(--r-md); box-shadow: var(--sh-pop); overflow: hidden; background: var(--card); }
+:is(#cmWrap, .bibCm) .cm-tooltip { border: 1px solid var(--line-2); border-radius: var(--r-md); box-shadow: var(--sh-pop); overflow: hidden; background: var(--card); }
 #cmWrap.cardOpen .cm-tooltip-hover { display: none !important; } /* an open inline card wins: never two floating cards at once */
 #cmWrap:has(.cm-tooltip-autocomplete) .cm-tooltip-hover { display: none; }
 body:has(#cmWrap .cm-tooltip-hover) > .typ-hover.err { display: none; }
 body:has(#split.drag, #sideSplit.drag, #wsSplit.drag, #vsplit.drag) { -webkit-user-select: none; user-select: none; }
-body:has(#split.drag, #sideSplit.drag, #wsSplit.drag, #vsplit.drag) :is(:is(#pop, #pvCard), .mbox, .cm-tooltip-hover, .typ-hover) { display: none !important; }
+body:has(#split.drag, #sideSplit.drag, #wsSplit.drag, #vsplit.drag) :is(:is(#pop, #pvCard, #srcCard), .mbox, .cm-tooltip-hover, .typ-hover) { display: none !important; }
 #cmWrap .citeOffer {
   position: absolute; z-index: 6; display: flex; align-items: center; gap: 7px; min-height: 28px; padding: 3px 7px 3px 9px;
   border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--card); color: var(--text); box-shadow: var(--sh-pop);
@@ -62,18 +62,18 @@ body:has(#split.drag, #sideSplit.drag, #wsSplit.drag, #vsplit.drag) :is(:is(#pop
 .citeOffer.busy { color: var(--sub); cursor: progress; }
 .citeOffer.busy kbd { display: none; }
 @media (hover: none) { #cmWrap .citeOffer { min-height: 38px; padding-inline: 12px; } .citeOffer kbd { display: none; } }
-#cmWrap .cm-tooltip-autocomplete { border-radius: var(--r-xs); box-shadow: 0 3px 12px #0002; }
-#cmWrap .cm-tooltip-autocomplete > ul {
+:is(#cmWrap, .bibCm) .cm-tooltip-autocomplete { border-radius: var(--r-xs); box-shadow: 0 3px 12px #0002; }
+:is(#cmWrap, .bibCm) .cm-tooltip-autocomplete > ul {
   min-width: min(166px, 90vw); max-width: min(370px, 90vw); max-height: min(244px, 40vh);
   padding: 2px; font: 400 12.5px/16px var(--mono); scrollbar-width: thin; overscroll-behavior: contain;
 }
-#cmWrap .cm-tooltip-autocomplete > ul:has(li:nth-child(2)) { min-width: min(260px, 90vw); }
-#cmWrap .cm-tooltip-autocomplete li {
+:is(#cmWrap, .bibCm) .cm-tooltip-autocomplete > ul:has(li:nth-child(2)) { min-width: min(260px, 90vw); }
+:is(#cmWrap, .bibCm) .cm-tooltip-autocomplete li {
   display: flex; align-items: center; gap: 6px; min-height: 20px; padding: 2px 6px;
   color: var(--text); border-radius: 3px;
 }
-#cmWrap .cm-tooltip-autocomplete li:hover { background: var(--hover); }
-#cmWrap .cm-tooltip-autocomplete ul li[aria-selected] { background: color-mix(in srgb, var(--acc) 20%, var(--card)); color: var(--text); }
+:is(#cmWrap, .bibCm) .cm-tooltip-autocomplete li:hover { background: var(--hover); }
+:is(#cmWrap, .bibCm) .cm-tooltip-autocomplete ul li[aria-selected] { background: color-mix(in srgb, var(--acc) 20%, var(--card)); color: var(--text); }
 #cmWrap .cm-completionLabel, #cmWrap .cm-completionDetail { overflow: hidden; text-overflow: ellipsis; }
 #cmWrap .cm-completionLabel { flex-shrink: 0; max-width: calc(100% - 24px); }
 #cmWrap [aria-selected] .cm-completionLabel { white-space: normal; overflow-wrap: anywhere; }
@@ -105,6 +105,7 @@ body:has(#split.drag, #sideSplit.drag, #wsSplit.drag, #vsplit.drag) :is(:is(#pop
 #cmWrap .cm-completionIcon-file { color: var(--faint); }
 .typ-hover { max-width: 280px; padding: 9px 12px; font: 12.5px/1.55 var(--ui); color: var(--text); white-space: pre-line; }
 .typ-hover.full { max-width: 320px; }
+.typ-hover.full > div + div { margin-top: 6px; }
 .typ-hover b { font-weight: 650; }
 .typ-hover.err {
   position: fixed; z-index: 90; width: max-content; max-width: min(380px, calc(100vw - 16px));
@@ -195,6 +196,92 @@ body:has(#split.drag, #sideSplit.drag, #wsSplit.drag, #vsplit.drag) :is(:is(#pop
 
 .bibEditor { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--editor); container-type: inline-size; }
 .bibBody { flex: 1; min-height: 0; display: grid; grid-template-columns: min(46%, 185px + 7%) minmax(0, 1fr); }
+.bibBody.alone { grid-template-columns: minmax(0, 1fr); }
+.bibBody.alone .bibFormInner { margin: 0 auto; }
+/* One source: its title and people, then a quiet list. Boxes appear only where one points or types */
+.alone .bibForm { padding: 9vh clamp(20px, 6cqi, 48px) 48px; }
+.alone .bibFormInner { max-width: 580px; }
+.bibSheet { color: var(--sub); font-size: 13.5px; line-height: 1.6; overflow-wrap: anywhere; }
+.bibSheet :is(h2, p) { margin: 0; }
+.bibSheet button { min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; color: inherit; font: inherit; }
+.bibSheet button:not(:disabled):hover { color: var(--text); }
+.bibSheet button:disabled { opacity: 1; cursor: default; }
+.bibSheet .bibKind { color: var(--faint); font-size: 11px; font-weight: 600; letter-spacing: .05em; text-align: left; text-transform: uppercase; }
+.bibTitle { margin: 4px 0 0 -8px !important; color: var(--text); font-size: 22px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; }
+.bibNames { margin: 5px 0 0 -7px !important; color: var(--text); font-size: 15px; }
+.bibIn { font-style: italic; }
+.bibWhere, .bibRest { display: flex; flex-wrap: wrap; gap: 2px 3px; margin-left: -6px !important; }
+.bibWhere:not(:empty) { margin-top: 1px !important; }
+.bibRest:not(:empty) { margin-top: 10px; }
+.bibName { margin-right: 5px; color: var(--faint); }
+.bibFoot { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 3px; margin: 24px 0 0 -6px; color: var(--faint); font-size: 12.5px; }
+.bibSheet :is(.bibMore, .bibKind, .bibFile, .bibCited) { padding: 2px 6px; border-radius: 6px; transition: background-color .12s; }
+.bibSheet .bibMore { color: var(--faint); }
+.bibMore::before { content: "+"; margin-right: 5px; }
+.bibSheet .bibMore[hidden] { display: none; }
+.bibOpen svg { width: 13px; height: 13px; }
+.bibPiece { outline: none; color: var(--text); }
+/* It reads as plain text. Once the pointer or the cursor is there, every piece one can write in shows its ground; nothing moves */
+.bibSheet.edits :is(.bibPart, .bibTitle, .bibNames) { max-width: 100%; border-radius: 6px; cursor: text; transition: background-color .12s; }
+.bibSheet.edits:is(:hover, :focus-within) :is(.bibPart, .bibTitle, .bibNames, .bibMore, .bibKind, .bibFile, .bibCited):not(:disabled) { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.bibSheet .bibPart { display: inline-flex; align-items: baseline; padding: 2px 6px; }
+.bibSheet .bibTitle { width: fit-content; padding: 3px 8px; }
+.bibSheet .bibNames { width: fit-content; padding: 2px 7px; }
+.bibSheet.edits :is(.bibPart, .bibTitle, .bibNames, .bibMore, .bibKind, .bibFile, .bibCited):is(:hover, [aria-expanded="true"]):not(:disabled) { background: color-mix(in srgb, var(--text) 10%, transparent); }
+.bibSheet.edits :is(.bibPart, .bibTitle, .bibNames):focus-within { background: color-mix(in srgb, var(--text) 10%, transparent); }
+.bibSheet.edits :is(.bibPart, .bibTitle, .bibNames):has(.wrong) { box-shadow: 0 0 0 1.5px var(--danger); }
+.bibPart .bibPiece { min-width: 0; }
+.bibPiece:empty { display: inline-block; }
+.bibPiece:empty::before { content: attr(data-empty); color: var(--faint); font-style: normal; font-weight: 400; }
+.bibPart:has(.bibPiece:empty) .bibName { display: none; }
+.bibKey .bibPiece { color: inherit; }
+.bibBlanks { display: flex; flex-wrap: wrap; gap: 3px; margin: 14px 0 0 -6px; }
+.bibBlanks:empty { display: none; }
+.bibBlanks .bibPart::before { content: "+"; margin-right: 5px; color: var(--faint); }
+.bibBlanks .bibPart:has(.bibPiece:not(:empty))::before { display: none; }
+.bibSheet .bibKind { display: inline-flex; align-items: center; gap: 3px; margin-left: -6px; }
+.bibKind svg { width: 11px; height: 11px; }
+.bibKind:disabled svg { display: none; }
+/* A part a proposal changes */
+.bibSheet .bib-proposed:is(.bibKind, :has(.bibPiece:empty)) { background: color-mix(in srgb, var(--suggestion) 18%, transparent) !important; }
+.bibSteps { display: inline-flex; align-items: center; gap: 2px; color: var(--sub); font-size: 12px; font-variant-numeric: tabular-nums; }
+.srcBar .ibtn.on { background: color-mix(in srgb, var(--suggestion) 18%, transparent); color: var(--suggestion); }
+/* A part with a comment, as in the text; the sign opens it */
+::highlight(bib-note) { background-color: rgba(255, 196, 0, .26); }
+::highlight(bib-change) { background-color: color-mix(in srgb, var(--suggestion) 22%, transparent); }
+::highlight(bib-note-over) { background-color: rgba(255, 196, 0, .22); }
+::highlight(bib-change-over) { background-color: color-mix(in srgb, var(--suggestion) 18%, transparent); }
+.overMark, .overMark .bibSheet :is(.bibPart, .bibTitle, .bibNames, .bibPiece), .overMark .cm-content { cursor: pointer !important; }
+.bibTip { position: fixed; z-index: 500; max-width: 340px; border: 1px solid var(--line-2); border-radius: var(--r-md); background: var(--card); box-shadow: var(--sh-pop); overflow-wrap: anywhere; pointer-events: none; }
+.bibTip s { color: var(--faint); }
+.bibTip .hvNew { color: var(--suggestion); }
+.bibCm .bibAltered { background: color-mix(in srgb, var(--suggestion) 18%, transparent); cursor: pointer; }
+.bibCm .bibNoted { background: rgba(255, 196, 0, .24); box-shadow: inset 0 -1.5px 0 rgba(212, 160, 23, .45); cursor: pointer; }
+.srcBar .ibtn svg { overflow: visible; }
+.bibOpen { display: inline-flex; align-self: center; margin-left: 5px; color: var(--faint); }
+.bibOpen:hover { color: var(--text); }
+.bibSheet .bibWrong:empty { display: none; }
+.bibForm:has(> .bibFormInner > .bibCm) { padding: 0; }
+.alone .bibFormInner:has(> .bibCm) { display: flex; flex-direction: column; max-width: none; min-height: 100%; }
+.bibCm { flex: 1; padding-top: 12px; }
+.bibCm .cm-editor.cm-focused { outline: none; }
+.bibCm .tyFn { color: var(--tok-func); }
+.bibCm .tyKey { color: var(--tok-prop); }
+.bibCm .tyMark { color: var(--faint); }
+.bibCm .cm-errLine { background: var(--danger-soft); box-shadow: inset 2px 0 var(--danger); }
+.bibCmFoot { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.bibCmFoot[hidden] { display: none; }
+.bibCmFoot .bibWrong { min-width: 0; min-height: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bibState { min-width: 0; }
+.srcBar.bibBar { grid-template-columns: minmax(0, 1fr) auto; }
+.srcBar .bibCmFoot .btn { flex: none; min-width: 0; height: 26px; padding: 0 8px; font-size: 12.5px; }
+.bibFooter button.btn { color: var(--text); }
+.bibFooter button.btn:not(:disabled):is(:hover, :active) { background: var(--hover); color: var(--text); }
+.bibFooter button.btn.primary { background: var(--ink); color: var(--on-ink); }
+.bibFooter button.btn.primary:not(:disabled):is(:hover, :active) { background: var(--ink); color: var(--on-ink); }
+.bibWrong { min-height: 1.5em; margin: 12px 0 0; color: var(--danger); font-size: 12.5px; }
+.bibLocked { margin: 0 0 14px; color: var(--sub); font-size: 12.5px; }
+.bibAsText { margin-right: auto; }
 .bibList { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--line); background: var(--panel); }
 .bibListSearch { position: relative; flex: none; padding: 10px 8px 8px; }
 .bibListSearch::after {
@@ -202,13 +289,21 @@ body:has(#split.drag, #sideSplit.drag, #wsSplit.drag, #vsplit.drag) :is(:is(#pop
   background: linear-gradient(var(--panel), transparent); opacity: var(--fade, 0); transition: opacity .12s linear;
 }
 .bibList .bibInlineAdd { width: auto; margin: 6px 8px 10px; }
-.bibList input[type=search] { width: 100%; min-width: 0; min-height: 32px; margin: 0; padding: 6px 9px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--field); }
+.bibList input[type=search] { width: 100%; min-width: 0; min-height: 32px; margin: 0; padding: 6px 9px; border: 1px solid transparent; border-radius: var(--r-sm); background: var(--hover); }
+.bibList input[type=search]:focus { border-color: var(--acc); background: var(--field); }
 .bibEntries { display: grid; grid-auto-rows: max-content; overflow: auto; gap: 2px; padding: 0 8px 10px; }
 .bibList button.bibEntry { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'key usage' 'title type'; column-gap: 8px; row-gap: 2px; width: 100%; margin: 0; padding: 8px 9px; border: 0; border-radius: var(--r-sm); color: var(--sub); background: transparent; box-shadow: none; text-align: left; }
 .bibList button.bibEntry:hover { background: var(--hover); }
 .bibList button.bibEntry.on { background: var(--sel); color: var(--text); box-shadow: none; }
 .bibList button.bibEntry:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
 .bibList button.bibEntry:focus:not(:focus-visible) { outline: none; }
+.bibRow { position: relative; min-width: 0; }
+.bibRow[hidden] { display: none; }
+.bibRow .srcAct { position: absolute; top: calc(50% - 13px); right: 6px; opacity: 0; }
+.bibRow:is(:hover, :has(:focus-visible), :has([aria-expanded="true"])) .srcAct { opacity: 1; }
+.bibRow:has(.srcAct):is(:hover, :has(:focus-visible), :has([aria-expanded="true"])) :is(.bibEntryUsage, .bibEntryType) { visibility: hidden; }
+.touch-input .bibRow .srcAct { top: calc(50% - 19px); right: 0; opacity: 1; }
+.touch-input .bibRow:has(.srcAct) button.bibEntry { padding-right: 42px; }
 .bibEntryKey { grid-area: key; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12px var(--mono); color: var(--text); }
 .bibEntryUsage { grid-area: usage; justify-self: end; color: var(--sub); font: 500 10.5px var(--mono); line-height: 1.35; }
 .bibEntryUsage.zero { color: var(--faint); opacity: .58; }
@@ -258,7 +353,7 @@ body:has(#split.drag, #sideSplit.drag, #wsSplit.drag, #vsplit.drag) :is(:is(#pop
 .bibFieldPrompt .bibInlineAdd { margin: 0 0 12px; }
 .bibAddField { width: 30px; height: 30px; padding: 0; }
 .bibExtraFields { margin-top: 2px; }
-.bibFooter { display: flex; padding-top: 12px; border-top: 1px solid var(--line); }
+.bibFooter { display: flex; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 .bibFooter button { background: transparent; color: var(--danger); border-color: var(--line-2); box-shadow: none; }
 .bibFooter button:not(:disabled):hover { background: var(--danger-soft); color: var(--danger); }
 .bibFooter button:not(:disabled):active { background: var(--danger-soft); color: var(--danger); filter: brightness(.94); }
@@ -280,7 +375,7 @@ body:has(#split.drag, #sideSplit.drag, #wsSplit.drag, #vsplit.drag) :is(:is(#pop
 #suggestionToggle.on { color: var(--suggestion); background: color-mix(in srgb, var(--suggestion) 18%, transparent); }
 #tools #suggestionToggle.on:hover { color: var(--suggestion); background: color-mix(in srgb, var(--suggestion) 28%, transparent); }
 #tools #suggestionToggle.on:active { color: var(--suggestion); background: color-mix(in srgb, var(--suggestion) 36%, transparent); }
-:is(#pop, #pvCard) pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+:is(#pop, #pvCard, #srcCard) pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 #cmWrap .cm-draft-change { cursor: text; }
 .suggestionDeleted { text-decoration: line-through; text-decoration-color: rgba(149, 96, 213, .75); text-decoration-thickness: 1px; color: var(--sub); }
@@ -302,6 +397,7 @@ aside .has-proposal > .fhd.project > b { flex: 0 1 auto; }
 aside .has-proposal > .fhd.project:not(:hover, :focus-within, .menu-open) > .mini:not(.pinned) { display: none; }
 aside .fhd.project > .package-caption { flex: 0 1000 auto; min-width: 44px; margin: 0 auto 0 4px; padding: 0; font-size: inherit; font-weight: 500; letter-spacing: 0; text-transform: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .package-file .t, .package-modified .t { color: var(--suggestion); }
+.package-count { flex: none; margin-left: auto; font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
 aside .doc .package-accept-action { visibility: visible; }
 .package-tools button.on { background: color-mix(in srgb, var(--suggestion) 20%, transparent); color: var(--suggestion); }
 

@@ -94,6 +94,7 @@ function threadEditorRange(th) {
     const fallback = posOfLine(getT(), th.anchor)
     return clamp({ from: th.a ?? fallback, to: th.b ?? th.a ?? fallback })
   }
+  if (window.sourceNotes?.()) return clamp(window.sourceNoteRange({ from: th.a ?? 0, to: th.b ?? th.a ?? 0 }))
   return clamp({ from: sourceToEditor(th.a ?? posOfLine(shadow, th.anchor)),
     to: sourceToEditor(th.b ?? th.a ?? posOfLine(shadow, th.anchor), true) })
 }

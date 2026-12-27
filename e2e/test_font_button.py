@@ -45,12 +45,11 @@ def test_font_button_shows_only_in_source_views(page):
         page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text=name).click()
         expect(page.locator('#title')).to_have_text(name)
 
-    open_file('sources.bib')
+    page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='sources.bib').click()
+    page.locator('.srcRow[data-key="key"]').click()
+    expect(page.locator('#title')).to_have_text('Writing')
     expect(page.locator('#fontBtn')).to_be_hidden()
-    page.locator('#tools button[aria-label="Source"]:visible').click()
-    expect(page.locator('#fontBtn')).to_be_visible()
-    page.locator('#tools button[aria-label="Entries"]').click()
-    expect(page.locator('#fontBtn')).to_be_hidden()
+    page.locator('.sbRail [data-rail="ws"]').click()
 
     open_file('data.csv')
     expect(page.locator('#fontBtn')).to_be_hidden()

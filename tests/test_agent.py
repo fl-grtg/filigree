@@ -326,7 +326,9 @@ def test_comment_validates_anchors_and_search_finds_file_names(solo):
     assert a.fail("comment", path="/Report/Notes", text="x", quote="nope")["code"] == "bad_request"
     assert a.fail("comment", path="/Report/Notes", text="x", line=99)["code"] == "bad_request"
     cid = a("comment", path="/Report/Notes", text="ok", line=2)["id"]
-    assert a.fail("comment", path="/Report/Notes", text="edit?", id=cid)["code"] == "bad_request"
+    assert a.fail("comment", path="/Report/Notes", text="edit?", id=cid, line=1)["code"] == "bad_request"
+    a("comment", path="/Report/Notes", text="edited", id=cid)
+    assert [t["text"] for t in a("read", path="/Report/Notes")["comments"]] == ["edited"]
     a("write", path="/Report/lib/helper.typ", content="#let h = 1")
     assert {"path": "/Report/lib/helper.typ", "kind": "file", "count": 0, "line": 0, "snippet": ""} in a("search", query="helper")["hits"]
     assert a.fail("search", query="helper", kind="bogus")["code"] == "bad_request"

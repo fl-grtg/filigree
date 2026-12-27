@@ -214,6 +214,7 @@
       if (list.length) list = [{ quick: list }, SEP]
       list.push(quickItem({ icon: document.querySelector('.qIco').outerHTML }))
       list.push(it(t('menu.find'), function () { scRun('find') }, { icon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h12l-3-3M14 11H2l3 3"/></svg>' }))
+      if (!$('srcSide').hidden) list.push(it(t('sources.title'), function () { window.setSide(false, false, 'sources') }, { icon: $('srcRail').querySelector('svg').outerHTML }))
       list.push(SEP)
     }
     list.push(it(t('shell.menuFile'), null, { icon: $('fmtDoc').querySelector('svg').outerHTML, submenu: function () {
@@ -356,6 +357,19 @@
       focusItem(0)
       return
     }
+    if (parent !== menu) { // one level deeper takes the place of the list, with a way back
+      var before = Array.from(submenu.children), wide = submenu.offsetWidth, old = submenu.style.top, at = button.getBoundingClientRect().top, scroll = button.parentNode.scrollTop, back = document.createElement('button')
+      back.type = 'button'; back.className = 'mBack'; back.setAttribute('role', 'menuitem'); back.innerHTML = '<span class="arrow" aria-hidden="true">' + ARROW_ICON + '</span><span class="lb"></span>'
+      back.lastChild.textContent = d.label
+      back.onclick = function (e) { e.stopPropagation(); submenu.style.top = old; submenu.replaceChildren.apply(submenu, before); button.parentNode.scrollTop = scroll; button.focus() }
+      submenu.replaceChildren(back)
+      list.forEach(function (item) { paintMenuItem(submenu, item) })
+      submenu.style.width = 'max-content'
+      submenu.style.width = Math.max(wide, submenu.offsetWidth) + 'px'
+      submenu.style.top = Math.max(8, Math.min(at - back.offsetHeight - 8, window.innerHeight - submenu.offsetHeight - 8)) + 'px' // its first row under the pointer, which would close a menu it left
+      focusPanel(submenu, 1)
+      return
+    }
     closeSub(false)
     submenu.replaceChildren()
     submenu.dataset.name = menu.dataset.name || ''
@@ -449,6 +463,13 @@
       panel.appendChild(quick)
       return
     }
+    if (d.scroll) { // a list that may get long
+      var box = document.createElement('div'), edges = function () { box.classList.toggle('moreAbove', box.scrollTop > 1); box.classList.toggle('moreBelow', box.scrollTop + box.clientHeight < box.scrollHeight - 1) }
+      box.className = 'mScroll'; box.onscroll = edges
+      d.scroll.forEach(function (item) { paintMenuItem(panel === menu ? menu : submenu, item) ; box.appendChild((panel === menu ? menu : submenu).lastChild) })
+      panel.appendChild(box); requestAnimationFrame(edges)
+      return
+    }
     if (d.sep) { panel.appendChild(document.createElement('hr')); return }
     if (d.head) { var h = document.createElement('div'); h.className = 'mh'; h.textContent = d.head; panel.appendChild(h); return }
     if (d.slider) { paintMenuRange(panel, d); return }
@@ -499,7 +520,7 @@
         openSub(panel, b, d, !!fine)
       }
       b.addEventListener('pointerenter', function (e) {
-        if (e.pointerType === 'touch' || menu.classList.contains('sheet')) return
+        if (e.pointerType === 'touch' || panel !== menu || menu.classList.contains('sheet')) return
         if (subFor !== b) { subHoverAt = Date.now(); openSub(panel, b, d, false) }
       })
     } else {
@@ -787,11 +808,8 @@
       window.setSide(false, true)
     },
     docs: function () { if (window.mobileLayout.matches) window.setSide(false, false, 'all'); else section('ownH') },
-    review: function () {
-      var side = $('reviewSide')
-      if (!side || side.hidden) { if (window.toast) window.toast(t('shell.wsNone')); return }
-      window.setSide(false, false, 'review')
-    },
+    review: function () { projectPanel('review') },
+    sources: function () { projectPanel('sources') },
     modules: function () { window.setSide(false, false, 'modules') },
     trash: function () { window.setSide(false, false, 'trash') },
     theme: function () { setTheme(effective() === 'dark' ? 'light' : 'dark') },
@@ -817,6 +835,11 @@
       place(av, 'left')
       focusItem(0)
     }
+  }
+  function projectPanel(name) { // both exist only for members of an open project
+    var side = $('reviewSide')
+    if (!side || side.hidden) { if (window.toast) window.toast(t('shell.wsNone')); return }
+    window.setSide(false, false, name)
   }
   document.querySelectorAll('[data-rail]').forEach(function (b) {
     b.addEventListener('click', function (e) {

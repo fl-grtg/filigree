@@ -58,7 +58,7 @@ def test_one_field_finds_every_kind_by_keyboard(page):
     page.keyboard.type("turing numbers")
     expect(selected).to_contain_text("On Computable Numbers")
     page.keyboard.press("Enter")
-    expect(page.locator(".bibEntry.on")).to_contain_text("turing1937")
+    expect(page.locator(".bibKey .bibPiece")).to_have_text("turing1937")
 
     page.keyboard.press("ControlOrMeta+K")  # the way back: the files used last come first
     expect(page.locator(".quickOpen .navGroup").first).to_have_text("Recent")
@@ -89,6 +89,7 @@ def test_commands_come_from_the_menus_with_their_shortcuts(page):
 
     page.locator('#menubar [data-menu="edit"]').click()
     page.locator("#menu button", has_text="Quick search").click()
+    expect(page.get_by_role("combobox", name="Quick search")).to_be_focused()
     page.keyboard.type("Measured")
     page.keyboard.press("ArrowUp")  # the last row: search the texts, as Ctrl+K did before
     page.keyboard.press("Enter")
