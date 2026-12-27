@@ -24,6 +24,9 @@
   "draftMode": "Modalità suggerimenti",
   "commentCountOne": "1 commento",
   "commentCountMany": "{n} commenti",
+  "markCountOne": "1 evidenziazione",
+  "markCountMany": "{n} evidenziazioni",
+  "acceptMark": "Accetta evidenziazione",
   "discardConfirm": "Scartare tutte le modifiche e i commenti non inviati?",
   "draftBadge": "Bozza"
 }

@@ -1,8 +1,8 @@
 async function paintImageFile(name) {
   let imageFile = $('imageFile')
   if (!imageFile) { imageFile = el('div', 'imageFile'); imageFile.id = 'imageFile'; $('editWrap').appendChild(imageFile) }
-  const pdf = /\.pdf$/i.test(name), font = FONT_EXT.test(name)
-  const on = !!docId && !!activeFile && !tplName && (pdf || font || /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico)$/i.test(name))
+  const font = FONT_EXT.test(name)
+  const on = !!docId && !!activeFile && !tplName && (font || /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico)$/i.test(name))
   imageFile.hidden = !on
   const clear = () => {
     if (imageFile.dataset.url) URL.revokeObjectURL(imageFile.dataset.url)
@@ -26,9 +26,8 @@ async function paintImageFile(name) {
   delete imageFile.dataset.failed
   clear()
   imageFile.dataset.key = key
-  const view = el(pdf ? 'embed' : 'img')
-  if (pdf) view.type = 'application/pdf'
-  else view.alt = name
+  const view = el('img')
+  view.alt = name
   view.onerror = () => { if (imageFile.dataset.key === key) { imageFile.dataset.failed = '1'; imageFile.hidden = true; $('cmWrap').hidden = false } }
   try {
     const staged = proposed ? sessionBytes(proposed, session.original || proposed.action === 'delete') : null
@@ -39,11 +38,11 @@ async function paintImageFile(name) {
     if (imageFile.dataset.key !== key) return
     if (font) { await paintFontFile(imageFile, name, bytes, key); return }
     const ext = name.split('.').pop().toLowerCase()
-    const type = pdf ? 'application/pdf' : ({ jpg: 'image/jpeg', jpeg: 'image/jpeg', svg: 'image/svg+xml', ico: 'image/x-icon' }[ext] || 'image/' + ext)
+    const type = { jpg: 'image/jpeg', jpeg: 'image/jpeg', svg: 'image/svg+xml', ico: 'image/x-icon' }[ext] || 'image/' + ext
     imageFile.dataset.url = URL.createObjectURL(new Blob([bytes], { type }))
     view.src = imageFile.dataset.url
     imageFile.replaceChildren(view)
-    if (!pdf) view.addEventListener('load', () => { const fd = $('fdims'); if (fd && activeFile === name && view.naturalWidth) fd.textContent = `${view.naturalWidth} \u00d7 ${view.naturalHeight} px` }) // first load lands after paintFileInfo ran
+    view.addEventListener('load', () => { const fd = $('fdims'); if (fd && activeFile === name && view.naturalWidth) fd.textContent = `${view.naturalWidth} \u00d7 ${view.naturalHeight} px` }) // first load lands after paintFileInfo ran
   } catch (e) { view.onerror() }
 }
 let fontFaceN = 0

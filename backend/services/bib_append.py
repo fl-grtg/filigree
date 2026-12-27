@@ -41,7 +41,7 @@ def valid_text(path: str, raw: bytes) -> str:
     return text
 
 
-def _tail(text: str, entry: str) -> str:
+def tail(text: str, entry: str) -> str:
     """What to append: one empty line before the entry, nothing of the text removed (a co-author's cursor may be there)."""
     if not text.removeprefix("\ufeff").strip() or re.search(r"\n[ \t\r]*\n\Z", text):
         return entry + "\n"
@@ -101,14 +101,14 @@ def _try(project_id: str, user: str, target: str, pick: Pick, room: sync.Room | 
                         check_depth(target)
                     elif seen[target][1] is not None:
                         raise _Moved  # opened since the caller looked
-                    data = (text + _tail(text, entry)).encode("utf-8")
+                    data = (text + tail(text, entry)).encode("utf-8")
                     done["version"] = project_files.put(con, project_id, target, data, backups)
                     quota.check_quota(owner, 0, con)
                     return done, owner
                 if target not in seen or seen[target][1] is not room or room.base != seen[target][0]:
                     raise _Moved
                 quota.check_quota(owner, len(entry.encode("utf-8")) + 3, con)
-                sync.append_text(f"{sync.FILE_ROOM}{project_id}/{target}", room, user, lambda live: _tail(live, entry))
+                sync.append_text(f"{sync.FILE_ROOM}{project_id}/{target}", room, user, lambda live: tail(live, entry))
                 return done, None
         except Exception:
             project_files.undo(backups)

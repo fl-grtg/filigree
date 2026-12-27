@@ -106,7 +106,7 @@ const cmExtensions = [keymap.of([ // first: highest priority before the base def
       if (u.docChanged || u.selectionSet) completeArgument(u)
       if (u.docChanged) fmtSync() // undo/redo buttons follow the history stack
       if (u.docChanged && !applying) onEdit((p, end) => u.changes.mapPos(p, end ? -1 : 1), u.changes, u.startState.doc.length) // start sticks right, end sticks left: typing before/after stays out, edits inside grow
-      if (u.docChanged && window.__booted) { paintCsv(); window.paintFileExtras?.() }
+      if (u.docChanged && window.__booted) { paintCsv(); window.paintFileExtras?.(); window.queueQuoted?.() }
       if (u.docChanged) hideLinkTip() // typing under a pinned preview invalidates it
       if (u.docChanged && findOpen) markFind(false) // recount only: typing beside an open find must not yank the cursor back to a hit
       else if (window.__booted && findOpen && u.startState.facet(EditorView.editable) !== u.state.facet(EditorView.editable)) findActions()
@@ -209,6 +209,7 @@ function followEditorLink(e) {
   const url = pointLink(e.clientX, e.clientY)
   if (url) { e.preventDefault(); window.open(url, '_blank', 'noopener'); return }
   const p = cm.posAtCoords({ x: e.clientX, y: e.clientY })
+  if (p != null && openCitedSource(p)) { e.preventDefault(); return }
   if (p != null && window.navAvailable?.('definition') && (!activeFile || /\.typ$/i.test(activeFile))) {
     const node = CMV.syntaxTree(cm.state).resolveInner(p, -1)
     if (['Ident', 'RefMarker', 'Label', 'Str'].includes(node.name)) {
@@ -397,7 +398,7 @@ function initRanges() { // ranges from quote (once; then mapping keeps them aliv
     }
     if (th._deleted) continue
     const s = window.changeSession
-    const src = th.package_id || !(window.suggestionDraft || s) ? getT() : shadow
+    const src = !th.package_id && window.sourceNotes?.() ? window.sourceNotes().base || '' : th.package_id || !(window.suggestionDraft || s) ? getT() : shadow
     if (th.package_id && th.anchor_quote === '' && th.quote) {
       const file = s?.files.get(sessionKey(sessionCurrent()))
       const matches = file && sessionChangeRanges(file).filter(r => !r.next && r.old.startsWith(th.quote) && lineOf(r.a) === th.anchor)

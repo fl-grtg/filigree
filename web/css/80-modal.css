@@ -228,10 +228,6 @@ body:has(form.vsCard) :is(#menu, #submenu) { z-index: calc(var(--z-modal) + 1); 
 .zoteroStatusMeta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .zoteroStatusMeta b { font-size: 13.5px; color: var(--text); }
 .citePicker { display: flex; flex-direction: column; gap: 10px; margin: 10px 0 0; min-height: 0; }
-.citeTabs { display: flex; gap: 4px; padding: 3px; border-radius: var(--r-md); background: var(--hover); }
-.citeTab { flex: 1; border: 0; background: transparent; color: var(--sub); box-shadow: none; min-height: 30px; padding: 5px 10px; border-radius: var(--r-sm); font-size: 12.5px; font-weight: 500; }
-.citeTab:hover { color: var(--text); }
-.citeTab.on { background: var(--card); color: var(--text); font-weight: 600; box-shadow: var(--sh-1); }
 .citePane { display: flex; flex-direction: column; gap: 8px; min-height: 240px; }
 .citeControls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .citeControls.single { grid-template-columns: 1fr; }
@@ -251,11 +247,9 @@ body:has(form.vsCard) :is(#menu, #submenu) { z-index: calc(var(--z-modal) + 1); 
 .citeLookup { display: flex; gap: 8px; }
 .citeLookup .citeSearch { flex: 1; min-width: 0; }
 .citeLookup .btn { flex: none; min-height: 36px; }
-.citeLookupPane { min-height: 200px; }
+.citeLookupPane { display: flex; flex-direction: column; gap: 8px; }
 .citeResult { display: flex; flex-direction: column; gap: 10px; }
-.citeHint { padding: 6px 2px; color: var(--sub); font-size: 13px; line-height: 1.5; }
-.citeHint p { margin: 0 0 6px; }
-.citeHint .citeFine { color: var(--faint); font-size: 12px; }
+.citeHint { padding: 0 2px; color: var(--faint); font-size: 11.5px; line-height: 1.45; }
 .citeFound { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: var(--r-md); }
 .citeFoundTitle { color: var(--text); font-size: 14px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 .citeFoundMeta { color: var(--sub); font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; }
@@ -275,7 +269,7 @@ body:has(form.vsCard) :is(#menu, #submenu) { z-index: calc(var(--z-modal) + 1); 
 .zoteroBadge:disabled { cursor: default; opacity: 1; }
 .zoteroBadge svg { width: 12px; height: 12px; }
 .zoteroMark { stroke: var(--zotero); stroke-width: 1.7; }
-.doiMark { stroke: var(--acc); stroke-width: 1.35; }
+.doiMark { stroke: var(--acc); stroke-width: 1.25; }
 @keyframes zoteroSpin { to { transform: rotate(360deg); } }
 .fileTools button.spinning .zoteroSpin, .zoteroBadge.spinning .zoteroSpin { transform-origin: 8PX 8PX; animation: zoteroSpin 1s linear infinite; }
 #nav .zoteroBadge.warn, #tools .fileTools button.warn { color: var(--danger); }

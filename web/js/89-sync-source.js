@@ -377,12 +377,14 @@ function pvMathLineHit(line, col) { // cursor inside a block formula -> its rend
 }
 async function pvJumpSrc(src, col) { // preview object -> its file and line/column (switch tabs only when needed)
   const doc = docId, epoch = openN, key = (src && src.key) || ''
+  if (/\.bib$/i.test(key) && bibAlone()) { await openSourceIn(key, posOfLine(cachedText(key), src.line) + Math.max(0, col || 0)); return false }
   if (key !== activeFile) {
     try { if (!await switchTab(key)) return false } catch (e) { return false }
     if (doc !== docId || epoch !== openN || (activeFile || '') !== key) return false // a tab clicked meanwhile owns the editor now
   }
   const line = Math.max(1, Math.min(cm.state.doc.lines || 1, src.line))
   jumpPos(posOfLine(getT(), line) + Math.max(0, col || 0))
+  window.bibFollowCursor?.()
   return true
 }
 async function pvJumpMath(hit) { // clicked formula glyph -> the same line and letter in the source formula
@@ -1306,10 +1308,9 @@ function syncToPv(force, typing) { // force: explicit navigation (outline/find),
   const want = pv.scrollTop + cr.top - pr.top + hit.it.y * cr.height / (hit.it.vh || cv.height || 1) - pv.clientHeight / 2
   pvFollowTarget(pv, want, force, typing)
 }
-async function pvSyncDest(dest) { // internal PDF link: the editor cursor follows the same destination
-  if (!syncOn || !docId || tplName || !dest) return // a link click is a click: the eye does not gate it
+function pvDestText(dest) { // the text at the destination of an internal link: { items, anchor, y, lx, hPt }
   const items = pvTexts[dest.page] || [], slot = pvSlots[dest.page]
-  if (!items.length || !slot) return
+  if (!items.length || !slot) return null
   const hPt = (+slot.dataset.w || 0) * (+slot.dataset.r || 0)
   const vh = items[0].vh || hPt
   const y = dest.top != null ? Math.max(0, Math.min(vh, vh - dest.top * pvScale)) : 0 // dest.top is PDF points, vh viewport units
@@ -1318,7 +1319,19 @@ async function pvSyncDest(dest) { // internal PDF link: the editor cursor follow
     const top = it.y - (it.h || 10) / 2, d = top >= y - 2 ? top - y : (y - top) * 3
     return d + (lx != null ? Math.abs((it.x0 || 0) - lx) * 0.1 : 0) + (it.y + (it.h || 10) / 2 < y ? (it.h || 10) * 2 : 0)
   }
-  const anchor = items.filter(it => /[\p{L}\p{N}]/u.test(it.s || '')).sort((a, b) => rank(a) - rank(b))[0]
+  return { items, anchor: items.filter(it => /[\p{L}\p{N}]/u.test(it.s || '')).sort((a, b) => rank(a) - rank(b))[0], y, lx, hPt }
+}
+function pvDestPlace(dest) { // a bibliography entry lives in its .bib file
+  const { items, anchor } = pvDestText(dest) || {}
+  if (!anchor) return null
+  const M = smMap(), tk = smTokenAt(M, dest.page, items.indexOf(anchor), 0)
+  return tk ? smResolve(M, tk.ti, 0) : null
+}
+async function pvSyncDest(dest) { // internal PDF link: the editor cursor follows the same destination
+  if (!syncOn || !docId || tplName || !dest) return // a link click is a click: the eye does not gate it
+  const at = pvDestText(dest)
+  if (!at) return
+  const { items, anchor, y, lx, hPt } = at
   try { // a figure or equation destination: the picture/formula box at that height owns the jump, not the paragraph above it
     const gap = b => !items.some(it => it.s.trim() && it.y > y && it.y < b.y0 && (lx == null || it.x0 + it.w >= b.x0 - 8)) // nothing printed between the destination and the box
     const vw = (items[0] && items[0].vw) || hPt * 0.7
@@ -1333,7 +1346,7 @@ async function pvSyncDest(dest) { // internal PDF link: the editor cursor follow
     }
   } catch (e) {}
   if (!anchor) return
-  const M = smMap(), tk = smTokenAt(M, dest.page, items.indexOf(anchor), 0), res = tk ? smResolve(M, tk.ti, 0) : null // the text at the destination; a bibliography entry lives in its .bib file
+  const res = pvDestPlace(dest)
   return res && smGo(res)
 }
 function pvWordChar(c) { return !!c && /[\p{L}\p{N}]/u.test(c) } // whole words only: "pi" must never match inside "Typst"

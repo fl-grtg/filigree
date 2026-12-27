@@ -119,6 +119,7 @@ function quickSources(texts) {
     return quickItem('sources', v('title') || e.key, {
       alias: e.key, icon: navIcons.citations, detail: ['@' + e.key, year].filter(Boolean).join(' · '), more: [who, year, v('doi')].join(' '),
       async run() {
+        if (bibAlone()) return sourceJump(docProject, { file: { path }, name: e.key })
         if (path !== activeFile && !await switchTab(path)) return
         const now = parseBib(getT()).find(x => x.key === e.key)
         if (!now) return toast(t('nav.stale'))

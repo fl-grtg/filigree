@@ -700,11 +700,13 @@ function smPick(pi, items, x, y, sx, sy, cssW, cssH, cv) { // click -> {ii, col}
 }
 async function smGo(res) { // jump to {key, at}: switch to the file first when it is another tab
   const doc = docId, epoch = openN, key = res.key || ''
+  if (/\.bib$/i.test(key) && bibAlone()) { await openSourceIn(key, res.at); return false } // an entry of the bibliography: its source
   if (key !== (activeFile || '')) {
     try { if (!await switchTab(key)) return false } catch (e) { return false }
     if (doc !== docId || epoch !== openN || (activeFile || '') !== key) return false // a tab clicked meanwhile owns the editor now
   }
   jumpPos(Math.max(0, Math.min(cm.state.doc.length, res.at)))
+  window.bibFollowCursor?.()
   return true
 }
 async function smClick(pi, items, x, y, sx, sy, cssW, cssH, cv) { // preview click -> editor; true when it moved

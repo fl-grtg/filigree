@@ -24,6 +24,9 @@
   "draftMode": "Mode suggestion",
   "commentCountOne": "1 commentaire",
   "commentCountMany": "{n} commentaires",
+  "markCountOne": "1 surlignage",
+  "markCountMany": "{n} surlignages",
+  "acceptMark": "Accepter le surlignage",
   "discardConfirm": "Abandonner toutes les modifications et tous les commentaires non envoyés ?",
   "draftBadge": "Brouillon"
 }

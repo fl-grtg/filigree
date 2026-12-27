@@ -27,7 +27,18 @@ from fastapi import HTTPException, Request
 
 from backend import db, deps, search, sync
 from backend.constants import MAX_TXT, MAX_TXT_LABEL, TITLE_MAX
-from backend.services import agents, apikeys, file_rooms, project_files, projects, quota, resources, trash
+from backend.services import (
+    agents,
+    apikeys,
+    bib_check,
+    file_rooms,
+    project_files,
+    projects,
+    quota,
+    resources,
+    sources,
+    trash,
+)
 from backend.services import change_packages as packages
 from backend.services import snapshots as snapsvc
 from backend.services.docfiles import file_type
@@ -370,11 +381,14 @@ def outline(node: dict, text: str, paths: set[str] | None = None) -> dict:
     return out
 
 
-def open_comments(doc_id: str, package: str = "") -> list[dict]:
+def open_comments(node: dict, package: str = "") -> list[dict]:
+    """Of a document, or of a text file: those are stored under any document of the project."""
+    on = "c.path='' AND c.doc_id=?" if node["kind"] == "doc" else "c.path=? AND d.project_id=?"
     con = db.connect()
     try:
-        rows = con.execute("SELECT id,username,author,anchor,quote,text,parent_id,created_at,suggestion_status,suggestion_old,replacement FROM comments "
-                           "WHERE doc_id=? AND package_id=? AND path='' AND resolved=0 ORDER BY created_at", (doc_id, package)).fetchall()
+        rows = con.execute("SELECT c.id,c.username,c.author,c.anchor,c.quote,c.text,c.parent_id,c.created_at,c.suggestion_status,c.suggestion_old,c.replacement "
+                           f"FROM comments c JOIN docs d ON d.id=c.doc_id WHERE {on} AND c.package_id=? AND c.resolved=0 ORDER BY c.created_at",
+                           ((node["doc_id"],) if node["kind"] == "doc" else (node["name"], node["project_id"])) + (package,)).fetchall()
     finally:
         con.close()
     threads: dict[str, dict] = {}
@@ -435,15 +449,17 @@ def read(ctx: Ctx, path: str, offset: int = 1, limit: int = 0, want_outline: boo
     out = {"path": node["path"], "kind": kind, "version": version(text), "total_lines": total, "content": content}
     if view:
         out.update(view.meta)
-        if kind == "doc" and "package" in view.meta:
-            out["comments"] = open_comments(node["doc_id"], view.meta["package"])
+        if kind in ("doc", "file") and "package" in view.meta:
+            out["comments"] = open_comments(node, view.meta["package"])
         if want_outline:
             out["outline"] = outline(node, text, {p for p, n in view.nodes.items() if n["kind"] == "file"})
     elif kind == "doc" and not snapshot:
         out["live"] = sync.room_text(node["doc_id"]) is not None
-        out["comments"] = open_comments(node["doc_id"])
+        out["comments"] = open_comments(node)
         if want_outline:
             out["outline"] = outline(node, text)
+    elif kind == "file" and node["role"] != "guest":
+        out["comments"] = open_comments(node)
     return out, None
 
 
@@ -669,6 +685,12 @@ def source(ctx: Ctx, content: str | None, content_base64: str, from_path: str) -
     return (content.encode() if content is not None else None), True
 
 
+def check_bib(name: str, new: bytes, old: bytes | None = None) -> None:
+    """Agents never break a .bib: it would stop every document that reads it. A broken one may be repaired step by step."""
+    if wrong := bib_check.refused(name, new, old):
+        raise err(400, "bib_invalid", f"{name.rsplit('/', 1)[-1]} would not be valid BibLaTeX any more: {wrong}", hint="nothing was changed; fix the entry and send it again")
+
+
 def check_restore_target(node: dict, expected: str) -> None:
     if expected and node["kind"].removeprefix("new_") != expected:
         raise err(409, "conflict", "Restore would replace a different kind of entry", path=node["path"])
@@ -716,6 +738,8 @@ async def write(ctx: Ctx, path: str, content: str | None = None, content_base64:
         return await propose(ctx, node, {"op": "write", "path": path, "node": node, "data": data, "text": as_text, "base_version": base_version}, package)
     need_write(node)
     data = b"" if data is None else data
+    if kind in ("new_file", "new_template"):
+        await asyncio.to_thread(check_bib, node["name"], data)
 
     def check(current: bytes) -> None:
         if not force and base_version != version(current):
@@ -728,6 +752,7 @@ async def write(ctx: Ctx, path: str, content: str | None = None, content_base64:
 
     def checked(current: bytes) -> bytes:
         check(current)
+        check_bib(node["name"], data, current)
         return data
 
     if kind == "file":
@@ -747,7 +772,9 @@ async def write(ctx: Ctx, path: str, content: str | None = None, content_base64:
         _, text = await set_doc(ctx, node["doc_id"], replaced)
     else:
         if kind == "template":
-            check(read_bytes(node, ctx.user))
+            before = read_bytes(node, ctx.user)
+            check(before)
+            await asyncio.to_thread(check_bib, node["name"], data, before)
         _save_template(ctx, node, text)
     return {"path": node["path"], "created": created, "version": version(text)}
 
@@ -771,6 +798,7 @@ async def edit(ctx: Ctx, path: str, edits: list[dict], base_version: str = "", p
     def run(old: str) -> str:
         done["changed"] = _fresh(base_version, old, False)
         new, done["replaced"] = apply_edits(old, edits)
+        check_bib(node.get("name", ""), new.encode(), old.encode())
         return new
 
     if node["kind"] == "doc":
@@ -840,6 +868,8 @@ async def move(ctx: Ctx, path: str, to: str, fix_refs: bool = True, package: str
     kind = node["kind"]
     if kind == "trash_item":
         need_write({"role": ctx.cap})
+        if source := await sources.restore(ctx.user, node["id"]):
+            return {"restored": node["id"], **source}
         return await asyncio.to_thread(_restore, ctx, node)
     dest = _dest(ctx, node, to)
     if dest.get("fenced"):

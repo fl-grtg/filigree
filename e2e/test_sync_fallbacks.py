@@ -76,9 +76,6 @@ def _png(w=32, h=12):
 
 def _pos(page):
     pos = page.locator("#pos")
-    if not pos.text_content() and page.locator("#cmWrap").is_hidden():
-        page.locator("#tools .fileTools:not(.gridTools) button").first.click()  # structured bib view hides the source cursor: switch to raw
-        expect(pos).not_to_have_text("")
     m = re.match(r"Line (\d+), column (\d+)", pos.text_content())
     assert m, "status line has no line:column"
     return int(m.group(1)), int(m.group(2)) - 1  # 0-based column
@@ -165,14 +162,10 @@ def test_reference_links_and_bibliography_entries_jump_to_their_target(page):
     assert line == 16 and abs(col - LINES[15].index('#footnote')) <= 1, f"footnote back-link: Ln {line}:{col}"
 
     _click(page, 1, 0.4496, 0.3609)  # "[1]" -> the entry in refs.bib
-    expect(page.locator('#tabs button.tab[aria-selected="true"]')).to_have_text(re.compile(r'refs\.bib'))
-    line, col = _pos(page)
-    assert 1 <= line <= 6, f"citation link: Ln {line}:{col}"
+    expect(page.locator('.bibKey .bibPiece')).to_have_text('knuth')
 
-    _click(page, 1, 0.3627, 0.4741)  # "Addison" of ". Addison-Wesley, 1984." in the list: its field in the bib file
-    expect(page.locator('#tabs button.tab[aria-selected="true"]')).to_have_text(re.compile(r'refs\.bib'))
-    line, col = _pos(page)
-    assert line == 5, f"publisher field: Ln {line}:{col}"
+    _click(page, 1, 0.3627, 0.4741)  # "Addison" of ". Addison-Wesley, 1984." in the list
+    expect(page.locator('.bibKey .bibPiece')).to_have_text('knuth')
 
 
 def test_a_word_split_by_hyphenation_maps_to_the_whole_source_word(page):

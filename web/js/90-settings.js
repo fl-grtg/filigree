@@ -1246,7 +1246,7 @@ function setSide(main, ws = true, sub = '') { // main: all projects; sub: rail p
   if (mobile && (sub || (!main && ws))) { $('side').dataset.mtab = sub || 'ws'; main = true; sub = '' }
   const b = document.body.classList
   b.toggle('noside', !main); b.toggle('wsoff', !ws || !!sub)
-  b.toggle('reviewon', !main && sub === 'review')
+  b.toggle('reviewon', !main && sub === 'review'); b.toggle('srcon', !main && sub === 'sources')
   b.toggle('modon', !main && sub === 'modules'); b.toggle('trashon', !main && sub === 'trash')
   if (!main && ws && !sub && docProject) wsAt = docProject + '/' + docId + '/' + activeFile // explicit project panel open overrides keep-closed heuristic
   updScrim(); paintOwn(); paintShared(lastShared); announceSearch() // syncWs sets aria-pressed/expanded on navToggle
@@ -1257,10 +1257,10 @@ function setSide(main, ws = true, sub = '') { // main: all projects; sub: rail p
 }
 window.setSide = setSide
 $('navToggle').onclick = () => {
-  const b = document.body.classList, shown = !b.contains('noside') || b.contains('wson') || b.contains('reviewon') || b.contains('modon') || b.contains('trashon')
+  const b = document.body.classList, shown = !b.contains('noside') || b.contains('wson') || b.contains('reviewon') || b.contains('srcon') || b.contains('modon') || b.contains('trashon')
   if (shown) setSide(false, false) // hide whatever panel is there (rail only)
   else if (mobileLayout.matches) setSide(true)
-  else if (lastSideView === 'modules' || lastSideView === 'trash' || (lastSideView === 'review' && b.contains('ws') && !$('reviewSide').hidden)) setSide(false, false, lastSideView)
+  else if (lastSideView === 'modules' || lastSideView === 'trash' || ((lastSideView === 'review' || lastSideView === 'sources') && b.contains('ws') && !$('reviewSide').hidden)) setSide(false, false, lastSideView)
   else setSide(!(b.contains('ws') && lastSideView !== 'all')) // reopen the last panel (project panel if in a project)
 }
 function updScrim() {
@@ -1491,7 +1491,7 @@ function cancelSyncEd() {
   syncEdMiss = false
 }
 function queueSyncPv(at, edge) { // throttle: continuous cursor/scroll movement still updates the preview (no wait-for-idle)
-  if (syncSkip || !followAll) return
+  if (syncSkip || !followAll || bibShown()) return // the details of a source are no place on the paper
   if (syncAfterRender === 'indexing') syncAfterRender = '' // the new PDF is visible; only typing needs the full index
   if (syncAfterRender) { syncAfterRender = 'cursor'; return }
   syncMiss = false
@@ -1701,6 +1701,7 @@ async function pvClickSync(e) { // preview -> editor: the word, formula or pictu
   const vw = (items[0] && items[0].vw) || cv.width || 1
   const vh = (items[0] && items[0].vh) || cv.height || 1
   const top = pv.scrollTop, clickY = top + e.clientY - pv.getBoundingClientRect().top, epoch = openN
+  if (await openPaperCite(pi, x / r.width, y / r.height).catch(() => false)) return
   const moved = await smClick(pi, items, x, y, r.width / vw, r.height / vh, r.width, r.height, cv)
   if (epoch !== openN) return
   if (!moved) {

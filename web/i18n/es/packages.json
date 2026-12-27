@@ -24,6 +24,9 @@
   "draftMode": "Modo de sugerencias",
   "commentCountOne": "1 comentario",
   "commentCountMany": "{n} comentarios",
+  "markCountOne": "1 resaltado",
+  "markCountMany": "{n} resaltados",
+  "acceptMark": "Aceptar resaltado",
   "discardConfirm": "¿Descartar todos los cambios y comentarios sin enviar?",
   "draftBadge": "Borrador"
 }
