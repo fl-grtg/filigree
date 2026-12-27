@@ -556,18 +556,23 @@ async function pvFiles() { // stale list after a co-editor deleted a file: refre
 }
 async function loadProjectFiles(force) { // the project file list (compile root of the open document); false = another document is open
   if (!docId || !docProject) return true
-  if (!force && !filesDirty && Date.now() - filesAt < FILES_TTL) return true // list only when changed/stale, not per keystroke
-  return filesFlight = fetchProjectFiles(++filesLoadN)
+  if (!force && !filesDirty) { // list only when changed/stale, not per keystroke
+    if (filesFlight) return filesFlight
+    if (Date.now() - filesAt < FILES_TTL) return true
+  }
+  filesDirty = false // from here on: a change while the list is on its way asks for another one
+  const flight = filesFlight = fetchProjectFiles(++filesLoadN).finally(() => { if (filesFlight === flight) filesFlight = null })
+  return flight
 }
 async function fetchProjectFiles(n) {
   const id = docId, epoch = openN
   let r
   try { r = await api('GET', `/api/projects/${docProject}/files`) }
-  catch (e) { console.warn('file list stale, using cache', e); return id === docId && epoch === openN } // 429/offline: reuse lastFiles, no wipe
+  catch (e) { console.warn('file list stale, using cache', e); filesDirty = true; return id === docId && epoch === openN } // 429/offline: reuse lastFiles, no wipe
   if (id !== docId || epoch !== openN) return false
-  if (n !== filesLoadN) return filesFlight // a newer load took over: wait for its list. Giving up made the preview start again, overtake the next load and never finish on a slow connection
+  if (n !== filesLoadN) return filesFlight || true // a newer load took over: wait for its list. Giving up made the preview start again, overtake the next load and never finish on a slow connection
   lastFiles = r.files; docResReadonly = r.readonly !== false
-  filesDirty = false; filesAt = Date.now()
+  filesAt = Date.now()
   const sig = docResReadonly + '|' + lastFiles.map(f => f.path + ':' + f.version).join('|')
   if (sig !== lastMedia) { lastMedia = sig; renderMediaChips(lastFiles); tabSig = ''; queueTabs(); globalThis.zoteroFollowTab?.() } // manager chips and tabs only on change
   return true
@@ -1590,9 +1595,11 @@ if (pvBox0 && pvBox0.addEventListener) pvBox0.addEventListener('click', e => { /
   const slot = a.closest('.pvPage'), pi = slot ? +slot.dataset.page - 1 : -1
   const L = pi >= 0 ? (pvLinks[pi] || [])[+a.dataset.pvLink] : null
   if (!L || !L.dest) return
-  const point = pvGotoTarget(L.dest)
-  pvSyncDest(L.dest).then(moved => {
-    if (moved && point) syncReadingPoint(pvBox0, point.y, point.top, -1)
+  const r = slot.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height
+  openPaperCite(pi, x, y, L.dest).catch(() => false).then(async cited => { // a citation leads to its source, any other link to its place in the document
+    if (cited) return
+    const point = pvGotoTarget(L.dest)
+    if (await pvSyncDest(L.dest) && point) syncReadingPoint(pvBox0, point.y, point.top, -1)
   }).finally(pvClicked)
 })
 function pvClicked() { window.__pvClicks = (window.__pvClicks || 0) + 1 } // test hook: a preview click or link jump finished moving the cursor
@@ -2060,7 +2067,7 @@ function showErrList() { // click badge: list errors, click row jumps to the exa
       body.appendChild(el('span', hint ? 'errHint' : null, text.replace(/ · (line|Zeile) \d+(:\d+)?$/, '')))
     }
     r.appendChild(body)
-    if (!e.line && e.tab != null) r.onclick = async () => { await switchTab(e.tab); if (e.jl && e.jl <= cm.state.doc.lines) { const p = cm.state.doc.line(e.jl).from; cm.dispatch({ selection: { anchor: p } }); cmGlide(p); cm.focus() } }
+    if (!e.line && e.tab != null) r.onclick = async () => { if (/\.bib$/i.test(e.tab) && bibAlone()) { const entry = await srcEntryIn(e.tab, posOfLine(cachedText(e.tab), e.jl || 1)); return entry ? openSourceEntry(entry) : showBibSources(e.tab) } await switchTab(e.tab); if (e.jl && e.jl <= cm.state.doc.lines) { const p = cm.state.doc.line(e.jl).from; cm.dispatch({ selection: { anchor: p } }); cmGlide(p); cm.focus() } }
     if (e.line) r.onclick = () => { const p = errLivePos(e); cm.dispatch({ selection: { anchor: Math.max(0, Math.min(cm.state.doc.length, p)) } }); cmGlide(p); cm.focus() } // list stays open: only the x closes it
     box.appendChild(r)
   })

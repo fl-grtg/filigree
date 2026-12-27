@@ -99,7 +99,7 @@ The server describes its tools to the client. Overview:
 | `render` | Compile a document and return errors, or images of selected pages. |
 | `export` | Export as PDF, SVG, PNG, ZIP, Word or LaTeX; returns a download link valid for 5 minutes. For Word and LaTeX, `issues` lists what to check; the code `text` means that words are missing and comes with samples. |
 | `upload` | Get a one-time curl link for large files. |
-| `comment` | Add, answer, resolve or delete comments. |
+| `comment` | Add, answer, edit, resolve or delete comments, on documents and on text files such as `.typ` and `.bib`. |
 | `propose` | Hand in several changes as one proposal package. |
 | `inbox` | Wait for mentions and review results, and acknowledge them. |
 | `capabilities` | Check effective rights before making changes. |
@@ -107,6 +107,8 @@ The server describes its tools to the client. Overview:
 | `review`, `merge`, `suggestion` | Discuss packages, preview or accept a selection, decide standalone suggestions. |
 | `fonts`, `library` | Inspect fonts and copy modules with dependencies. |
 | `git`, `share` | Manage a GitHub mirror, commits, pushes, project membership and invitations. |
+| `sources` | List the sources of a project with their citations, PDFs and notes; search for papers; read the text of a PDF or search in it; look at its pages; download it. |
+| `source_edit` | Add sources (by DOI, arXiv ID, ISBN or title), fetch or upload their PDFs, assign and remove them, rename, move, copy, duplicate, remove and restore sources, also into other projects, change a citation key with all its citations, and highlight passages and write notes on them. An agent may do what its key and its user may: with a key that proposes, adding, renaming and removing become a proposal; `package` puts these and notes into an open proposal, and `accept_note` takes a proposed note into the project. PDFs, moves and copies need a key with direct editing. Both tools need a key that is not limited to a folder. |
 | `zotero` | Search connected libraries and retrieve items with an unscoped key. Link, cite and sync operations affect live bibliographies; use item data in a proposal instead for review. |
 
 ## Paths
@@ -120,6 +122,7 @@ Agents address everything by path:
 
 ## Limits
 
+- A change that would leave a `.bib` file Typst cannot read is refused with `bib_invalid`, the line and the reason. A file that is broken already can still be repaired.
 - Tool calls are rate-limited per key, see `RATE_MCP_PER_MIN` in [Configuration](../self-hosting/configuration.md).
 - A document text can be up to 1 MB, a file up to 10 MB. Use `upload` for files larger than about 100 KB.
 - `render` and `export` need the Typst CLI on the server. The Docker image includes it.

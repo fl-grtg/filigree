@@ -5,7 +5,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from e2e.helpers import create_doc, expand_project, file_paths, file_text, put_file, register, wait_until
+from e2e.helpers import create_doc, expand_project, file_paths, file_text, modules_panel, put_file, register, wait_until
 
 
 # covers every pair of extension, action and change instead of the full 2x2x2 matrix
@@ -40,12 +40,12 @@ def test_structured_proposal_actions_without_source_mode(page, extension, action
     page.evaluate('entry => window.openTopPackage(entry)', {'project': project, 'id': package})
     page.wait_for_function('id => window.changeSession?.package?.id === id', arg=package)
     page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text=name).click()
-    expect(page.locator('#title')).to_have_text(name)
+    expect(page.locator('#title')).to_have_text(name if extension == 'csv' else 'New title' if change == 'replace' else '@key')
     expect(page.locator('#cmWrap')).not_to_be_visible()
     if extension == 'csv':
         page.locator('.csv-proposed input').first.click()
     else:
-        page.locator('.bib-proposed .proposalFieldAction').filter(has_text='Title').press('Enter')
+        page.locator('.bibTitle.bib-proposed .bibPiece').click()
     expect(page.locator('#pop')).to_be_visible()
     if extension == 'csv':
         row = page.locator('#pop .proposalCells tr').filter(has_text='B2')
@@ -55,7 +55,7 @@ def test_structured_proposal_actions_without_source_mode(page, extension, action
         else:
             expect(row.locator('.tx')).to_have_count(0)
     elif change == 'replace':
-        expect(page.locator('#pop .sugAdd')).to_have_text('New title')
+        expect(page.locator('#pop .sugAdd')).to_have_text('New')
         expect(page.locator('#pop .sugDiff')).to_have_count(1)
         expect(page.locator('#pop')).not_to_contain_text('Joan')
     else:
@@ -65,8 +65,8 @@ def test_structured_proposal_actions_without_source_mode(page, extension, action
     expect(page.locator('#pop')).not_to_be_visible()
     if extension == 'bib' and change == 'replace':
         page.wait_for_function('window.changeSession && !window.changeSession.busy')
-        expect(page.locator('.bibField[data-field="title"]')).not_to_have_class(re.compile('bib-proposed'))
-        expect(page.locator('.bib-proposed .proposalFieldAction').filter(has_text='Author(s)')).to_be_visible()
+        expect(page.locator('.bibTitle')).not_to_have_class(re.compile('bib-proposed'))
+        expect(page.locator('.bibNames.bib-proposed')).to_be_visible()
     elif action == 'accept':
         page.wait_for_function('!window.changeSession')
     else:
@@ -86,21 +86,24 @@ def test_bib_draft_marks_and_opens_changed_input_immediately(page):
     assert put_file(page.request, project, 'sources.bib', base).ok
     page.reload()
     page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='Live Bib').click()
-    page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='sources.bib').click()
     expect(page.locator('#wsTxt')).to_have_text('Live')
     page.locator('#suggestionToggle').click()
     expect(page.locator('#suggestionToggle')).to_have_attribute('aria-pressed', 'true')
-    title = page.locator('.bibField[data-field="title"]')
-    title.locator('textarea').fill('A longer new title')
+    page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='sources.bib').click()
+    page.locator('.srcRow[data-key="key"]').click()
+    title, piece = page.locator('.bibTitle'), page.locator('.bibTitle .bibPiece[contenteditable]')
+    piece.click()
+    page.keyboard.press('ControlOrMeta+A')
+    page.keyboard.type('A longer new title')
+    page.keyboard.press('Enter')
     expect(title).to_have_class(re.compile('bib-proposed'))
-    expect(title.locator('textarea')).to_be_focused()
-    title.locator('textarea').click()
+    piece.click()
     expect(page.locator('#pop')).to_be_visible()
     assert page.locator('#pop').evaluate('pop => { const p = pop.getBoundingClientRect(), f = document.querySelector(".bib-proposed").getBoundingClientRect(); return p.bottom <= f.top || p.top >= f.bottom }')
-    expect(page.locator('#pop .sugAdd')).to_contain_text('longer new')
+    expect(page.locator('#pop .sugAdd')).to_contain_text('A longer new')
     expect(page.locator('#pop .bar b')).to_have_text('Title')
     page.locator('#pop .th .hd button').click()
-    expect(title.locator('textarea')).to_have_value('Old title')
+    expect(piece).to_have_text('Old title')
     expect(title).not_to_have_class(re.compile('bib-proposed'))
     assert file_text(page.request, project, 'sources.bib') == base
 
@@ -111,9 +114,9 @@ def test_tab_opening_while_suggestion_mode_starts_stays_locked_until_it_is_part_
     expect(page.locator('#wsTxt')).to_have_text('Live')
     document = next(d for d in page.request.get('/api/docs').json()['own'] if d['title'] == 'Lock Bib')
     project = document['project_id']
-    base = '@book{key, title={Old title}, author={Jane}, year={2026}}\n'
-    assert put_file(page.request, project, 'sources.bib', base).ok
-    row = page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='sources.bib')
+    base = 'Old title\n'
+    assert put_file(page.request, project, 'part.typ', base).ok
+    row = page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='part.typ')
     expect(row).to_be_visible()
     lists, released = [], []
 
@@ -130,134 +133,89 @@ def test_tab_opening_while_suggestion_mode_starts_stays_locked_until_it_is_part_
 
     # Hold every read of the file from the moment its tab is open: that is suggestion mode taking the tab over.
     page.evaluate("""() => {
-      const plain = window.fetch, open = () => document.querySelector('#tabs .tab[aria-selected=true]')?.title.includes('sources.bib')
+      const plain = window.fetch, open = () => document.querySelector('#tabs .tab[aria-selected=true]')?.title.includes('part.typ')
       const released = new Promise(done => { window.__release = done })
       window.fetch = async (...args) => {
-        if (String(args[0].url || args[0]).endsWith('/files/sources.bib') && open()) { window.__heldRead = true; await released }
+        if (String(args[0].url || args[0]).endsWith('/files/part.typ') && open()) { window.__heldRead = true; await released }
         return plain(...args)
       }
     }""")
     released.append(True)
     for route in lists:
         route.continue_()
-    title = page.locator('.bibField[data-field="title"] textarea')
-    expect(title).to_have_value('Old title')
+    title = page.locator('#cm .cm-content')
+    expect(title).to_have_text(re.compile('^Old title'))
     page.wait_for_function('window.__heldRead')
     expect(title).not_to_be_editable()  # text typed now would be lost
     page.evaluate('window.__release()')
-    title.fill('A longer new title')
-    expect(page.locator('.bibField[data-field="title"]')).to_have_class(re.compile('bib-proposed'))
-    expect(title).to_have_value('A longer new title')
-    assert file_text(page.request, project, 'sources.bib') == base
+    expect(title).to_be_editable()
+    title.click()
+    page.keyboard.press('ControlOrMeta+Home')
+    page.keyboard.type('New ')
+    expect(title).to_contain_text('New Old title')
+    assert file_text(page.request, project, 'part.typ') == base
 
 
-def _wait_file(page, project, path, needle):
-    """The module tab is live: its text reaches the server through the file's room, not a PUT."""
-    wait_until(page, lambda: needle in file_text(page.request, project, path), f'{needle!r} in {path}')
-
-
-def test_bib_form_adds_custom_field(page):
-    register(page, 'bib_add_field')
-    create_doc(page, 'Added field')
-    document = next(d for d in page.request.get('/api/docs').json()['own'] if d['title'] == 'Added field')
-    project = document['project_id']
-    base = '@book{key, title={Sample}, author={Doe, Jane}, year={2026}}\n'
-    assert put_file(page.request, project, 'sources.bib', base).ok
+def _open_form(page, name, content):
+    """One's own .bib modules open as a form; those of a project have the Sources panel."""
+    register(page, name)
+    assert page.request.post('/api/templates', data={'name': 'mine.bib', 'content': content}).ok
     page.reload()
-    page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='Added field').click()
-    page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='sources.bib').click()
+    modules_panel(page)
+    page.locator('#tpls .doc', has_text='mine.bib').locator('.t').click()
+    expect(page.locator('.bibForm')).to_be_visible()
+
+
+def _text(page):
+    return page.locator('#cm .cm-content').text_content()
+
+
+def _add_field(page, name):
     page.get_by_role('button', name='Add field', exact=True).click()
-    page.fill('.bibInlineAdd input', 'isbn')
+    page.fill('.bibInlineAdd input', name)
     page.keyboard.press('Enter')
-    isbn = page.locator('.bibField[data-field="isbn"]')
-    expect(isbn.locator('input')).to_be_focused()
-    expect(page.locator('#cm .cm-content')).not_to_contain_text('isbn')  # the empty row never reaches the document
-    isbn.locator('input').fill('978-3-16-148410-0')
-    _wait_file(page, project, 'sources.bib', 'isbn = {978-3-16-148410-0}')
-    assert 'isbn = {978-3-16-148410-0}' in file_text(page.request, project, 'sources.bib')
 
 
 def test_bib_form_pending_field_survives_entry_rename(page):
-    register(page, 'bib_pending_rename')
-    create_doc(page, 'Pending rename')
-    document = next(d for d in page.request.get('/api/docs').json()['own'] if d['title'] == 'Pending rename')
-    project = document['project_id']
-    base = '@book{first, title={Sample}}\n@misc{second, title={Other}}\n'
-    assert put_file(page.request, project, 'sources.bib', base).ok
-    page.reload()
-    page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='Pending rename').click()
-    page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='sources.bib').click()
-    page.get_by_role('button', name='Add field', exact=True).click()
-    page.fill('.bibInlineAdd input', 'isbn')
-    page.keyboard.press('Enter')
+    _open_form(page, 'bib_pending_rename', '@book{first, title={Sample}}\n@misc{second, title={Other}}\n')
+    _add_field(page, 'isbn')
+    isbn = page.locator('.bibField[data-field="isbn"] input')
+    expect(isbn).to_be_focused()
+    expect(page.locator('#cm .cm-content')).not_to_contain_text('isbn')  # the empty row never reaches the file
     page.locator('.bibField[data-field="$entryKey"] input').fill('renamed')
-    entries = page.locator('.bibList .bibEntry')
-    entries.nth(1).click()
-    entries.nth(0).click()
-    isbn = page.locator('.bibField[data-field="isbn"]')
-    expect(isbn.locator('input')).to_have_value('')
-    isbn.locator('input').fill('978-3-16-148410-0')
-    _wait_file(page, project, 'sources.bib', 'isbn = {978-3-16-148410-0}')
-    content = file_text(page.request, project, 'sources.bib')
-    assert content.startswith('@book{renamed,')
-    assert 'isbn = {978-3-16-148410-0}' in content
+    page.keyboard.press('Tab')
+    page.locator('.bibRow', has_text='second').locator('button').first.click()
+    page.locator('.bibRow', has_text='renamed').locator('button').first.click()
+    expect(isbn).to_have_value('')
+    isbn.fill('978-3-16-148410-0')
+    expect(page.locator('#cm .cm-content')).to_contain_text('isbn = {978-3-16-148410-0}')
+    assert _text(page).startswith('@book{renamed,')
 
 
 def test_bib_form_add_field_rejects_duplicate_invalid_and_cancel(page):
-    register(page, 'bib_add_field_checks')
-    create_doc(page, 'Field checks')
-    document = next(d for d in page.request.get('/api/docs').json()['own'] if d['title'] == 'Field checks')
-    project = document['project_id']
-    base = '@book{key, title={Sample}, author={Doe, Jane}, year={2026}}\n'
-    assert put_file(page.request, project, 'sources.bib', base).ok
-    page.reload()
-    page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='Field checks').click()
-    page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='sources.bib').click()
-    add = page.get_by_role('button', name='Add field', exact=True)
-    add.click()
-    inp = page.locator('.bibInlineAdd input')
-    expect(inp).to_have_attribute('placeholder', 'e.g. isbn')
-    inp.fill('title')
-    inp.press('Enter')
+    base = '@book{key, title={Sample}, author={Doe, Jane}, year={2026}}'
+    _open_form(page, 'bib_add_field_checks', base)
+    _add_field(page, 'title')
     expect(page.locator('#toast')).to_contain_text('Field already exists')
-    title = page.locator('.bibField[data-field="title"]')
-    expect(title.locator('textarea')).to_be_focused()
-    add.click()
-    inp = page.locator('.bibInlineAdd input')
-    inp.fill('2isbn')
-    inp.press('Enter')
+    expect(page.locator('.bibField[data-field="title"] textarea')).to_be_focused()
+    _add_field(page, '2isbn')
     expect(page.locator('#toast')).to_contain_text('Use letters, digits, - and _ only')
-    add.click()
-    inp = page.locator('.bibInlineAdd input')
-    inp.fill('customfield')
-    inp.press('Escape')
+    page.get_by_role('button', name='Add field', exact=True).click()
+    page.fill('.bibInlineAdd input', 'customfield')
+    page.keyboard.press('Escape')
     expect(page.locator('.bibField[data-field="customfield"]')).to_have_count(0)
-    assert file_text(page.request, project, 'sources.bib') == base
+    assert _text(page) == base
 
 
 def test_bib_form_add_field_accepts_ui_label_names(page):
-    register(page, 'bib_add_field_labels')
-    create_doc(page, 'Field labels')
-    document = next(d for d in page.request.get('/api/docs').json()['own'] if d['title'] == 'Field labels')
-    project = document['project_id']
-    base = '@book{key, title={Sample}, author={Doe, Jane}, year={2026}}\n'
-    assert put_file(page.request, project, 'sources.bib', base).ok
-    page.reload()
-    page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='Field labels').click()
-    page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='sources.bib').click()
+    _open_form(page, 'bib_add_field_labels', '@book{key, title={Sample}, author={Doe, Jane}, year={2026}}\n')
     for name, value in [('Type', 'article'), ('constructor', 'value')]:
-        page.get_by_role('button', name='Add field', exact=True).click()
-        page.fill('.bibInlineAdd input', name)
-        page.keyboard.press('Enter')
+        _add_field(page, name)
         row = page.locator(f'.bibField[data-field="{name}"]')
         expect(row.locator('input')).to_have_count(1)
         expect(row.locator('label').first).to_have_text(name)
-        expect(row).to_be_visible()
         row.locator('input').fill(value)
-        _wait_file(page, project, 'sources.bib', f'{name} = {{{value}}}')
-    content = file_text(page.request, project, 'sources.bib')
-    assert 'Type = {article}' in content
-    assert 'constructor = {value}' in content
+        expect(page.locator('#cm .cm-content')).to_contain_text(f'{name} = {{{value}}}')
 
 
 def test_csv_review_accepts_and_discards_only_clicked_cell(page):
@@ -522,7 +480,7 @@ def test_review_across_empty_document_and_resource_toggle_preserve_view(page):
     document = page.request.post('/api/docs/create', data={'title': 'Report', 'content': base}).json()['id']
     project = page.request.get(f'/api/docs/{document}').json()['project_id']
     assert page.request.post(f'/api/projects/{project}/docs', data={'title': 'Empty', 'content': ''}).ok
-    assert put_file(page.request, project, 'sources.bib', '@book{key, title={Writing}, year={2026}}\n').ok
+    assert put_file(page.request, project, 'data.csv', 'key,title\n1,Writing\n').ok
     response = page.request.post(f'/api/projects/{project}/proposals', data={'title': 'Review offsets', 'files': [{
         'kind': 'document', 'doc_id': document, 'path': 'main.typ', 'action': 'modify',
         'base': base, 'content': base.replace('offset', 'position'),
@@ -543,19 +501,19 @@ def test_review_across_empty_document_and_resource_toggle_preserve_view(page):
     expect(page.locator('#cm .cm-content')).to_contain_text('position')
     page.locator('#sugDiscard').click()
     page.wait_for_function('!window.changeSession')
-    page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='sources.bib').click()
-    expect(page.locator('#title')).to_have_text('sources.bib')
+    page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='data.csv').click()
+    expect(page.locator('#title')).to_have_text('data.csv')
     expect(page.locator('#tools')).to_be_visible()
-    expect(page.locator('#fontBtn')).to_be_hidden()  # graphical bibliography: no editor font to set
+    expect(page.locator('#fontBtn')).to_be_hidden()  # table view: no editor font to set
     page.locator('#suggestionToggle').click()
     page.wait_for_function('!!window.changeSession')
     expect(page.locator('body')).not_to_have_class(re.compile(r'\bfile-view\b'))  # a file tab keeps the document preview
     expect(page.locator('#viewSeg')).to_be_visible()
     page.locator('#suggestionToggle').click()
     page.wait_for_function('!window.changeSession')
-    expect(page.locator('#title')).to_have_text('sources.bib')
+    expect(page.locator('#title')).to_have_text('data.csv')
     expect(page.locator('#viewSeg')).to_be_visible()
-    expect(page.locator('#cm .cm-content')).to_contain_text('@book{key')
+    expect(page.locator('#cm .cm-content')).to_contain_text('key,title')
     assert errors == []
 
 

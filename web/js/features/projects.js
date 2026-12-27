@@ -35,6 +35,16 @@ function sidebarLiveHost(host, key) { // row actions can outlive a sidebar repai
   }
   return key ? [...document.querySelectorAll('[data-package-key]')].find(row => row.dataset.packageKey === key) || host : host
 }
+async function sidebarRowOf(key, dir) { // the row of the open project's file or document, brought on screen: a tab is renamed there
+  if (!wsShown) window.setSide(false, true)
+  const find = () => [...$('wsFiles').querySelectorAll('[data-package-key]')].find(row => row.dataset.packageKey === key)
+  if (searchOn() && !find()) $('wsQClear').click()
+  if (!find() && dir) { for (const f of folderParents(dir)) shut.delete('folder:' + docProject + ':' + f); saveShut() }
+  if (!find()) paintOwn()
+  const row = find()
+  row?.scrollIntoView({ block: 'nearest' })
+  return row
+}
 const SIDEBAR_MENU = {
   rename: ['menu.renameShort', 'menu.renameHint'],
   duplicate: ['menu.duplicateShort', 'menu.duplicateHint'],
@@ -119,11 +129,11 @@ function sidebarInlineRename(host, label, value, opts = {}) { // rename in place
       input.replaceWith(label)
       host.draggable = wasDraggable
       host.classList.remove('renaming')
-      if (refocus) { // Esc/Enter keep keyboard context: label or row, whichever is focusable
+      if (refocus && host.id !== 'docCrumb') { // no ring around the name in the top bar. Esc/Enter keep keyboard context: label or row, whichever is focusable
         const target = label.hasAttribute('tabindex') ? label : host
         try { target.focus({ preventScroll: true }) } catch (e) {}
       }
-      resolve(save && next && next !== value ? next : null)
+      resolve(save && (next || opts.empty) && next !== value ? next : null)
       if (deferred && !document.querySelector('aside input.renameInput')) {
         window.__sidebarDeferred = false
         setTimeout(() => sidebar(), 0)
@@ -139,7 +149,7 @@ function sidebarInlineRename(host, label, value, opts = {}) { // rename in place
       else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false, true) }
     }
     input.onblur = () => finish(true)
-    setTimeout(() => { input.focus(); input.setSelectionRange(opts.stem ? nameStemStart(value) : 0, opts.stem ? nameStemEnd(value) : value.length) }, 0)
+    setTimeout(() => { input.focus(); input.setSelectionRange(opts.stem ? nameStemStart(value) : 0, opts.stem ? nameStemEnd(value) : value.length, 'backward'); input.scrollLeft = 0 }, 0) // a long name shows its start
   })
 }
 function sidebarInlineCreate(container, value = '', opts = {}) { // create in place in sidebar: Enter/blur saves, Esc cancels
@@ -209,6 +219,8 @@ async function openProjectEntryOnce(p, document, name) { // a file opens next to
   }
   if (docId !== document || openingDoc) await openDoc(document)
   if (docId !== document || docProject !== p.id) return
+  const inSources = !!name && /\.bib$/i.test(name) && docProject === srcProject && !window.changeSession
+  if (inSources) return showBibSources(name) // its sources are in their panel
   if (name && activeFile !== name) await switchTab(name)
   if (docId === document && docProject === p.id && activeFile === name) revealDrawerFile()
 }
@@ -828,7 +840,8 @@ async function deleteProject(p) {
   await sidebar()
 }
 async function renameProjectDocument(d, host) {
-  host = sidebarLiveHost(host, ['document', d.id, ''].join(':'))
+  const key = ['document', d.id, ''].join(':')
+  host = host ? sidebarLiveHost(host, key) : await sidebarRowOf(key, projects.flatMap(p => p.documents || []).find(x => x.id === d.id)?.folder)
   const label = host?.querySelector('.t, #title')
   const title = label ? await sidebarInlineRename(host, label, d.title, { label: t('docs.renameDoc') }) : await ask(t('docs.renameDoc'), { value: d.title })
   if (!title?.trim()) return
@@ -852,7 +865,8 @@ function keepExt(typed, oldName, maxLen = 240) { // always keeps oldName's exten
 }
 async function renameProjectEntry(p, name, host) {
   if (!p) { toast(t('projects.contextGone')); return }
-  host = sidebarLiveHost(host, ['file', '', name].join(':'))
+  const key = ['file', '', name].join(':')
+  host = host ? sidebarLiveHost(host, key) : await sidebarRowOf(key, folderParent(name))
   if (!await flushTab() || !await flushTpl()) return
   const label = host?.querySelector('.t, #title')
   const dir = folderParent(name), base = folderBase(name) // the row shows only the name; the folder path stays hidden while renaming
@@ -950,23 +964,26 @@ async function trashFile(project, path) { // a delete names the version it remov
 }
 async function deleteProjectEntry(p, name) {
   if (!p) { toast(t('projects.contextGone')); return }
-  const doc = docId, epoch = openN
+  const doc = docId, epoch = openN, held = p.id === srcProject && /\.bib$/i.test(name) ? (srcEntries || await srcProjectEntries().catch(() => [])).filter(e => e.path === name).length : 0
   let res
   try { res = await trashFile(p.id, name) } catch (e) { toast(e.message); await sidebar(); return }
   if (docId === doc && openN === epoch && docProject === p.id) {
     if (activeFile === name && !tabDirty) await switchTab('', true)
     filesDirty = true; await loadProjectFiles(true); queueRender()
   }
+  if (held) bibBack()
   await sidebar()
   const undo = res?.trash_id ? async () => {
     try {
       await api('POST', `/api/trash/${res.trash_id}/restore`, {})
+      if (held) bibBack()
       if (docId && docProject === p.id) { filesDirty = true; await loadProjectFiles(true); queueRender() }
       await sidebar()
     } catch (e) { toast(e.message) }
   } : null
-  toast(t('docs.moveTrash'), undo, t('docs.restore'), 8000)
+  toast(held ? t('sources.bibGone', { file: name, n: held }) : t('docs.moveTrash'), undo, t('docs.restore'), 8000)
 }
+function bibBack() { srcPicks.files.clear(); loadSourcePdfs().catch(() => {}); queueSources(0) } // its sources went, or came back
 
 function projectFolderPaths(p) { return projectTree(p, projectEntries(p)).all }
 const folderBase = path => path.split('/').pop()

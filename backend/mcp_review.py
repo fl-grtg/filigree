@@ -336,6 +336,7 @@ def _propose(ctx: Ctx, project_id: str, ops: list[dict], title: str, package: st
                 if f["kind"] == "document" and f["action"] == "add":
                     f["doc_id"] = db.new_id("d_")
         files = OrderedDict((cp.key(f), f) for f in (prev["files"] if prev else []))
+        before = {k: f.get("content") for k, f in files.items()}
         for f in files.values():
             if f["kind"] == "document" and f["action"] == "rename" and f.get("folder") is None:
                 row = con.execute("SELECT folder FROM docs WHERE id=? AND project_id=?", (f["doc_id"], project_id)).fetchone()
@@ -351,6 +352,10 @@ def _propose(ctx: Ctx, project_id: str, ops: list[dict], title: str, package: st
             _apply_op(con, ctx, project_id, op, files)
     finally:
         con.close()
+    for k, f in files.items():
+        if f["kind"] == "file" and f["action"] in ("add", "modify") and not f.get("binary") and f.get("content") != before.get(k):
+            old = before.get(k) or f.get("base")
+            fs.check_bib(f.get("target") or f["path"], (f["content"] or "").encode(), old.encode() if old is not None else None)
     if not files and not prev:
         raise err(400, "bad_request", "Nothing to propose: the change equals the current text")
     title = (title or (prev["title"] if prev else "") or (f"{len(ops)} changes by {ctx.author}" if ctx.author and len(ops) > 1 else
@@ -393,7 +398,9 @@ def read_proposal(ctx: Ctx, node: dict):
         files.append(entry)
     return {"path": node["path"], "title": pkg["title"], "by": pkg["author_name"] or pkg["author"], "owner": pkg["author"],
             "agent": pkg["author_name"], "revision": pkg["revision"], "open": pkg["open"], "comment_changes": pkg["comment_changes"],
-            "accepted_changes": pkg["accepted"], "files": files}, None
+            "accepted_changes": pkg["accepted"], "files": files,
+            **({"notes": [{"id": m["id"], "pdf": m["source_id"], "label": m["label"], "quote": m["quote"][:CLIP], "note": m["note"], "by": m["username"]} for m in pkg["marks"]]} if pkg["marks"] else {}),
+            **({"comments_on": sorted({f"/{node['pname']}/{p['path']}" for p in pkg["file_comments"]})} if pkg["file_comments"] else {})}, None
 
 
 def list_proposals(ctx: Ctx, node: dict) -> dict:
@@ -402,7 +409,7 @@ def list_proposals(ctx: Ctx, node: dict) -> dict:
     rows = list_packages(node["project_id"], ctx.user)["packages"]
     return {"path": node["path"], "entries": [
         {"path": f"{node['path']}/{r['id']}", "kind": "proposal", "id": r["id"], "owner": r["author"], "agent": r["author_name"], "title": r["title"], "by": r["author_name"] or r["author"],
-         "files": r["file_count"], "changes": r["change_count"], "revision": r["revision"], "updated_at": r["updated_at"]} for r in rows]}
+         "files": r["file_count"], "changes": r["change_count"], **({"notes": r["mark_count"]} if r["mark_count"] else {}), "revision": r["revision"], "updated_at": r["updated_at"]} for r in rows]}
 
 
 # --- comments ---------------------------------------------------------------------------------
@@ -410,31 +417,42 @@ def list_proposals(ctx: Ctx, node: dict) -> dict:
 def comment(ctx: Ctx, path: str, text: str = "", quote: str = "", line: int = 0, reply_to: str = "",
             id: str = "", resolved: bool | None = None, delete: bool = False, package: str = "", revision: int = 0) -> dict:
     from backend.routers import comments as rc
-    from backend.schemas import CommentNew, ResolveSet
+    from backend.schemas import CommentEdit, CommentNew, ResolveSet
 
     node = View(ctx, path, package).resolve(path) if package else resolve(ctx, path)
-    if node["kind"] != "doc":
-        raise err(400, "bad_path", "Comments live on documents")
+    on = node["name"] if node["kind"] == "file" and is_text(node["name"]) else ""
+    if node["kind"] != "doc" and not on:
+        raise err(400, "bad_path", "Comments live on documents and text files")
     req = fake_request(ctx.user)
-    if delete or resolved is not None:
+    con = db.connect()
+    try:  # a comment on a file is stored under some document of the project
+        first = con.execute("SELECT id FROM docs WHERE project_id=? AND trashed=0 ORDER BY created_at LIMIT 1", (node["project_id"],)).fetchone() if on else None
+        live = con.execute("SELECT c.username, c.author, c.created_at FROM comments c JOIN docs d ON d.id=c.doc_id WHERE c.id=? AND c.package_id=? AND c.path=? AND "
+                           + ("d.project_id=?" if on else "d.id=?"), (id, package, on, node["project_id"] if on else node["doc_id"])).fetchone() if id else None
+    finally:
+        con.close()
+    if on and not first:
+        raise err(409, "conflict", "The project has no document yet", hint="create one; comments on files belong to its documents")
+    doc_id = first[0] if first else node["doc_id"]
+    if delete or resolved is not None or id:
         if not id:
             raise err(400, "bad_request", "id of the comment is required (read the document to see them)")
-        con = db.connect()
-        try:
-            live = con.execute("SELECT username,author,created_at FROM comments WHERE id=? AND doc_id=? AND package_id=?", (id, node["doc_id"], package)).fetchone()
-        finally:
-            con.close()
         if not live:
             raise err(404, "not_found", "That comment is gone")
+        own = live["username"] == ctx.user and live["author"] == ctx.author and live["created_at"] >= ctx.key_created
         if delete:
-            if live["username"] != ctx.user or live["author"] != ctx.author or live["created_at"] < ctx.key_created:
+            if not own:
                 raise err(403, "forbidden", "Only your own comments can be deleted")
-            return rc.delete_comment(node["doc_id"], id, req, ctx.user)
-        return rc.resolve_comment(node["doc_id"], id, ResolveSet(resolved=bool(resolved)), req, ctx.user)
+            return rc.delete_comment(doc_id, id, req, ctx.user)
+        if resolved is not None:
+            return rc.resolve_comment(doc_id, id, ResolveSet(resolved=resolved), req, ctx.user)
+        if not own:
+            raise err(403, "forbidden", "Only your own comments can be changed", hint="answer with reply_to=<thread id>")
+        if quote or line or reply_to:
+            raise err(400, "bad_request", "With id, text rewrites the comment; quote, line and reply_to belong to a new one")
+        return rc.edit_comment(doc_id, id, CommentEdit(text=text), req, ctx.user)
     if not text.strip() or len(text) > 2000:
         raise err(400, "bad_request", "Comment text: 1-2000 characters")
-    if id:
-        raise err(400, "bad_request", "id is for resolved=true/false or delete=true; reply with reply_to=<thread id>")
     anchor = line
     doc = fs.text_of(ctx, node)
     if quote:
@@ -445,8 +463,8 @@ def comment(ctx: Ctx, path: str, text: str = "", quote: str = "", line: int = 0,
         raise err(400, "bad_request", f"line {line} is past the end ({len(doc.splitlines())} lines)")
     req.state.agent = ctx.author
     req.state.review_revision = revision
-    body = CommentNew(text=text, quote=quote[:500], anchor=max(1, anchor), parent_id=reply_to or None, package_id=package)
-    return {**rc.add_comment(node["doc_id"], body, req, ctx.user), "line": body.anchor}
+    body = CommentNew(text=text, quote=quote[:500], anchor=max(1, anchor), parent_id=reply_to or None, package_id=package, path=on)
+    return {**rc.add_comment(doc_id, body, req, ctx.user), "line": body.anchor}
 
 
 # --- inbox ------------------------------------------------------------------------------------

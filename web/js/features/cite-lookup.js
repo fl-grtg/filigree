@@ -1,16 +1,20 @@
 // Citation lookup by DOI, arXiv ID or ISBN: the .bib toolbar dialog and the third tab of the cite picker share one pane.
-const CITE_LOOKUP_ICON = '<path d="M8 0v8.6M3.6 4.3h8.8"/><path class="doiMark" d="M-1.2 11v5.4h1.6q3 0 3-2.7t-3-2.7zM5.9 13.3a2.3 2.3 0 0 1 4.6 0v.8a2.3 2.3 0 0 1-4.6 0zM13 11v5.4"/>' // the plus with a small DOI below, as the Zotero plus has its Z
+const CITE_LOOKUP_ICON = '<mask id="doiCut" maskUnits="userSpaceOnUse" x="0" y="0" width="20" height="16"><rect width="20" height="16" fill="#fff"/><path d="M8.5 11h9.7v4.400H8.5z" fill="#000" stroke="#000" stroke-width="2.6"/></mask><g mask="url(#doiCut)"><path d="M8 3v10M3 8h10"/></g><path class="doiMark" d="M8.5 11v4.4h.9q2.1 0 2.1-2.2t-2.1-2.2zM13.1 12.900a1.7 1.7 0 0 1 3.4 0v.6a1.7 1.7 0 0 1-3.4 0zM18.2 11v4.4"/>' // the plain plus with a small DOI over its corner, as the Zotero plus has its Z
 const citeArxiv = e => { // arXiv ID without version, from the eprint field or the DOI arXiv registers for every paper
   const own = /arxiv/i.test(e.eprinttype || e.archiveprefix || '') || !(e.eprinttype || e.archiveprefix) ? e.eprint : ''
   const id = (/^10\.48550\/arxiv\.(.+)$/i.exec(zoteroNormDoi(e.doi)) || [])[1] || String(own || '').replace(/^arxiv:/i, '')
   return id.trim().toLowerCase().replace(/v\d+$/, '').replace(/\.[a-z]{2}(?=\/)/, '') // old IDs also come with a subject class: math.GT/0309136
 }
 const citeIsbns = s => String(s || '').split(/[,;\s]+/).map(x => x.replace(/-/g, '').toUpperCase()).filter(x => /^(97[89]\d{10}|\d{9}[\dX])$/.test(x)).map(x => x.length === 10 ? '978' + x.slice(0, 9) : x.slice(0, 12)) // without the check digit: ISBN-10 and ISBN-13 of one book match
-function citeEntriesOf(text, path) { // entries of one .bib text with what tells whether two are the same work
-  return parseBib(text).filter(e => e.key && !e.invalid).map(e => {
-    const v = name => bibField(e, name)?.value || ''
-    return { key: e.key, path, type: e.type.toLowerCase(), title: v('title'), creators: zoteroEntryCreators(e), year: v('year') || v('date'), doi: v('doi'),
-      eprint: v('eprint'), eprinttype: v('eprinttype'), archiveprefix: v('archiveprefix'), isbn: v('isbn') }
+function citeEntriesOf(text, path, broken = false) { // entries of one .bib text with what tells whether two are the same work. broken: also those with a mistake, and which
+  const seen = new Set()
+  return parseBib(text).flatMap((e, at) => {
+    const v = name => bibField(e, name)?.value || '', wrong = e.wrong ? { kind: e.wrong.kind, n: bibLine(text, e.wrong.at) } : broken && seen.has(e.key) ? { kind: 'double', key: e.key } : null
+    if (!e.key || wrong && !broken) return []
+    seen.add(e.key)
+    if (e.invalid) return [{ key: e.key, path, at, wrong, type: e.type.toLowerCase(), title: v('title') || /\btitle\s*=\s*[{"]+([^\n{}"]*)/i.exec(text.slice(e.from, e.to))?.[1].replace(/,\s*$/, '') || '', creators: [], author: v('author'), year: v('year') || v('date'), doi: v('doi'), eprint: '', eprinttype: '', archiveprefix: '', isbn: '', pages: '' }]
+    return { key: e.key, path, at, ...wrong && { wrong }, type: e.type.toLowerCase(), title: v('title'), creators: zoteroEntryCreators(e), author: v('author') || v('editor'), year: v('year') || v('date'), doi: v('doi'),
+      eprint: v('eprint'), eprinttype: v('eprinttype'), archiveprefix: v('archiveprefix'), isbn: v('isbn'), pages: v('pages') }
   })
 }
 function citeSameEntry(entry, found) {
@@ -53,12 +57,12 @@ function citeLookupError(e) {
   if (e.status === 429) return t('cite.tooMany')
   const code = e.detail?.code
   return code === 'invalid' ? t('cite.invalid') : code === 'not_found' ? t('cite.notFound') : code === 'no_metadata' ? t('cite.noMetadata')
-    : code === 'unsupported' ? t('cite.unsupported') : code === 'unavailable' ? t('cite.unavailable') : e.message
+    : code === 'unsupported' ? t('cite.unsupported') : code === 'unavailable' ? t('cite.unavailable') : code === 'budget' ? t('sources.budget') : e.message
 }
 
 // ready(): refreshes what duplicate and freeKey compare with, before every lookup.
 // duplicate(found): { key, path, block } or null, block = offer that entry instead of adding. add(found) and use(duplicate) may reject: the message lands in the pane.
-function mountCiteLookup(pane, { state, controls, addLabel, useLabel, ready, duplicate, freeKey, add, use }) {
+function mountCiteLookup(pane, { state, addLabel, useLabel, ready, duplicate, freeKey, add, use }) {
   pane.replaceChildren()
   const form = el('form', 'citeLookup'), inp = el('input', 'citeSearch'), go = el('button', 'btn', t('cite.lookUp')), out = el('div', 'citeResult')
   inp.type = 'text'; inp.value = state.lookup || ''; inp.placeholder = t('cite.placeholder'); inp.maxLength = 500
@@ -66,14 +70,9 @@ function mountCiteLookup(pane, { state, controls, addLabel, useLabel, ready, dup
   go.type = 'submit'
   out.setAttribute('role', 'status')
   form.append(inp, go)
-  if (controls) pane.append(controls)
   pane.append(form, out)
   let seq = 0
-  const hint = () => {
-    const box = el('div', 'citeHint')
-    box.append(el('p', null, t('cite.hint')), el('p', 'citeFine', t('cite.privacy')))
-    out.replaceChildren(box)
-  }
+  const hint = () => out.replaceChildren(el('div', 'citeHint', t('cite.privacy')))
   const fail = (msg, retry) => {
     const box = el('div', 'citeNote')
     box.append(el('span', 'zoteroErr', msg))
@@ -144,9 +143,9 @@ function openCiteLookup() { // the open .bib tab or global .bib module: the entr
     if (own) return { ...own, block: true }
     return citeBibEntries(texts, path).find(e => citeSameEntry(e, found)) || null // in another file: worth knowing, but this file may need its own entry
   }
-  const body = el('div', 'mBody citePicker'), pane = el('div', 'citePane citeLookupPane')
+  const body = el('div', 'mBody citePicker'), pane = el('div', 'citeLookupPane')
   body.append(pane)
-  const dlg = openZoteroModal(t('cite.title'), body, { wide: true })
+  const dlg = openZoteroModal(t('sources.addSource'), body)
   const reveal = key => { dlg.close(); bibQuery = ''; window.refreshBibAfterSync?.(key) }
   mountCiteLookup(pane, {
     state: {}, duplicate,
@@ -169,33 +168,26 @@ function openCiteLookup() { // the open .bib tab or global .bib module: the entr
 }
 window.openCiteLookup = openCiteLookup
 
-function mountCitePickerLookup(pane, { state, isCurrent, isDismissed, close, insertKey }) {
-  const controls = el('div', 'citeControls single'), bibSel = el('select')
-  bibSel.setAttribute('aria-label', t('zotero.targetBib'))
-  let texts = new Map(), picked = false
-  const paintFiles = () => {
-    if (!picked && !lastFiles.some(f => f.path === state.bibPath)) state.bibPath = defaultCiteBibPath()
-    bibSel.replaceChildren(...[...new Set([...lastFiles.map(f => f.path).filter(zoteroCiteTarget), state.bibPath])].map(path => { const o = el('option', null, path); o.value = path; return o }))
-    bibSel.value = state.bibPath
-  }
-  paintFiles()
-  bibSel.onchange = () => { picked = true; state.bibPath = bibSel.value }
-  controls.append(bibSel)
-  mountCiteLookup(pane, {
-    state, controls,
-    ready: async () => { texts = await citeProjectTexts(); paintFiles() },
-    duplicate: found => { const e = citeBibEntries(texts).find(x => citeSameEntry(x, found)); return e ? { ...e, block: true } : null },
-    freeKey: found => citeFreeKey(found.key, citeKeys(texts)),
-    addLabel: () => t('cite.addAndCite'), useLabel: dup => t('cite.citeKey', { key: dup.key }),
-    use: dup => { close(); insertKey(dup.key, dup.path) },
-    add: async found => {
-      if (!isCurrent()) { close(); return }
-      // The server appends it under the project lock and as a live edit when a co-author has the file open; it checks duplicates and keys once more.
-      const res = await api('POST', `/api/projects/${docProject}/cite`, { q: found.id, bib_path: state.bibPath })
-      if (res.added) { filesDirty = true; await loadProjectFiles(true); sidebarFresh().catch(() => {}) }
-      if (isDismissed()) return // closed while it was saved: the entry stays, the text is left alone
-      close()
-      insertKey(res.key, res.bib_path, t(res.added ? 'zotero.citedAdded' : 'zotero.citedExisting', { key: res.key, path: res.bib_path }))
-    },
-  })
+// The server appends it under the project lock and as a live edit when a co-author has the file open; it checks duplicates and keys once more.
+async function citeAdd(id, title = '') { // into the .bib file the open document reads. title: of a new entry when no catalogue knows the id
+  const res = await api('POST', `/api/projects/${docProject}/cite`, { q: id, bib_path: defaultCiteBibPath(), ...title && { title } })
+  if (res.added) { filesDirty = true; await loadProjectFiles(true); sidebarFresh().catch(() => {}) }
+  return { ...res, message: t(res.added ? 'zotero.citedAdded' : 'zotero.citedExisting', { key: res.key, path: res.bib_path }) }
+}
+
+// A document may cite an entry of a .bib file it does not read yet. That file joins its bibliography, unless both hold the same key:
+// Typst refuses such a pair, so the entry is copied into the document's own file. Returns the entry to cite.
+async function citeFromHere(key, path) {
+  const own = docBibPaths()
+  if (!own.length || own.includes(path)) return { key, path }
+  const entries = await srcProjectEntries(), entry = entries.find(e => e.key === key && e.path === path)
+  const twin = entry && srcSiblings(entry, entries).find(e => own.includes(e.path))
+  if (twin) return twin
+  const taken = new Set(entries.filter(e => own.includes(e.path)).map(e => e.key))
+  const target = own.find(p => zoteroCiteTarget(p) && lastFiles.some(f => f.path === p))
+  if (!entry || !target || !srcMayAdd() || !entries.some(e => e.path === path && taken.has(e.key))) return { key, path }
+  const res = await api('POST', `/api/projects/${docProject}/cite`, { bib_path: target, copy_from: path, copy_key: key })
+  filesDirty = true
+  await loadProjectFiles(true)
+  return { key: res.key, path: res.bib_path }
 }

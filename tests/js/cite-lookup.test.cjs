@@ -57,16 +57,20 @@ test('entries are appended with one empty line between them', () => {
   for (const [before, want] of [['', 'E\n'], ['@a{b,}', '@a{b,}\n\nE\n'], ['@a{b,}\n', '@a{b,}\n\nE\n'], ['@a{b,}\n\n', '@a{b,}\n\nE\n'], ['\n', 'E\n']]) assert.equal(c.citeAppended(before, 'E'), want)
 })
 
-test('the picker lets the server add the entry and cites what the server answers', async () => {
+test('a mistake in one entry costs only that entry, and tells its line', () => {
   const { c } = setup()
-  const posts = [], cited = []
-  Object.assign(c, { el: () => ({ setAttribute() {}, append() {}, replaceChildren() {} }), zoteroCiteTarget: () => true, defaultCiteBibPath: () => 'a.bib', sidebarFresh: async () => {},
-    api: async (...args) => { posts.push(args); return { key: 'lecun2015a', bib_path: 'other.bib', added: false } }, mountCiteLookup: (pane, opts) => { c.opts = opts } })
-  vm.runInContext(lookup.slice(lookup.indexOf('function mountCitePickerLookup')), c)
-  c.mountCitePickerLookup({}, { state: { bibPath: 'a.bib' }, isCurrent: () => true, isDismissed: () => false, close() {}, insertKey: (...args) => cited.push(args) })
-  await c.opts.add({ ...found, id: '10.1038/nature14539' })
-  assert.deepEqual(JSON.parse(JSON.stringify(posts)), [['POST', '/api/projects/p1/cite', { q: '10.1038/nature14539', bib_path: 'a.bib' }]])
-  assert.deepEqual(cited, [['lecun2015a', 'other.bib', 'zotero.citedExisting']])
+  const text = '@book{a, title={One}}\n@book{b,\n  title = {Two,\n  year = {2001}\n}\n@book{c,\n  title = {Three}\n  year = {2003}\n}\n@book{a, title={Again}}\n@book{two words, title={X}}\n@book{d, title={Four}}\n'
+  const all = c.citeEntriesOf(text, 'r.bib', true)
+  assert.deepEqual([...all].map(e => [e.key, e.at, e.wrong?.kind || '', e.wrong?.n || 0]), [['a', 0, '', 0], ['b', 1, 'brace', 3], ['c', 2, 'comma', 7], ['a', 3, 'double', 0], ['d', 5, '', 0]])
+  assert.equal(all[1].title, 'Two')
+  assert.deepEqual([...c.citeEntriesOf(text, 'r.bib')].map(e => e.key), ['a', 'a', 'd']) // others see only what can be cited
+  const wrong = (text, taken) => c.bibTextWrong(text, taken)
+  assert.equal(wrong('@book{a, title={One}}'), '')
+  assert.equal(wrong('@book{a, title={One}}', ['a']), 'sources.wrongDouble')
+  assert.deepEqual([wrong('@book{a, title={One}'), wrong('@book{a, title={One} year=2}'), wrong('@book{a b, title={One}}'), wrong('words'), wrong('@book{a, title={One}}\n@book{b, title={Two}}')],
+    ['sources.wrongBrace', 'sources.wrongComma', 'sources.wrongKey', 'sources.wrongOther', 'sources.wrongOther'])
+  assert.deepEqual([wrong('@book{a, title={5 $}}'), wrong('@book{a, title={$x$}, url={a$b}}')], ['sources.wrongOther', '']) // Typst looks for the end of the formula
+  assert.deepEqual([c.bibTexSafe('5 $'), c.bibTexSafe('$x$'), c.bibTexSafe('a\\')], ['5 \\$', '$x$', 'a'])
 })
 
 test('duplicates and keys are checked against the files on the server, not the cached list', async () => {

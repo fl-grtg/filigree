@@ -33,7 +33,7 @@ function destCtx({ text, items, imgs = [], maths = [], found = {} }) {
     async function pvJumpSrc(src, col) { log.push(['src', src.key || '', src.line, col]); return true }
     function jumpPos(p) { log.push(['jump', p]) }
   `, c)
-  vm.runInContext(slice(settings, 'async function pvSyncDest', 'function pvWordChar'), c)
+  vm.runInContext(slice(settings, 'function pvDestText', 'function pvWordChar'), c)
   return c
 }
 

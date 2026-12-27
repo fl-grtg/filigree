@@ -2,7 +2,6 @@
 
 Die Brüche sind gegen das Typst-0.15.1-Layout vermessen; ein Toolchain-Wechsel soll hier laut scheitern.
 """
-import re
 
 from helpers import still
 from playwright.sync_api import TimeoutError as PwTimeout
@@ -74,15 +73,13 @@ def test_free_space_belongs_to_the_nearest_line(page):
 
 def test_bibliography_and_reference_links(page):
     _fixture(page, 'e2e_sync_free_bib')
-    _click(page, 1, 0.27, 0.4725)  # "The TeXbook" in the list: its title field
-    expect(page.locator('#tabs button.tab[aria-selected="true"]')).to_have_text(re.compile(r'refs\.bib'))
-    assert _pos(page)[0] == 2, f"title field: Ln {_pos(page)}"
+    _click(page, 1, 0.27, 0.4725)  # "The TeXbook" in the list: its source
+    expect(page.locator('.bibKey .bibPiece')).to_have_text('knuth')
     _main(page)
     _click(page, 1, 0.20, 0.4515)  # the generated "Bibliography" title
     assert _pos(page)[0] == 17, f"bibliography title: Ln {_pos(page)}"
-    _click(page, 1, 0.278, 0.2407)  # "[1]" citation link: the entry, from its key line
-    expect(page.locator('#tabs button.tab[aria-selected="true"]')).to_have_text(re.compile(r'refs\.bib'))
-    assert _pos(page)[0] == 1, f"citation link: Ln {_pos(page)}"
+    _click(page, 1, 0.278, 0.2407)  # "[1]" citation link: its source, too
+    expect(page.locator('.bibKey .bibPiece')).to_have_text('knuth')
     _main(page)
     _click(page, 1, 0.19, 0.2407)  # "Equation 1" reference link: the formula
     assert _pos(page)[0] == 11, f"equation link: Ln {_pos(page)}"

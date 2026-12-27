@@ -18,7 +18,7 @@ from pycrdt import Doc, Text
 
 from backend import config, db, deps, sync, textdiff
 from backend.constants import MAX_BIB_TXT, MAX_TXT, TITLE_MAX
-from backend.services import file_rooms, project_files, projects, quota, resources, trash
+from backend.services import file_rooms, project_files, projects, quota, resources, sources, trash
 from backend.services.docfiles import file_type
 from backend.services.locks import _named_lock
 from backend.services.sidebar import emit_doc
@@ -189,9 +189,10 @@ def validate_file(file: dict) -> None:
 
 
 # Per package row `s`: pending comment changes, and whether anything is left to review
-# (files, comment changes, or a discussion that was never accepted).
+# (files, comment changes, highlights, or a discussion that was never accepted).
 COMMENT_CHANGES_SQL = "(SELECT COUNT(*) FROM comments WHERE package_id=s.id AND replaces_id IS NOT NULL)"
-OPEN_SQL = ("(json_array_length(s.files)>0 OR " + COMMENT_CHANGES_SQL + ">0"
+MARKS_SQL = "(SELECT COUNT(*) FROM source_marks WHERE package_id=s.id)"  # highlights and notes in the PDFs of sources
+OPEN_SQL = ("(json_array_length(s.files)>0 OR " + COMMENT_CHANGES_SQL + ">0 OR " + MARKS_SQL + ">0"
             " OR (s.accepted=0 AND EXISTS(SELECT 1 FROM comments WHERE package_id=s.id)))")
 
 
@@ -203,25 +204,37 @@ def get(con, project: str, package: str) -> dict:
     result = dict(row)
     result["files"] = [normalize(f) for f in json.loads(row["files"])]
     result["open"] = bool(row["open"])
+    result["marks"] = [dict(r) for r in con.execute("SELECT id, source_id, username, label, quote, note FROM source_marks WHERE package_id=? ORDER BY source_id, page, created_at", (package,))]
+    # a comment on a project file has no changed text that would lead there
+    result["file_comments"] = [dict(r) for r in con.execute(
+        "SELECT DISTINCT c.path, COALESCE(t.anchor,c.anchor) AS line FROM comments c LEFT JOIN comments t ON t.id=COALESCE(c.parent_id,c.replaces_id) "
+        "WHERE c.package_id=? AND c.path<>'' ORDER BY c.path, line", (package,))]
     return result
 
 
-def _comment_change_docs(con, package: str) -> set[str]:
-    return {r[0] for r in con.execute("SELECT doc_id FROM comments WHERE package_id=? AND replaces_id IS NOT NULL", (package,))}
+Place = tuple[str, str]  # where comments stand: (document, "") or, on a project file, ("", path)
+
+
+def _place(doc_id: str, path: str) -> Place:
+    return ("", path) if path else (doc_id, "")
+
+
+def _comment_change_places(con, package: str) -> set[Place]:
+    return {_place(r[0], r[1]) for r in con.execute("SELECT doc_id, path FROM comments WHERE package_id=? AND replaces_id IS NOT NULL", (package,))}
 
 
 def meta(con, package: str) -> dict:
     """Bumps the revision: a reviewer must have seen every comment change they accept."""
     con.execute("UPDATE suggestion_packages SET revision=revision+1,updated_at=? WHERE id=?", (db.now_iso(), package))
-    row = con.execute(f"SELECT s.revision, {COMMENT_CHANGES_SQL} AS comment_changes, {OPEN_SQL} AS open "
+    row = con.execute(f"SELECT s.revision, {COMMENT_CHANGES_SQL} AS comment_changes, {MARKS_SQL} AS mark_count, {OPEN_SQL} AS open "
                       "FROM suggestion_packages s WHERE id=?", (package,)).fetchone()
-    return {"revision": row["revision"], "comment_changes": row["comment_changes"], "open": bool(row["open"])}
+    return {"revision": row["revision"], "comment_changes": row["comment_changes"], "mark_count": row["mark_count"], "open": bool(row["open"])}
 
 
 def stage_comment_change(con, user: str, role: str | None, package: str, doc_id: str, replaces: str, text: str,
                          resolved: bool | None, deleted: bool, base: str | None = None) -> str | None:
     """One pending change per live comment: new text and/or done state, or its deletion. None: nothing left to propose."""
-    target = con.execute("SELECT username, parent_id, text, resolved FROM comments "
+    target = con.execute("SELECT username, parent_id, text, resolved, path FROM comments "
                          "WHERE id=? AND doc_id=? AND package_id='' AND suggestion_status=''", (replaces, doc_id)).fetchone()
     if not target:
         raise HTTPException(404, "Comment gone")
@@ -249,8 +262,8 @@ def stage_comment_change(con, user: str, role: str | None, package: str, doc_id:
         con.execute("UPDATE comments SET text=?, deleted=?, resolve=? WHERE id=?", (text, int(deleted), resolve, existing["id"]))
         return existing["id"]
     cid = db.new_id("c_")
-    con.execute("INSERT INTO comments(id,doc_id,username,text,package_id,replaces_id,deleted,resolve,suggestion_old,created_at) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?)", (cid, doc_id, user, text, package, replaces, int(deleted), resolve, old, db.now_iso()))
+    con.execute("INSERT INTO comments(id,doc_id,username,text,package_id,replaces_id,deleted,resolve,suggestion_old,path,created_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?)", (cid, doc_id, user, text, package, replaces, int(deleted), resolve, old, target["path"], db.now_iso()))
     return cid
 
 
@@ -261,11 +274,11 @@ def delete_live_comment(con, cid: str) -> int:
     return dropped
 
 
-def apply_comment_changes(con, package: str, doc_ids: set[str]) -> None:
+def apply_comment_changes(con, package: str, places: set[Place]) -> None:
     """Proposed edits, deletions and resolves of live comments; edits and deletions lose to a newer live edit."""
-    for doc_id in doc_ids:
+    for doc_id, path in places:
         for row in con.execute("SELECT id, replaces_id, text, deleted, resolve, suggestion_old FROM comments "
-                               "WHERE package_id=? AND doc_id=? AND replaces_id IS NOT NULL", (package, doc_id)).fetchall():
+                               "WHERE package_id=? AND path=? AND (path<>'' OR doc_id=?) AND replaces_id IS NOT NULL", (package, path, doc_id)).fetchall():
             unchanged = con.execute("SELECT 1 FROM comments WHERE id=? AND package_id='' AND text IS ?",
                                     (row["replaces_id"], row["suggestion_old"])).fetchone()
             if row["deleted"] and unchanged:
@@ -278,8 +291,22 @@ def apply_comment_changes(con, package: str, doc_ids: set[str]) -> None:
             con.execute("DELETE FROM comments WHERE id=?", (row["id"],))
 
 
+def has_file(con, project: str, path: str, files: list[dict]) -> bool:
+    """Is it in the project, or added by these files of a proposal?"""
+    return any(f["kind"] == "file" and f["action"] == "add" and f["path"] == path for f in files) or \
+        con.execute("SELECT 1 FROM project_files WHERE project_id=? AND path=?", (project, path)).fetchone() is not None
+
+
+def all_docs(project: str) -> list[str]:
+    con = db.connect()
+    try:
+        return [r[0] for r in con.execute("SELECT id FROM docs WHERE project_id=?", (project,))]
+    finally:
+        con.close()
+
+
 def save(user: str, project: str, title: str, files: list[dict], package: str = "", revision: int = 0, author_name: str = "",
-         *, comments: list[dict] | None = None, rebased: bool = False) -> dict:
+         *, comments: list[dict] | None = None, marks: list[dict] | None = None, rebased: bool = False) -> dict:
     posted = []
     with _named_lock("packages:" + project):
         # Phase 1 (no write tx): snapshots, validation and serialization run
@@ -376,12 +403,15 @@ def save(user: str, project: str, title: str, files: list[dict], package: str = 
                 changed: set[str] = set()
                 for comment in sorted(comments or [], key=lambda c: bool(c.get("parent_id"))):
                     doc_id, text = comment["doc_id"], comment["text"].strip()
-                    parent, replaces, deleted = comment.get("parent_id"), comment.get("replaces_id"), bool(comment.get("deleted"))
+                    parent, replaces, deleted, path = comment.get("parent_id"), comment.get("replaces_id"), bool(comment.get("deleted")), comment.get("path") or ""
                     parent = ids.get(parent or "", parent)
+                    if path and (parent or replaces):  # its thread may stand under another document of the project
+                        home = con2.execute("SELECT c.doc_id FROM comments c JOIN docs d ON d.id=c.doc_id WHERE c.id=? AND c.path=? AND d.project_id=?", (parent or replaces, path, project)).fetchone()
+                        doc_id = home[0] if home else doc_id
                     doc_role = db.role_on(con2, user, doc_id)
                     valid = doc_role and con2.execute(
                         "SELECT 1 FROM docs WHERE id=? AND project_id=? AND trashed=0", (doc_id, project),
-                    ).fetchone()
+                    ).fetchone() and (not path or has_file(con2, project, path, files))
                     if replaces:
                         if not valid or parent or replaces in changed:
                             raise HTTPException(400, "Invalid proposal comment")
@@ -394,20 +424,22 @@ def save(user: str, project: str, title: str, files: list[dict], package: str = 
                                 raise
                         continue
                     if parent:
-                        row = con2.execute("SELECT parent_id, package_id, replaces_id FROM comments WHERE id=? AND doc_id=?",
+                        row = con2.execute("SELECT parent_id, package_id, replaces_id, path FROM comments WHERE id=? AND doc_id=?",
                                            (parent, doc_id)).fetchone()
-                        valid = valid and row and not row["parent_id"] and not row["replaces_id"] and row["package_id"] in ("", package)
+                        valid = valid and row and row["path"] == path and not row["parent_id"] and not row["replaces_id"] and row["package_id"] in ("", package)
                     if not valid or not text or deleted:
                         raise HTTPException(400, "Invalid proposal comment")
                     cid = db.new_id("c_")
                     con2.execute(
-                        "INSERT INTO comments(id,doc_id,username,anchor,quote,anchor_quote,text,parent_id,package_id,created_at) "
-                        "VALUES (?,?,?,?,?,?,?,?,?,?)",
-                        (cid, doc_id, user, comment["anchor"], comment["quote"], comment["anchor_quote"], text, parent, package, now),
+                        "INSERT INTO comments(id,doc_id,username,anchor,quote,anchor_quote,text,parent_id,package_id,path,created_at) "
+                        "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                        (cid, doc_id, user, comment["anchor"], comment["quote"], comment["anchor_quote"], text, parent, package, path, now),
                     )
                     if comment.get("client_id"):
                         ids[comment["client_id"]] = cid
                     posted.append((doc_id, text, cid))
+                for mark in marks or []:
+                    sources.insert_mark(con2, project, user, mark["source_id"], mark["quote"], mark["spots"], mark["label"], mark["note"], mark["quoted"], package)
             result = get(con2, project, package)
             if not previous and not result["open"]:
                 raise HTTPException(400, "An empty package cannot be submitted")
@@ -834,17 +866,19 @@ def accept(
                                 file_rooms.save_state(con, project, name, update, version)
                                 file_bases.append((room, version, content))
                                 updates.append((room, update, content))
-                comment_docs: set[str] = set()
+                comment_places: set[Place] = set()
                 if edits is None:
+                    if not file_id:
+                        sources.publish_marks(con, project, package)
                     con.execute(
                         "UPDATE suggestion_packages SET files=?,revision=revision+1,accepted=accepted+?,updated_at=? WHERE id=?",
                         (encode(remaining), accepted, db.now_iso(), package),
                     )
                     # Comment changes land with their document's text, or with the whole package; the package's own discussion stays.
-                    open_docs = {f.get("doc_id") for f in remaining if f["kind"] == "document"}
-                    accepted_docs = {f.get("doc_id") for f in proposal["files"] if f["id"] in selection}
-                    comment_docs = {d for d in _comment_change_docs(con, package) if d not in open_docs and (not file_id or d in accepted_docs)}
-                    apply_comment_changes(con, package, comment_docs)
+                    open_places = {_place(f.get("doc_id") or "", f["path"] if f["kind"] == "file" else "") for f in remaining}
+                    accepted_places = {_place(f.get("doc_id") or "", f["path"] if f["kind"] == "file" else "") for f in proposal["files"] if f["id"] in selection}
+                    comment_places = {p for p in _comment_change_places(con, package) if p not in open_places and (not file_id or p in accepted_places)}
+                    apply_comment_changes(con, package, comment_places)
                 quota.check_quota(owner, 0, con)
                 if dry_run:
                     con.execute("ROLLBACK TO preview")
@@ -876,8 +910,11 @@ def accept(
     quota.invalidate_quota_cache(owner)
     changed = any(file["base"] != file["content"] for file in edits or [])
     projects.notify(project, user if changed else "")
-    for doc_id in comment_docs:
+    for doc_id in {d for d, _ in comment_places if d}:
         emit_doc(doc_id, "comment", exclude=user)
+    if any(path for _, path in comment_places):  # on a file: they concern every document of the project
+        for doc_id in all_docs(project):
+            emit_doc(doc_id, "comment", exclude=user, guests=False)
     if edits is None:
         notifications.notify_reviewed(project, user, proposal["author"], package, proposal["title"],
                                       "accepted" if not result["open"] else "partly accepted", proposal["author_name"], proposal["created_at"], reviewer_name)

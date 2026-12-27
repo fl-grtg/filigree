@@ -276,7 +276,7 @@ def test_module_comments_need_project_membership(c):
     did = c.get(f"/api/projects/{pid}").json()["documents"][0]["id"]
     cid = _file_comment(c, did)
     assert c.post(f"/api/docs/{did}/comments", json={"text": "x", "path": "missing.typ"}).status_code == 404
-    assert c.post(f"/api/docs/{did}/comments", json={"text": "x", "path": "chapters/intro.typ", "package_id": "p"}).status_code == 400
+    assert c.post(f"/api/docs/{did}/comments", json={"text": "x", "path": "chapters/intro.typ", "package_id": "p"}).status_code == 404  # no such proposal
     register_user(c, "guest")
     login(c, "alice")
     c.post(f"/api/docs/{did}/share", json={"username": "guest", "role": "reviewer"})
