@@ -373,7 +373,7 @@ const SPLIT_MIN = 25, SPLIT_MAX = 85 // editor width in %
 const SPLIT_TOOLS_PX = 540, SPLIT_PV_PX = 350 // toolbar widths that may not be undercut (preview pill incl. pop-out button)
 const SPLIT_SNAP = .3 // dragging past a limit by this share of the shrinking pane, then releasing, switches to editor-only / preview-only
 const ED_MIN = 10, ED_MAX = 24, ED_STEP = 1, ED_DEF = 14 // editor font
-const PV_MIN = 30, PV_MAX = 400, PV_STEP = 10, PV_DEF = 100 // preview zoom (400: zoom may exceed container, preview scrolls)
+const PV_MIN = 30, PV_MAX = 400, PV_STEP = 15, PV_DEF = 100 // preview zoom steps (wheel, Ctrl +/- and toolbar buttons share this; 400: zoom may exceed container, preview scrolls)
 const PV_SLIDER_STEP = 5 // settings slider granularity (toolbar buttons keep PV_STEP)
 const SIDE_MIN = 240, SIDE_MAX = 480 // rail + slot width in px at 100 % interface size
 let edSize = mobileLayout.matches ? 16 : ED_DEF, pvZoom = PV_DEF
