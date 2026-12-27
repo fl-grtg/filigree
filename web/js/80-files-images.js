@@ -84,7 +84,7 @@ const TEXT_EXT = /\.(typ|bib|csv|tsv|json|yaml|yml|toml|xml|txt|csl)$/i
 const fileExt = n => { const b = String(n || '').split('/').pop(), d = b.lastIndexOf('.'); return d > 0 ? b.slice(d + 1).toLowerCase() : '' }
 const fmtSize = bytes => bytes < 1048576 ? t('files.sizeKb', { kb: Math.max(1, Math.round(bytes / 1024)) }) : t('docs.sizeMb', { mb: (bytes / 1048576).toFixed(1) })
 const tabCanEdit = k => (!k || k.startsWith('@doc/') || TEXT_EXT.test(k)) && !openedTrashed && docRole !== 'reviewer' && (!k || k.startsWith('@doc/') || !docResReadonly)
-const tabLock = k => editMode(tabCanEdit(k) && !window.changeSession && !sessionStarting) // suggestion mode unlocks the tab itself: text typed before it took over would be lost
+const tabLock = k => editMode(tabCanEdit(k) && !window.changeSession && !sessionStarting && !window.sessionEnding) // suggestion mode unlocks the tab itself: text typed before it took over would be lost
 const fileStashKey = (d, k) => 'typst-filestash-' + d + '-' + encodeURIComponent(k) // pagehide stash per file tab (keepalive may fail)
 let tabSeq = 0 // switch generation: a slow fetch must not write into a newer tab
 const tabVersions = new Map()
@@ -340,7 +340,7 @@ async function switchTab(name, nosave, preserveView = false) { // true = switche
     return switchTab(entry.name, nosave, preserveView)
   }
   if (name && name !== activeFile && docId && bibShut(name)) { showBibSources(name); return false }
-  if (name === activeFile || !docId) { tabSeq++; return true } // a click back on the shown tab cancels a pending switch
+  if (name === activeFile && !window.sessionEnding || !docId) { tabSeq++; return true } // a click back on the shown tab cancels a pending switch
   const my = ++tabSeq, dk = docId, epoch = openN
   if (!nosave && (!await flushTab(true) || !stashFileLive(fileLive))) return false // save failed: stay on the dirty tab, nothing discarded
   if (my !== tabSeq || dk !== docId) return false // superseded meanwhile

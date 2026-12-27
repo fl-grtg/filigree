@@ -176,7 +176,7 @@ $('dlTyp').onclick = () => {
 }
 $('dlPdf').onclick = e => { e?.stopPropagation?.(); openExportDlg('pdf') }
 setInterval(() => { // heals sets without input event (extensions, autofill): textarea -> Y.Text
-  if (docId && ytext && docRole !== 'reviewer' && !activeFile && !window.suggestionDraft && !window.changeSession && getT() !== shadow) {
+  if (docId && ytext && synced && docRole !== 'reviewer' && !activeFile && !window.suggestionDraft && !window.changeSession && !window.sessionEnding && getT() !== shadow) {
   pushLocal(); queueRender(); queueSave()
   }
 }, SAVE_MS)

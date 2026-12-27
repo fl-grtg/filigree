@@ -287,6 +287,7 @@ const setT = (v, preserveView = false) => { // a new text buffer also needs a fr
 function onEdit(mapPos, changes, oldLen) {
   queueContentRefresh()
   if (window.changeSession) { sessionRecord(changes, oldLen); return }
+  if (window.sessionEnding) return
   if (window.suggestionDraft) { recordSuggestionEdit(changes, oldLen); return }
   if (window.suggestionPopup) closePop(true)
   gutter()
