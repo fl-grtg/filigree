@@ -127,11 +127,11 @@ aside .srcRow .renameInput { height: 22px; min-height: 22px; margin: -2px 0; lin
 .paperFoot .btn { min-height: 34px; padding: 6px 14px; font-size: 13px; }
 .paperFoot .btn.primary { border-color: transparent; background: var(--ink); color: var(--on-ink); box-shadow: none; font-weight: 600; }
 .paperWays { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
-.paperWrite { display: none; grid-template-columns: minmax(0, 1fr) minmax(0, 220px); gap: 14px 12px; padding-top: 10px; }
-.paperLabel { display: grid; gap: 5px; min-width: 0; color: var(--sub); font-size: 12.5px; }
+.paperWrite { display: none; gap: 8px; padding-top: 10px; }
+.paperLabel { display: grid; grid-template-columns: 116px minmax(0, 1fr); align-items: center; gap: 10px; min-width: 0; color: var(--sub); font-size: 13px; }
 .paperLabel input { width: 100%; min-width: 0; font-size: 14px; }
 .paperLabel input[aria-invalid="true"] { border-color: var(--danger); }
-.paperEnd { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.paperEnd { display: flex; margin-top: 6px; align-items: center; justify-content: flex-end; gap: 8px; }
 .paperEnd .zoteroErr { margin-right: auto; }
 .paperEnd .zoteroErr:empty { visibility: hidden; }
 .paperWrite .btn.primary { border-color: transparent; background: var(--ink); color: var(--on-ink); }
@@ -147,7 +147,6 @@ aside .srcRow .renameInput { height: 22px; min-height: 22px; margin: -2px 0; lin
   .paperFind .zoteroCard:not(:has(.fresh)) { height: 100%; }
   .paperFind :is(.paperHead, .paperStart) { padding-inline: 14px; }
   .paperFind .paperList { margin-inline: 14px; }
-  .paperWrite { grid-template-columns: minmax(0, 1fr); }
   .paperFind .paperFoot { padding: 12px 14px; }
 }
 @media (max-height: 600px) { .paperIdle { padding: 8px; } .paperIdle .navIcon { display: none; } }

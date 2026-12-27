@@ -90,6 +90,7 @@ function showBibSources(path) { // the panel, with only this file when there are
   window.setSide(false, false, 'sources'); queueSources(0)
 }
 async function openSourceEntry(entry) { // its details
+  if (bibShown() && bibShown() !== entry.path + '|' + entry.at) closePop(true) // the card belongs to the source one leaves
   if (!await openBibAt(entry.path, entry.at) || activeFile !== entry.path) return
   if (bibHeld() && bibShown() === entry.path + '|' + entry.at && bibFace(activeFile)?.entry?.key === entry.key) return autoCloseDrawer() // one already writes in it
   bibQuery = ''; bibRaw = false; bibModes.delete(bibIdentity)
