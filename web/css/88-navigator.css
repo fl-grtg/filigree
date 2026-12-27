@@ -98,18 +98,18 @@ aside .pinBtn.pinned svg { fill: var(--acc-soft); }
 .hasReplacement .navHit mark, .projectSearch:has(.remove:not([hidden])) .navHit mark { background: var(--danger-soft); color: var(--danger); text-decoration: line-through; }
 .projectSearch .navHit input:not([hidden]):not(:checked) + button mark { display: inline; background: none; color: inherit; text-decoration: none; }
 .projectSearch .navHit input:not([hidden]):not(:checked) + button ins { display: none; }
-.chgHead { display: grid; grid-template-columns: 202px auto minmax(0, 1fr) auto; }
-.chgFiles .chgSum { padding: 5px 8px 11px; font-size: 12px; }
-.chgPair { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.chgFiles .chgSum { display: flex; align-items: baseline; gap: 6px; padding: 8px; margin-bottom: 6px; border-bottom: 1px solid var(--line-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.chgFiles .chgSum .plus { margin-left: auto; }
+.chgPair { display: flex; align-items: center; justify-content: flex-end; margin-left: auto; gap: 6px; } /* right-align pair + close; modes sits just to their left */
 .chgPair button {
-  position: relative; min-width: 0; width: 100%; max-width: 255px; min-height: 32px; padding: 5px 28px 5px 10px;
+  position: relative; min-width: 0; flex: 0 0 255px; min-height: 32px; padding: 5px 28px 5px 10px; /* fixed basis: an auto track sizes to content, not to the basis */
   background: var(--field); border: 1px solid var(--line-2); border-radius: var(--r-sm);
   font-size: 12.5px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .chgPair button::after { content: ''; position: absolute; top: 50%; right: 11px; width: 6px; height: 6px; border: solid var(--sub); border-width: 0 1.5px 1.5px 0; transform: translateY(-75%) rotate(45deg); }
 .chgPair button:is(:hover, [aria-expanded="true"]) { background: var(--hover); }
 .chgPair .navIcon svg { width: 13px; }
-.chgModes { display: flex; padding: 2px; gap: 2px; background: var(--hover); border-radius: var(--r-sm); }
+.chgModes { display: flex; flex: none; padding: 2px; gap: 2px; background: var(--hover); border-radius: var(--r-sm); } /* anchored absolutely to the right edge of the header, see the rule below */
 .chgModes button { display: flex; align-items: center; gap: 6px; padding: 0 10px; min-height: 26px; color: var(--sub); font-size: 12px; border-radius: var(--r-xs); }
 .chgModes button[aria-pressed=true] { background: var(--seg-on); color: var(--seg-on-fg); box-shadow: var(--sh-1); }
 .chgModes .navIcon svg { width: 14px; height: 14px; }
@@ -131,11 +131,14 @@ aside .pinBtn.pinned svg { fill: var(--acc-soft); }
   .navigator input:not([type=checkbox]) { font-size: 16px; }
   .navigator { margin-top: 3dvh; max-height: min(90dvh, var(--visible-height, 100dvh) - 6dvh); }
 }
+.chgHead .chgModes { position: absolute; top: 50%; right: 37.875rem; transform: translateY(-50%); z-index: 2; } /* 565px at 100%, scales with UI size: always just left of the pair + close */
 @media (max-width: 760px) {
   .pdfPanes { --gap: 8px; }
-  .chgHead { grid-template-columns: 1fr auto auto; gap: 6px; padding: 8px; }
-  .chgPair { grid-column: 1/-1; grid-row: 2; }
-  .chgPair button { max-width: none; }
+  .chgHead { flex-wrap: wrap; gap: 6px; padding: 8px; }
+  .chgPair { order: 3; flex: 1 1 100%; margin-left: 0; }
+  .chgHead > button:last-child { order: 2; } /* close stays on the first row, the pickers take the second */
+  .chgHead .chgModes { position: static; transform: none; margin-left: auto; order: 2; } /* mobile: shares the first row with title and close */
+  .chgPair button { flex: 1 1 0; }
   .chgModes .navIcon { display: none; }
 }
 @media (max-width: 520px) {

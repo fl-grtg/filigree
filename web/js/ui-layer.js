@@ -471,7 +471,18 @@
       return
     }
     if (d.sep) { panel.appendChild(document.createElement('hr')); return }
-    if (d.head) { var h = document.createElement('div'); h.className = 'mh'; h.textContent = d.head; panel.appendChild(h); return }
+    if (d.head) {
+      var h = document.createElement('div'); h.className = 'mh'
+      if (panel === menu && menu.dataset.name === 'export' && !menu.classList.contains('sheet')) { // the export panel wears the popover title bar: title left, close right
+        var ht = document.createElement('span'); ht.className = 'mhTitle'; ht.textContent = d.head
+        var hx = document.createElement('button'); hx.type = 'button'; hx.className = 'mhClose'
+        hx.title = t('common.close'); hx.setAttribute('aria-label', t('common.close'))
+        hx.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>'
+        hx.onclick = function (e) { e.stopPropagation(); close(true) }
+        h.append(ht, hx)
+      } else h.textContent = d.head
+      panel.appendChild(h); return
+    }
     if (d.slider) { paintMenuRange(panel, d); return }
     var b = document.createElement(d.href ? 'a' : 'button')
     if (d.href) { // a real <a href>: the browser's own status bar shows the destination on hover
@@ -604,9 +615,9 @@
       var title = name === 'all' && !body.classList.contains('welcome') ? $('title').textContent : ''
       sheetHeader(title || anchor.getAttribute('aria-label') || t('shell.menuMore'))
     }
+    menu.dataset.name = name
     list.forEach(function (d) { paintMenuItem(menu, d) })
     menu.hidden = false
-    menu.dataset.name = name
     if (width) menu.style.width = width + 'px'
     else if (opts && opts.matchWidth && r.width) menu.style.width = r.width + 'px'
     else menu.style.removeProperty('width')

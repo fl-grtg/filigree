@@ -19,7 +19,7 @@
   "restoreConfirm": "¿Restaurar esta versión? Primero se guardará el estado actual.",
   "restoreFail": "Error al restaurar: {msg}",
   "restoreTitle": "Restaurar esta versión",
-  "saveSnap": "Guardar versión",
+  "newVersion": "+ Nueva",
   "saving": "Guardando…",
   "sizeKb": " · {kb} KB",
   "title": "Historial de versiones",

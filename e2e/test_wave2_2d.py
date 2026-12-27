@@ -112,7 +112,7 @@ def test_2d_sessions_theme_and_focus(page):
     # sessions list lives in its own category now: switch to it, check, switch back
     pop.locator('.setNavItem[data-category="sessions"]').click()
     expect(pop.locator(".sessRow").first).to_be_visible()
-    expect(pop.get_by_text("No keys yet.", exact=True)).to_be_attached()
+    expect(pop.get_by_text("No keys yet", exact=True)).to_be_attached()
     pop.locator('.setNavItem[data-category="appearance"]').click()
     # Keyboard: focus the language menu, Tab moves on with a visible frame.
     pop.locator("#langSel").focus()

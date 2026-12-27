@@ -10,7 +10,7 @@ def _open_api_settings(page):
     pop.locator('.setNavItem[data-category="api"]').click()
     expect(pop.locator(".keyCreateRow")).to_be_visible()
     expect(pop.locator(".sessRow").first).to_be_attached()
-    expect(pop.get_by_text("No keys yet.", exact=True)).to_be_visible()
+    expect(pop.get_by_text("No keys yet", exact=True)).to_be_visible()
     return pop
 
 
@@ -93,7 +93,7 @@ def test_git_save_does_not_discard_other_field_from_late_load(page, field):
     pop.locator('.setNavItem[data-category="integrations"]').click()
     expect(pop.locator(".sessRow")).to_be_attached()
     expect(pop.locator("#zoteroApiKey")).to_be_visible()
-    expect(pop.get_by_text("No keys yet.", exact=True)).to_be_attached()
+    expect(pop.get_by_text("No keys yet", exact=True)).to_be_attached()
     email, token = pop.locator("#gitEmail"), pop.locator("#gitToken")
     target = email if field == "email" else token
     target.fill("new@example.org" if field == "email" else "test-token")

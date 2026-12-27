@@ -33,8 +33,6 @@
   "missing": "No hay ninguna definición del proyecto que coincida en la posición del cursor.",
   "done": "Cambios guardados. Archivos: {n}.",
   "current": "Versión actual",
-  "pdf": "Vista previa del PDF",
-  "code": "Fuente",
   "rendering": "Generando PDF…",
   "page": "Página {n} de {total}",
   "prev": "Página anterior",

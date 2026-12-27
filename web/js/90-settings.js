@@ -506,7 +506,7 @@ function integrationGroup(title, help, description, body) {
   const group = el('div', 'grp'), intro = el('div', 'integrationIntro')
   const head = el('h4', 'setHead', title)
   head.append(help)
-  intro.append(head, el('div', 'val', description))
+  intro.append(head, el('div', 'val integrationDesc', description))
   group.append(intro, body)
   return group
 }
@@ -747,7 +747,7 @@ function renderSettings() {
   const edSec = sec(wr, ...formatSettingsSec().children, ...spellSettingsSec().children, fr, tr)
   put('editor', grp(t('settings.editorGroup'), edSec))
   put('editor', grp(t('shortcuts.catPreview'), sec(zr)))
-  const pushHelp = settingHelp('pushHelpCard', t('push.about'), null, null, t('push.unsupported'))
+  const pushHelp = settingHelp('pushHelpCard', t('push.about'), null, null, t('push.hint'), t('push.unsupported'))
   put('notifications', grp(t('inbox.watchMenu'), pushHelp, pushSettings()))
   const avatarActions = el('div', 'row avatarRow')
   const avatar = el('span', 'accountAvatar')
@@ -913,7 +913,7 @@ function renderSettings() {
   if (apiKeys === null) {
     keySecs.push(ksec(el('div', null, apiKeysLoading ? t('settings.loading') : '')))
     if (!apiKeysLoading) loadKeys()
-  } else if (!apiKeys.length) keySecs.push(ksec(el('div', null, t('settings.noKeys'))))
+  } else if (!apiKeys.length) keySecs.push(ksec(el('div', 'keyEmpty', t('settings.noKeys'))))
   else {
     const rows = apiKeys.map(k => {
       const r = el('div', 'keyRow')

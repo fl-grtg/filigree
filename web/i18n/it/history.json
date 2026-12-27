@@ -19,7 +19,7 @@
   "restoreConfirm": "Ripristinare questa versione? Verrà prima salvato lo stato attuale.",
   "restoreFail": "Ripristino non riuscito: {msg}",
   "restoreTitle": "Ripristina questa versione",
-  "saveSnap": "Salva versione",
+  "newVersion": "+ Nuova",
   "saving": "Salvataggio…",
   "sizeKb": " · {kb} KB",
   "title": "Cronologia versioni",

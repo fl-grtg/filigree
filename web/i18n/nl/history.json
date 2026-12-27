@@ -19,7 +19,7 @@
   "restoreConfirm": "Deze versie herstellen? De huidige staat wordt eerst opgeslagen.",
   "restoreFail": "Herstellen mislukt: {msg}",
   "restoreTitle": "Deze versie herstellen",
-  "saveSnap": "Versie opslaan",
+  "newVersion": "+ Nieuw",
   "saving": "Opslaan…",
   "sizeKb": " · {kb} KB",
   "title": "Versiegeschiedenis",

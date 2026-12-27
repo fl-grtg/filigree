@@ -33,8 +33,6 @@
   "missing": "Aucune définition du projet ne correspond à la position du curseur.",
   "done": "Modifications enregistrées. Fichiers : {n}.",
   "current": "Version actuelle",
-  "pdf": "Aperçu PDF",
-  "code": "Source",
   "rendering": "Rendu du PDF…",
   "page": "Page {n} sur {total}",
   "prev": "Page précédente",

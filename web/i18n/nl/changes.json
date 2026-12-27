@@ -6,9 +6,12 @@
   "bytes": "{n} B",
   "deleted": "verwijderd",
   "expand": "Verborgen regels tonen ({n})",
-  "files": "Gewijzigde bestanden: {n}",
   "lastSeen": "Laatst bekeken",
   "none": "Geen verschillen.",
   "since": "Wijzigingen sinds",
-  "title": "Wijzigingen"
+  "title": "Wijzigingen",
+  "code": "Code",
+  "preview": "Voorbeeld",
+  "filesOne": "1 gewijzigd bestand",
+  "filesMany": "{n} gewijzigde bestanden"
 }
