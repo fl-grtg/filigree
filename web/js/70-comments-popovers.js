@@ -1265,6 +1265,7 @@ async function jumpThread(t) {
 }
 function openThreadCard(line, th) { // a proposal session shows a line's changes and threads in one card
   const s = window.changeSession
+  if (window.openBibNote && th.a != null && bibShown() && !bibCm) return openBibNote(th)
   if (s && !s.original && th.a != null) openSessionLine(line, 't:' + th.id)
   else openPop(line, false, null, th.id)
 }

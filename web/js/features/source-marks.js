@@ -292,7 +292,6 @@ function paintSourceCard() {
     meta.append(el('b', 'nm', mark.username), el('span', 'tm', ago(mark.created_at)))
     if (srcMayCite()) tool(SRC_QUOTE_ICON, 'sources.quoteWords', () => citeSourceMark(d.id, mark, true))
     if (mark.username === user && mark.note && !edit) tool(ICO_EDIT, 'sources.editNote', () => { srcCard.edit = true; paintSourceCard() })
-    if (srcMayDecide(mark)) tool(ICO_CHECK, 'packages.acceptMark', () => acceptSourceMark(d.id, mark))
     if (srcMayDrop(mark)) tool(ICO_TRASH, 'common.delete', () => deleteSourceMark(d.id, mark)).classList.add('danger')
     head.append(av, meta, tools); body.append(head)
   } else body.className = 'nw'
@@ -304,6 +303,12 @@ function paintSourceCard() {
 }
 function showSourceCard(bar, body, ...rest) {
   body.append(...rest)
+  const { d, id } = srcCard, mark = id && srcMarksOf(d).find(m => m.id === id)
+  if (mark && srcMayDecide(mark)) { // as at every other change of a proposal
+    const acts = el('div', 'sugActs'), accept = el('button', 'sugAccept', t('comments.accept'))
+    accept.onclick = () => acceptSourceMark(d.id, mark)
+    acts.append(accept); body.append(acts)
+  }
   srcCardBox.replaceChildren(bar, body)
   placeSourceCard()
   const text = srcCardBox.querySelector('textarea')

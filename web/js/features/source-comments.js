@@ -174,16 +174,22 @@ function paintBibMarks() { // the words that carry a comment or that a proposal 
   if (!window.CSS?.highlights) return
   CSS.highlights.set('bib-note', new Highlight(...notes)); CSS.highlights.set('bib-change', new Highlight(...changes))
 }
-function openBibChange(node) { // the card of what a proposal changes here: accept, reject, discard
+function openBibChange(node, focus = null) { // the card of what a proposal changes here: accept, reject, discard
   const file = bibProposalFile(), entry = parseBib(getT())[bibSelected], box = bibBoxOf(node), field = bibNameOf(node)
-  if (!file || !entry) return
+  if (!file || !entry) return false
   const name = field[0] === '$' ? field : (entry.fields.find(f => bibAliasKey(f.name) === bibAliasKey(field)) || bibBefore(entry)?.fields.find(f => bibAliasKey(f.name) === bibAliasKey(field)))?.name
   const state = name && sessionBibField(file, { entry: bibSelected, name })
-  if (!state || state.ambiguous || (state.before?.value || '') === (state.after?.value || '')) return
+  if (!state || state.ambiguous || (state.before?.value || '') === (state.after?.value || '')) return false
   box.dataset.label = field === '$type' ? t('editor.entryType') : node.dataset.empty || ''
-  openSessionField(state.after?.from, state.after?.to, box, state.before, null, { entry: bibSelected, name })
+  openSessionField(state.after?.from, state.after?.to, box, state.before, null, { entry: bibSelected, name }, focus)
+  return $('pop').style.display !== 'none'
 }
-function openBibNote(th) { cm.dispatch({ selection: { anchor: threadEditorRange(th).from } }); openPop(lineOf(threadEditorRange(th).from), false, null, th.id) }
+function openBibNote(th) { // where the proposal changes the part as well, the arrows of the card lead there
+  const { from, to } = threadEditorRange(th), node = !bibCm && bibNoteAt(from, to)
+  cm.dispatch({ selection: { anchor: from } })
+  if (bibCm) return openThreadCard(lineOf(from), th)
+  if (!node?.matches('.bibPiece, .bibKind') || !openBibChange(node, 't:' + th.id)) openPop(lineOf(from), false, null, th.id)
+}
 
 // Hovering marked words shows what is said there, a click opens the card.
 let bibTip = null, bibTipTimer = 0, bibOver = null, bibPointer = null
@@ -191,7 +197,8 @@ function bibTipHide() { clearTimeout(bibTipTimer); bibTip?.remove(); bibTip = bi
 function bibSpotAt(e) {
   const inside = r => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
   if (bibCm) return bibCm.spotAt(e.target)
-  return bibSpots.find(s => s.box ? s.box.contains(e.target) : [...s.range.getClientRects()].some(inside)) || null
+  const here = bibSpots.filter(s => s.box ? s.box.contains(e.target) : [...s.range.getClientRects()].some(inside))
+  return here.find(s => !s.th) || here[0] || null // a change lies inside of what a comment is about
 }
 const bibSame = (a, b) => a?.th ? a.th.id === b?.th?.id : a?.node === b?.node && a?.box === b?.box
 function bibOverAgain() { // after a repaint: the hint stays while the pointer is still on the same words
@@ -307,4 +314,4 @@ function bibReviewButtons() {
   return out
 }
 Object.assign(window, { paintBibNotes, paintBibMarks })
-Object.assign(window, { bibNoteAt, bibNoteName, bibShowAt })
+Object.assign(window, { openBibNote, bibNoteAt, bibNoteName, bibShowAt })

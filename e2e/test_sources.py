@@ -1012,7 +1012,7 @@ def test_highlights_notes_and_comments_go_along_with_a_proposal(page, browser, b
     expect(page.locator(".srcMark.is-proposed")).to_have_count(2)
     page.keyboard.press("Escape")
     page.locator(".srcMark.is-note i").first.click(force=True)
-    page.get_by_role("dialog", name="Note").get_by_role("button", name="Accept highlight").click()
+    page.get_by_role("dialog", name="Note").get_by_role("button", name="Accept").click()
     wait_until(page, lambda: live() == ["Say how much"], "the note")
     expect(page.locator(".srcMark.is-proposed")).to_have_count(1)
     page.locator("#sugSend").click()
@@ -1056,6 +1056,44 @@ def test_no_tab_ever_shows_the_name_of_a_bib_file(page):
     page.locator("#mYes").click()
     expect(page.locator("#tabs .tabw", has_text="Sponge City")).to_have_count(1)
     assert [n for n in page.evaluate("[...tabNames]") if ".bib" in n] == []
+
+
+def test_one_card_leads_through_the_change_and_what_is_said_about_it(page):
+    doc, project = _open(page, "src_card")
+    base = file_text(page.request, project, "refs.bib")
+    new = base.replace("Moor, Bo", "Moore, Bo")
+    assert new != base
+    line = next(i for i, text in enumerate(base.splitlines(), 1) if "Moor, Bo" in text)
+    names = re.search(r"\{(.*Moor, Bo.*)\}", base).group(1)
+    said = {"path": "refs.bib", "anchor": line, "text": "All of them?", "quote": names, "anchor_quote": names}
+    assert page.request.post(f"/api/docs/{doc}/comments", data=said).ok
+    change = {"kind": "file", "path": "refs.bib", "action": "modify", "base": base, "content": new, "changes": [{"old_string": base, "new_string": new}]}
+    package = page.request.post(f"/api/projects/{project}/proposals", data={"title": "A name", "files": [change]}).json()["id"]
+    page.reload()
+    wait_doc_sync(page)
+    page.evaluate("entry => window.openTopPackage(entry)", {"project": project, "id": package})
+    page.wait_for_function("window.changeSession?.package")
+    page.locator("#wsFiles .doc .t", has_text="refs.bib").click()
+    wait_until(page, lambda: _marks(page, "bib-note") and _marks(page, "bib-change"), "both marks")
+    pop = page.locator("#pop")
+    _marked(page, "bib-change").click()  # the comment covers this word too
+    expect(pop.locator(".sugAccept")).to_be_visible()
+    expect(pop.locator(".popStep")).to_have_text("1 / 2")
+    pop.get_by_role("button", name="Next").click()
+    expect(pop).to_contain_text("All of them?")
+    expect(pop.locator(".sugAccept")).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(pop).to_be_hidden()
+    x, y = page.evaluate("() => { const b = [...[...CSS.highlights.get('bib-note')][0].getClientRects()][0]; return [b.left + 4, b.top + b.height / 2] }")
+    page.locator(".bibKey").hover()
+    page.mouse.click(x, y)  # words with only the comment open that first
+    expect(pop.locator(".popStep")).to_have_text("2 / 2")
+    expect(pop).to_contain_text("All of them?")
+    pop.get_by_role("button", name="Previous").click()
+    pop.locator(".sugAccept").click()
+    wait_until(page, lambda: "Moore, Bo" in file_text(page.request, project, "refs.bib"), "the accepted name")
+    left = page.request.get(f"/api/docs/{doc}/comments", params={"path": "refs.bib"}).json()["comments"]
+    assert [c["text"] for c in left] == ["All of them?"]
 
 
 def test_a_proposal_leads_from_one_changed_source_to_the_next(page):

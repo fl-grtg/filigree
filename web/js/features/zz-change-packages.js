@@ -551,16 +551,16 @@ function sessionFieldIndex(from, to, before = null) {
     from != null && (r.a === r.b ? r.a >= from && r.a <= to : r.a < to && r.b > from) ||
     before && r.from < before.to && r.to > before.from)
 }
-function openSessionField(from, to, node, before = null, cell = null, bibField = null) {
+function openSessionField(from, to, node, before = null, cell = null, bibField = null, focus = null) {
   const index = sessionFieldIndex(from, to, before)
-  if (index >= 0) openSessionChange(index, [node], cell, bibField)
+  if (index >= 0) openSessionChange(index, [node], cell, bibField, focus)
 }
-function openSessionChange(index, anchors = null, cell = null, bibField = null) {
+function openSessionChange(index, anchors = null, cell = null, bibField = null, focus = null) {
   const s = window.changeSession, file = s?.files.get(sessionKey(sessionCurrent())), range = file && sessionChangeRanges(file)[index]
   if (!range || s.original) return
   const nodes = anchors || [...cm.dom.querySelectorAll('[data-package-change]')].filter(n => n.dataset.packageChange === String(index))
   const label = cell ? csvColumn(cell.column) + (cell.row + 1) : anchors?.[0].dataset.label ? anchors[0].dataset.label : anchors ? anchors[0].querySelector('label')?.textContent || anchors[0].querySelector('span')?.textContent : ''
-  openPop(cm.state.doc.lineAt(range.a).number, false, { session: true, index, from: range.a, to: range.b, nodes, cell, label, bibField })
+  openPop(cm.state.doc.lineAt(range.a).number, false, { session: true, index, from: range.a, to: range.b, nodes, cell, label, bibField, focus })
 }
 function openSessionLine(lineNumber, focus = null, nodes = []) {
   const line = cm.state.doc.line(Math.max(1, Math.min(cm.state.doc.lines, lineNumber)))
@@ -610,15 +610,17 @@ function sessionCard(box) {
   const lineNumber = Math.min(cm.state.doc.lines, box.line || cm.state.doc.lineAt(ranges[box.index]?.a ?? 0).number)
   const line = cm.state.doc.line(lineNumber)
   const indexes = box.cell || box.bibField ? [box.index].filter(i => ranges[i]) : ranges.map((_, i) => i).filter(i => sessionRangeOnLine(ranges[i], line))
+  const field = box.bibField && file && sessionBibField(file, box.bibField).after // one part of a source: what is said about it comes after its change
   const lineThreads = activeFile && mainThreads === null ? [] : threads.filter(th => {
     if (th.a == null) return false
     const r = threadEditorRange(th)
+    if (box.bibField) return !!field && !th.resolved && (r.from === r.to ? r.from >= field.from && r.to <= field.to : r.from < field.to && r.to > field.from)
     return r.from <= line.to && r.to >= line.from
   })
-  const talk = index => lineThreads.filter(th => { // proposal threads written on a change belong to its card
+  const talk = index => box.bibField ? [] : lineThreads.filter(th => { // proposal threads written on a change belong to its card
     const r = threadEditorRange(th), c = ranges[index]
     const touches = c.a === c.b || r.from === r.to ? r.from <= c.b && r.to >= c.a : r.from < c.b && r.to > c.a
-    return th.package_id && !box.cell && !box.bibField && touches
+    return th.package_id && !box.cell && touches
   })
   const attached = new Set(indexes.flatMap(i => talk(i)))
   if (!indexes.length && !lineThreads.length) { closePop(true); return }
@@ -698,7 +700,7 @@ function sessionCard(box) {
     card.append(sugWrap)
     const replies = talk(index)
     for (const th of replies) { const thread = threadCard(th); thread.classList.add('changeTalk'); card.append(thread) }
-    if (!openedTrashed && !activeFile && !replies.length) {
+    if (!openedTrashed && (!activeFile || field && !lineThreads.length) && !replies.length) {
       const row = el('div', 'rr')
       const inp = commentField({ id: 'popPackageComment-' + index, placeholder: t('comments.newPh'), ariaLabel: t('comments.newAria'), draft: true, value: popDrafts.get('popPackageComment-' + index) || '', maxLength: 2000 })
       const ok = icoBtn('ib', ICO_SEND); ok.title = t('comments.send'); ok.setAttribute('aria-label', ok.title)
@@ -710,10 +712,12 @@ function sessionCard(box) {
         const text = inp.value; inp.value = ''; commentTooLong(inp)
         try {
           const anchor = cm.state.doc.lineAt(Math.min(range.a, cm.state.doc.length)).number
-          const quote = (range.next || range.old || '').slice(0, 500)
-          const res = await postReviewComment(s, doc, { anchor, text, quote, anchor_quote: range.next.trim() ? range.next.slice(0, 500) : '', package_id: pkgId }, { from: range.a, to: range.b })
+          const at = field || { from: range.a, to: range.b }, next = field ? getT().slice(at.from, at.to) : range.next
+          const quote = (next || range.old || '').slice(0, 500)
+          const res = await postReviewComment(s, doc, { anchor, text, quote, anchor_quote: next.trim() ? next.slice(0, 500) : '', package_id: pkgId }, at)
           if (doc === docId && epoch === openN && window.changeSession === s) {
-            s.commentRanges.set(res.id, { doc, path: commentScope(), from: range.a, to: range.b })
+            s.commentRanges.set(res.id, { doc, path: commentScope(), ...at })
+            if (field) popThreadId = 't:' + res.id
             await loadComments(true)
           }
         } catch (e) { inp.value = text; toast(e.message) } finally { ok.disabled = false }
