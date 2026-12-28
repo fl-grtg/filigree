@@ -422,10 +422,10 @@ function showKeyIconPicker(k, anchor) {
       if (value === stored) return close(true)
       grid.querySelectorAll('button').forEach(x => x.disabled = true)
       const agentName = k.agent_name || k.name
-      window.pickAgentIcon?.(user, agentName, value) // every avatar in the app follows in the same frame, no poll wait
+      pickAgentIcon(user, agentName, value) // every avatar in the app follows in the same frame, no poll wait (bare call: the bundle is one module, nothing lands on window)
       api('PATCH', '/api/keys/' + encodeURIComponent(k.id), { icon: value })
-        .then(d => { k.icon = d.icon ?? value; window.refreshAgentIcons?.(); close(); renderSettings() })
-        .catch(err => { window.forgetAgentIconPick?.(user, agentName, effective); settingsError(err.message); grid.querySelectorAll('button').forEach(x => x.disabled = false) })
+        .then(d => { k.icon = d.icon ?? value; refreshAgentIcons(); close(); renderSettings() })
+        .catch(err => { forgetAgentIconPick(user, agentName, effective); settingsError(err.message); grid.querySelectorAll('button').forEach(x => x.disabled = false) })
     }
     return b
   }
@@ -1017,7 +1017,7 @@ function renderSettings() {
           .finally(() => { rsel.disabled = false })
       })
       rsel.classList.add('keyRoleSel')
-      const ht = icoBtn('keyHookBtn', ICO_LINK); ht.classList.add('keyIconBtn'); if (k.has_webhook) ht.classList.add('active')
+      const ht = icoBtn('keyHookBtn', agentIconSvg('link')); ht.classList.add('keyIconBtn'); if (k.has_webhook) ht.classList.add('active')
       ht.type = 'button'; ht.disabled = !k.agent_name
       ht.setAttribute('aria-expanded', 'false')
       ht.title = k.webhook_host ? `${t('settings.hookBtn')}: ${k.webhook_host}` : t('settings.hookBtn')
