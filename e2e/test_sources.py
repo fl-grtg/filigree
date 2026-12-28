@@ -370,6 +370,29 @@ DROP = """(target, [name, type, bytes]) => {
 }"""
 
 
+def test_enter_in_the_cite_dialog_waits_for_the_own_sources(page):
+    held, searches = [], []
+    page.on("request", lambda request: searches.append(request.url) if "/api/papers/search" in request.url else None)
+    page.route("**/files/refs.bib", lambda route: held.append(route))  # as on a slow connection
+    _open(page, "src_enter")
+    page.locator("#cm .cm-line", has_text="Rain gardens help.").click()
+    page.keyboard.press("End")
+    page.keyboard.type(" ")
+    page.evaluate("window.openCitePicker()")
+    dialog = page.get_by_role("dialog", name="Insert citation")
+    page.keyboard.type("hill")
+    page.keyboard.press("Enter")
+    page.keyboard.type(" green")
+    page.keyboard.press("Enter")  # the last one counts
+    expect(dialog.locator(".paperList")).to_have_attribute("aria-busy", "true")
+    page.route("**/files/refs.bib", lambda route: route.continue_())
+    for route in held:
+        route.continue_()
+    expect(page.locator("#cm .cm-content")).to_contain_text("Rain gardens help. @hill2019")
+    expect(dialog).to_have_count(0)
+    assert not searches  # Enter took the own source
+
+
 def test_a_dropped_pdf_finds_its_entry(page):
     _, project = _open(page, "src_drop")
     assert put_file(page.request, project, "more.bib", "@article{roofs, title = {Green Roofs at Work: Ten Summers of Runoff Data}}\n").ok

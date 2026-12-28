@@ -306,11 +306,16 @@ function mountPaperFind(pane, { state, entries, now, canAdd, coming = () => fals
     if (web && (state.q || state.author)) return search(1)
     ++seq; asking = ''; webError = null; zot = state.zotero = []; state.papers = state.asked = null; state.more = false; paint(); if (!live) inp.focus()
   }
-  form.onsubmit = e => { // one chosen with the arrow keys is taken, or the first of the project's own; else it searches
-    e.preventDefault()
+  let listing = null, held = '' // listing: the project's own sources are on their way, held: the text whose Enter waits for them
+  const submit = () => { // one chosen with the arrow keys is taken, or the first of the project's own; else it searches
     const same = state.asked === inp.value.trim(), chosen = moved && itemOf(state.open) || cite && !moved && inp.value.trim() && mine()[0]
-    if (chosen) run(chosen); else if (same && !asking && state.papers?.length === 1) { moved = true } else start()
+    if (chosen) run(chosen); else if (same && !asking && state.papers?.length === 1) { moved = true } else if (listing && inp.value.trim()) {
+      const waits = !!held
+      held = inp.value; clearTimeout(timer); busy(true)
+      if (!waits) listing.then(() => { const q = held; held = ''; if (!pane.isConnected) return; busy(!!asking); if (inp.value === q) submit() })
+    } else start()
   }
+  form.onsubmit = e => { e.preventDefault(); submit() }
   inp.oninput = e => { // searches when the typing rests; a number is only looked up when it is whole: pasted, or with Enter
     state.q = inp.value.trim(); moved = false; clear.hidden = !inp.value
     clearTimeout(timer)
@@ -335,6 +340,7 @@ function mountPaperFind(pane, { state, entries, now, canAdd, coming = () => fals
   })
   if (cite) known = now || []
   paint()
-  if (state.papers || cite) refresh().catch(() => {})
+  const listed = state.papers || cite ? refresh().catch(() => {}) : null
+  if (cite) listing = listed.then(() => { listing = null })
   return { focus: () => { inp.focus(); inp.select() }, start, refresh }
 }
