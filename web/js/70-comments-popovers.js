@@ -875,7 +875,7 @@ function paintAuthorAvatar(av, username, agentName, icon) {
     av.innerHTML = agentIconHtml(icon, agentName)
     return
   }
-  av.classList.remove('agentAv')
+  av.classList.remove?.('agentAv')
   const who = username || '?'
   av.textContent = who.slice(0, 1).toUpperCase()
   av.style.background = colOf(who)

@@ -9,8 +9,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from backend import db, deps
 from backend.schemas import AnchorSet, CommentEdit, CommentNew, ResolveSet, SuggestionBatch, SuggestionNew
-from backend.services import change_packages as packages
 from backend.services import agents, notifications, project_files, projects
+from backend.services import change_packages as packages
 from backend.services.sidebar import emit_doc
 
 router = APIRouter()
