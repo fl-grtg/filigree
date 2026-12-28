@@ -767,14 +767,15 @@ body.settings-open :is(#menu, #submenu) { z-index: 303; } /* menus opened from t
 #setPop .keyNameRow { display: flex; align-items: center; gap: 4px; min-width: 0; }
 #setPop .keyAgentBtn { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; min-height: 0; padding: 0; border: 0; border-radius: var(--r-xs); background: none; box-shadow: none; color: var(--ink); cursor: pointer; }
 #setPop .keyAgentBtn svg { width: 14px; height: 14px; }
-/* The pencil takes the icon's place while the row is hovered. No fade: rows sit on fractional pixels, so fading makes the icons jitter. */
-#setPop .keyAgentEdit { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: inherit; background: var(--hover); color: var(--sub); visibility: hidden; }
+/* The pencil takes the icon's place while the row is hovered. Rows sit on fractional pixels: will-change keeps both on their own layer, else they jump when the fade starts and ends. */
+#setPop .keyAgentBtn > svg, #setPop .keyAgentEdit { will-change: opacity; transition: opacity .15s ease; }
+#setPop .keyAgentEdit { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: inherit; background: var(--hover); color: var(--sub); opacity: 0; }
 #setPop .keyAgentEdit svg { width: 12px; height: 12px; }
-#setPop .keyAgentBtn:is(:focus-visible, [aria-expanded="true"]) > svg { visibility: hidden; }
-#setPop .keyAgentBtn:is(:focus-visible, [aria-expanded="true"]) .keyAgentEdit { visibility: visible; }
+#setPop .keyAgentBtn:is(:focus-visible, [aria-expanded="true"]) > svg { opacity: 0; }
+#setPop .keyAgentBtn:is(:focus-visible, [aria-expanded="true"]) .keyAgentEdit { opacity: 1; }
 @media (hover: hover) {
-  #setPop .keyRow:hover .keyAgentBtn > svg { visibility: hidden; }
-  #setPop .keyRow:hover .keyAgentEdit { visibility: visible; }
+  #setPop .keyRow:hover .keyAgentBtn > svg { opacity: 0; }
+  #setPop .keyRow:hover .keyAgentEdit { opacity: 1; }
 }
 #setPop .keyAgentBtn:hover .keyAgentEdit { background: var(--press); color: var(--ink); }
 #setPop .keyAgentBtn:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
