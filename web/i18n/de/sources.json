@@ -173,5 +173,22 @@
   "ownSource": "Selbst eintragen",
   "ownSourceHint": "Für eine Quelle, die kein Katalog kennt",
   "file": "Datei",
-  "readBoth": "Das offene Dokument liest mehrere dieser Dateien. Typst erlaubt @{key} nur in einer davon."
+  "readBoth": "Das offene Dokument liest mehrere dieser Dateien. Typst erlaubt @{key} nur in einer davon.",
+  "filterAll": "Quellen und PDFs suchen",
+  "status": "Lesestatus",
+  "stateTodo": "Noch zu lesen",
+  "stateReading": "Wird gelesen",
+  "stateDone": "Gelesen",
+  "stateSkip": "Nicht relevant",
+  "tags": "Tags",
+  "newTag": "Neuer Tag",
+  "readingPdfs": "{n} PDFs werden gelesen …",
+  "reference": "Literaturangabe",
+  "addRead": "Hinzufügen und lesen",
+  "readLater": "Später lesen",
+  "showRef": "Im Literaturverzeichnis zeigen",
+  "prevRef": "Vorherige Literaturangabe",
+  "nextRef": "Nächste Literaturangabe",
+  "unknownRef": "Die Kataloge kennen diese Literaturangabe nicht.",
+  "back": "Zurück zu {name}"
 }

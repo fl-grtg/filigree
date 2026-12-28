@@ -25,7 +25,8 @@ def _entries(texts: dict[str, str]) -> list[dict[str, Any]]:
             arxiv = cite_project._arxiv(f)
             year = re.search(r"\d{4}", f.get("year") or f.get("date") or "")
             out.append({"key": raw["key"], "path": path, "type": raw["type"], "title": f.get("title", ""), "author": f.get("author") or f.get("editor") or "",
-                        "year": year[0] if year else "", "doi": zotero._norm_doi(f.get("doi", "")), "arxiv": arxiv})
+                        "year": year[0] if year else "", "doi": zotero._norm_doi(f.get("doi", "")), "arxiv": arxiv,
+                        "tags": [tag for part in re.split(r"[,;]", f.get("keywords", "")) if (tag := " ".join(part.split()))]})
     return out
 
 
@@ -93,7 +94,7 @@ def bib_files(project_id: str) -> list[str]:
 
 
 def works(project_id: str, user: str, package: str = "", bibs: dict[str, str] | None = None) -> list[dict[str, Any]]:
-    """package: with its highlights; bibs: the .bib files as they are there. [{entries, pdf, name}]: pdf with its marks or None; entries is empty for a PDF that belongs to none."""
+    """package: with its highlights; bibs: the .bib files as they are there. [{entries, pdf, name, reading}]: pdf with its marks or None; entries is empty for a PDF that belongs to none."""
     con = db.connect()
     try:
         projects.require(con, project_id, user)
@@ -113,6 +114,8 @@ def works(project_id: str, user: str, package: str = "", bibs: dict[str, str] | 
             pdf = pdfs.get((e["path"], e["key"]))
             parts.setdefault(pdf["id"] if pdf else "", {"entries": [], "pdf": pdf, "name": e["title"] or "@" + e["key"]})["entries"].append(e)
         out += parts.values()
+    for w in out:
+        w["reading"] = next((held["reading"][e["key"]] for e in w["entries"] if e["key"] in held["reading"]), "")
     used = {p["id"] for p in pdfs.values()}
-    out += [{"entries": [], "pdf": p, "name": p["title"] or "PDF"} for p in held["sources"] if p["id"] not in used]
+    out += [{"entries": [], "pdf": p, "name": p["title"] or "PDF", "reading": ""} for p in held["sources"] if p["id"] not in used]
     return sorted(out, key=lambda w: w["name"].lower())

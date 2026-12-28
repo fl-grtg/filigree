@@ -452,19 +452,19 @@ async def sources(project: str = "", action: Literal["list", "find", "text", "pa
                   file: str = "", pages: str = "", scale: float = 1.0, filters: mcp_sources.PaperFilter | None = None, package: str = "") -> ToolResult | dict:
     """The project's sources: the entries of all its .bib files with their PDFs and notes; one work in several files is one source.
     list: everything, or what matches query / file; entries give the text that cites them. find: search papers worldwide by query and filters (no project needed).
-    text: the PDF's text, pages like "3" or "2-9", or with query the pages that have these words. pages: images of up to 20 pages (figures, scans). download: a curl link.
-    source is a citation key or a PDF id. package=<id> shows entries and notes as that proposal has them. Comments on an entry are comments on its .bib file (read, comment)."""
+    text: the PDF's text, pages like "3" or "2-9", or with query the pages that have these words; query without source searches all PDFs. pages: images of up to 20 pages (figures, scans). download: a curl link.
+    source is a citation key or a PDF id. status is how far the user is with a source. package=<id> shows entries and notes as that proposal has them. Comments on an entry are comments on its .bib file (read, comment)."""
     return await _run("sources", project or "/", lambda c, b: mcp_sources.look(c, b, project, action, source, query, file, pages, scale, filters, package))
 
 
 @mcp.tool()
-async def source_edit(project: str, action: Literal["add", "get_pdf", "upload_pdf", "assign_pdf", "remove_pdf", "rename", "move", "copy", "remove", "restore", "note", "edit_note", "delete_note", "accept_note"],
+async def source_edit(project: str, action: Literal["add", "get_pdf", "upload_pdf", "assign_pdf", "remove_pdf", "rename", "move", "copy", "remove", "restore", "note", "edit_note", "delete_note", "accept_note", "status"],
                       source: str = "", query: str = "", title: str = "", file: str = "", to: str = "", quote: str = "", note: str = "",
                       page: int = 0, label: str = "", id: str = "", quoted: bool = False, package: str = "") -> dict:
     """Change sources, live; without direct rights add, rename and remove become a proposal. package=<id> puts these and note into an open proposal. add: query = DOI, arXiv ID, ISBN or an id from find (its free PDF comes along), or only a title; file defaults to the .bib the documents read.
     get_pdf fetches the free PDF, upload_pdf gives a curl link; without source the PDF becomes a new source. assign_pdf: to = another key or "new".
     rename sets title, or the citation key with to: every citation follows. move puts the entry into another .bib file or project (to = its path). copy: to = a .bib file, another project (its PDF and your notes come along), or empty for a duplicate under a new key. remove (entry and PDF) and remove_pdf go to the trash, restore with id. note: highlight quote (words of one page) with an optional note;
-    label = the printed page number when it differs, quoted = these words stand as a quote in the text. edit_note / delete_note / accept_note (take a proposed one into the project) take id. Other fields of an entry: edit the .bib file."""
+    label = the printed page number when it differs, quoted = these words stand as a quote in the text. edit_note / delete_note / accept_note (take a proposed one into the project) take id. status: to = todo, reading, done, skip (not relevant) or empty; only the user sees it. Tags are the keywords field. Other fields of an entry: edit the .bib file."""
     return await _run("source_edit", project, lambda c, b: mcp_sources.change(c, b, project, action, source, query, title, file, to, quote, note, page, label, id, quoted, package))
 
 

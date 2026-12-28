@@ -1,7 +1,7 @@
 // Sources panel: the entries of the project's .bib files. The .bib files stay the only list.
 const srcList = $('srcList'), srcQuery = $('srcQ')
 const srcTexts = new Map() // path -> { version, text }
-const srcPicks = { used: new Set(), content: new Set(), files: new Set(), people: new Set() }, srcOptions = { used: [], content: [], files: [], people: [] }, srcCounts = { used: new Map(), content: new Map(), files: new Map(), people: new Map() }
+const srcGroupNames = ['state', 'used', 'content', 'tags', 'files', 'people'], srcPicks = Object.fromEntries(srcGroupNames.map(g => [g, new Set()])), srcOptions = Object.fromEntries(srcGroupNames.map(g => [g, []])), srcCounts = Object.fromEntries(srcGroupNames.map(g => [g, new Map()]))
 const srcOpen = new Set(), srcShut = new Set() // sources unfolded by hand, and folded ones among those a search or filter unfolds
 let srcAsked = '', srcWanted = '' // that search and filter; the .bib file to show once the list is there
 const srcComing = new Map() // paper id -> paper just added in the search, until its entry is in the list
@@ -83,7 +83,7 @@ const srcPeople = e => { // Kim & Park, Kim et al.
   const names = zoteroSplitTop(e.author, ' and ').map(p => zoteroOuterBraced(p) ? p : p.includes(',') ? zoteroSplitTop(p, ',')[0] : p.split(/\s+/).at(-1)).map(srcPlain)
   return names.length > 2 || /^others$/i.test(names[1]) ? t('sources.etAl', { name: names[0] }) : names.join(' & ')
 }
-const srcWords = e => srcPlain([e.key, e.title, e.year, e.author].join(' ')).toLowerCase()
+const srcWords = e => srcPlain([e.key, e.title, e.year, e.author, e.keywords].join(' ')).toLowerCase()
 
 function showBibSources(path) { // the panel, with only this file when there are several
   srcWanted = path; filesDirty = true
@@ -113,8 +113,8 @@ function srcItems() {
   })
   return [...rows.map(all => {
     const entry = all[0], pdf = srcMatches.map.get(entry), name = srcNameOf(entry)
-    return { entry, files: all.map(e => e.path), shown: all.map(e => e.path + '|' + e.at), pdf, id: pdf?.id || entry.path + '|' + entry.key, name, about: [srcPeople(entry), (/\d{4}/.exec(entry.year) || [''])[0]].filter(Boolean).join(' '), words: all.map(srcWords).join(' ') + ' ' + name.toLowerCase(), cited: all.some(e => srcCited[e.key]), year: entry.year }
-  }), ...srcMatches.rest.map(pdf => ({ files: [], pdf, id: pdf.id, name: pdf.title || (pdf.key ? '@' + pdf.key : t('sources.paper')), about: t('sources.looseOne'), words: (pdf.title + ' ' + pdf.key).toLowerCase(), cited: false, year: '' }))]
+    return { entry, files: all.map(e => e.path), shown: all.map(e => e.path + '|' + e.at), pdf, id: pdf?.id || entry.path + '|' + entry.key, name, about: [srcPeople(entry), (/\d{4}/.exec(entry.year) || [''])[0]].filter(Boolean).join(' '), words: all.map(srcWords).join(' ') + ' ' + name.toLowerCase(), cited: all.some(e => srcCited[e.key]), year: entry.year, state: srcStateOf(all), tags: srcTagsOf(all) }
+  }), ...srcMatches.rest.map(pdf => ({ files: [], pdf, id: pdf.id, name: pdf.title || (pdf.key ? '@' + pdf.key : t('sources.paper')), about: t('sources.looseOne'), words: (pdf.title + ' ' + pdf.key).toLowerCase(), cited: false, year: '', state: '', tags: [] }))]
     .sort((a, b) => srcRank(a) - srcRank(b) || a.name.localeCompare(b.name) || a.year.localeCompare(b.year))
 }
 const ICO_GET = svgI('<path d="M8 2.5v7.5M4.8 7L8 10.2 11.2 7M3 13.2h10"/>'), ICO_NO_PDF = svgI('<path d="M9 2H4.500a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V5.500zM9 2v3.500h3.500M6 9.800h4"/>'), ICO_PUT = svgI('<path d="M8 10.5V3M4.8 6L8 2.8 11.2 6M3 13.2h10"/>')
@@ -123,33 +123,39 @@ const ICO_TWICE = svgI('<path d="M6 6h7v7H6zM3.500 10H3V3h7v.500"/>')
 const ICO_COPY_TO = svgI('<path d="M8.500 3H3v10h10V8.500M10 3h3v3M13 3L7.500 8.500"/>')
 const ICO_TO_FILE = svgI('<path d="M2.500 8h8M7.500 5l3 3-3 3M13.500 3v10"/>')
 const ICO_FILE_PDF = svgI('<path d="M9 2H4.500a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V5.500zM9 2v3.500h3.500"/>')
+const ICO_TAG = svgI('<path d="M2.500 7.200V2.500h4.700l6.300 6.300-4.700 4.700z"/><path d="M5.300 5.300v.01"/>')
 const ICO_WARN = svgI('<path d="M8 2.600L14 13H2zM8 6.500v3M8 11.200v.1"/>')
 const SRC_CONTENT = { notes: m => !!m.note, marks: m => !m.note }
 function srcFilter(items, words) { // what the search and the filter leave, with the counts of the menu
-  const { used, content, files, people } = srcPicks, add = (counts, key) => counts.set(key, (counts.get(key) || 0) + 1)
+  const { state, used, content, tags, files, people } = srcPicks, add = (counts, key) => counts.set(key, (counts.get(key) || 0) + 1)
   for (const counts of Object.values(srcCounts)) counts.clear()
   const kinds = [...content].filter(k => SRC_CONTENT[k])
   const has = (item, marks, key) => key === 'pdf' ? !!item.pdf : key === 'noPdf' ? !item.pdf : marks.some(SRC_CONTENT[key])
   return items.flatMap(item => {
     const all = item.pdf?.marks || [], own = words.every(w => item.words.includes(w))
     const found = own ? all : all.filter(m => { const text = srcMarkWords(m) + ' ' + item.words; return words.every(w => text.includes(w)) })
-    if (!own && !found.length) return []
+    const hits = srcHitsOf(item.pdf)
+    if (!own && !found.length && !hits) return []
     const theirs = people.size ? found.filter(m => people.has(m.username)) : found
-    const byPeople = !people.size || theirs.length > 0, byContent = !content.size || [...content].some(k => has(item, theirs, k))
-    const use = item.cited ? 'cited' : 'new', byUse = !used.size || used.has(use), byFile = !files.size || item.files.some(f => files.has(f))
-    if (byUse && byPeople && byContent) for (const file of item.files) add(srcCounts.files, file)
-    if (byUse && byPeople && byFile) for (const { key } of srcOptions.content) if (has(item, theirs, key)) add(srcCounts.content, key)
-    if (byUse && byFile && (!content.size || [...content].some(k => has(item, found, k)))) for (const name of new Set(found.map(m => m.username))) add(srcCounts.people, name)
-    if (byPeople && byContent && byFile) add(srcCounts.used, use)
-    if (!byUse || !byPeople || !byContent || !byFile) return []
+    const use = item.cited ? 'cited' : 'new', holds = marks => !content.size || [...content].some(k => has(item, marks, k))
+    const fits = { state: !state.size || state.has(item.state), used: !used.size || used.has(use), content: holds(theirs), tags: !tags.size || item.tags.some(tag => tags.has(tag)), files: !files.size || item.files.some(f => files.has(f)), people: !people.size || theirs.length > 0 }
+    const but = (...names) => srcGroupNames.every(g => fits[g] || names.includes(g)) // what one would see with other choices in this group
+    if (but('state') && item.state) add(srcCounts.state, item.state)
+    if (but('used')) add(srcCounts.used, use)
+    if (but('content')) for (const { key } of srcOptions.content) if (has(item, theirs, key)) add(srcCounts.content, key)
+    if (but('tags')) for (const tag of item.tags) add(srcCounts.tags, tag)
+    if (but('files')) for (const file of item.files) add(srcCounts.files, file)
+    if (but('people', 'content') && holds(found)) for (const name of new Set(found.map(m => m.username))) add(srcCounts.people, name)
+    if (!but()) return []
     const marks = kinds.length && !content.has('pdf') ? theirs.filter(m => kinds.some(k => SRC_CONTENT[k](m))) : theirs
-    return [{ ...item, marks, unfold: words.length && !own || people.size || kinds.length }]
+    return [{ ...item, marks, hits, unfold: words.length && !own || people.size || kinds.length }]
   })
 }
 const srcFilters = panelFilter('src', {
-  find: 'sources.findOptions', none: 'sources.noOptions', labels: { used: 'sources.used', content: 'sources.content', files: 'comments.files', people: 'sources.people' },
+  find: 'sources.findOptions', none: 'sources.noOptions', labels: { state: 'sources.status', tags: 'sources.tags', used: 'sources.used', content: 'sources.content', files: 'comments.files', people: 'sources.people' },
   options: srcOptions, selected: srcPicks, counts: srcCounts, changed: () => paintSources(),
   face: (group, { key, label }) => {
+    if (group === 'state') { const icon = el('span', 'srcState'); icon.innerHTML = SRC_STATES[key][1]; return [icon, el('span', 'reviewName', label)] }
     if (group !== 'people') return [el('span', 'reviewName', label)]
     const av = el('span', 'reviewAv')
     paintAuthorAvatar(av, key)
@@ -177,12 +183,12 @@ function srcComingRow(paper) { // added a moment ago: on its way into the .bib f
   return row
 }
 function srcRow(item) { // a click opens the PDF, or else the entry, and unfolds its notes; the arrow only folds
-  const { entry, pdf, marks } = item, row = el('div', 'srcRow'), top = el('div', 'srcTop'), acts = el('div', 'srcActs')
+  const { entry, pdf, marks, hits } = item, row = el('div', 'srcRow'), top = el('div', 'srcTop'), acts = el('div', 'srcActs')
   if (entry) { row.dataset.key = entry.key; row.dataset.path = entry.path }
   row.dataset.item = item.id
   const link = entry && srcLink(entry), wrong = srcWrong(entry) || (bibDraft(entry) ? t('sources.draftKept') : '')
-  row.title = [wrong, item.name, item.about, entry && '@' + entry.key, srcOptions.files.length && item.files.join(', '), link && window.zoteroLinkTitle(link)].filter(Boolean).join('\n')
-  const read = () => openSourceTab(pdf.id).catch(e => toast(e.message)), folds = marks.length > 0, open = folds && (item.unfold ? !srcShut.has(item.id) : srcOpen.has(item.id))
+  row.title = [wrong, item.name, item.about, entry && '@' + entry.key, item.state && t(SRC_STATES[item.state][0]), item.tags.join(', '), srcOptions.files.length && item.files.join(', '), link && window.zoteroLinkTitle(link)].filter(Boolean).join('\n')
+  const read = () => openSourceTab(pdf.id).catch(e => toast(e.message)), kids = () => [...marks.map(m => srcMarkRow(pdf.id, m)), ...(hits?.pages || []).map(hit => srcHitRow(pdf.id, hit))], folds = marks.length > 0 || !!hits, open = folds && (item.unfold ? !srcShut.has(item.id) : srcOpen.has(item.id))
   if (entry && srcBusy.has(entry.key)) row.append(srcSpinner())
   else if (wrong) {
     const sign = srcButton(ICO_WARN, wrong + ' ' + t('sources.repair'), () => openSourceEntry(entry), ' srcWarn')
@@ -201,8 +207,13 @@ function srcRow(item) { // a click opens the PDF, or else the entry, and unfolds
     const mark = el('span', 'srcZ' + (link.last_error ? ' bad' : ''), 'Z')
     mark.title = window.zoteroLinkTitle(link); top.append(mark)
   }
+  if (item.state) {
+    const sign = el('span', 'srcState')
+    sign.dataset.state = item.state; sign.innerHTML = SRC_STATES[item.state][1]
+    row.dataset.state = item.state; top.append(sign)
+  }
   if (entry && srcBusy.has(entry.key)) top.append(el('small', null, t('sources.pdfComing')))
-  else if (marks.length) top.append(el('small', null, marks.length))
+  else if (hits || marks.length) top.append(el('small', null, hits ? hits.count : marks.length))
   row.append(top)
   row.classList.toggle('on', !!pdf && activeFile === '@source/' + pdf.id || !!bibShown() && (item.shown || []).includes(bibShown()))
   const more = srcButton(ICO_MORE, t('sources.actions'), b => window.showMenuAt(b, srcMenuItems(entry, pdf, row), 'left'))
@@ -227,11 +238,11 @@ function srcRow(item) { // a click opens the PDF, or else the entry, and unfolds
     if (!set.delete(item.id)) set.add(item.id)
     const on = row.getAttribute('aria-expanded') !== 'true' // here and not by a new list: the arrow turns
     row.setAttribute('aria-expanded', String(on))
-    if (on) return row.after(...marks.map(m => srcMarkRow(pdf.id, m)))
-    while (row.nextElementSibling?.classList.contains('srcMarkRow')) row.nextElementSibling.remove()
+    if (on) return row.after(...kids())
+    while (row.nextElementSibling?.classList.contains('srcSubRow')) row.nextElementSibling.remove()
   }
   row.onclick = e => { e.stopPropagation(); window.closeMenu?.(); go() }; kb(row, go)
-  return [row, ...!open ? [] : marks.map(m => srcMarkRow(pdf.id, m))]
+  return [row, ...open ? kids() : []]
 }
 const SRC_KIND_ICONS = { 'is-note': ICO_COMMENT, 'is-mark': SRC_MARK_ICON, 'is-quoted': SRC_QUOTE_ICON }
 function srcMarkRow(id, mark) {
@@ -270,6 +281,11 @@ function srcMenuItems(entry, pdf, row = null) { // one menu for the row (row), t
   if (srcMayAttach() && !(entry && all.every(e => srcLocked(e) || e.wrong))) items.push({ label: t('sources.rename'), icon: ICO_EDIT, run: () => renameSource(entry, pdf) })
   if (entry && (!row || document.documentElement.classList.contains('touch-input'))) items.push({ label: t('sources.cite'), quote: true, icon: SRC_QUOTE_ICON, disabled: !srcMayCite(), run: () => srcCite(entry.key, entry.path).catch(e => toast(e.message)) }) // a row has a button for it
   items.push(...all.map(e => ({ label: all.length > 1 ? t('sources.showEntryIn', { file: e.path }) : t('sources.showEntry'), icon: navIcons.citations, shows: e.path, run: () => openSourceEntry(e) })))
+  if (entry && srcProject) {
+    const tags = srcTagItems(all)
+    items.push({ label: t('sources.status'), icon: SRC_STATES[srcStateOf(all) || 'todo'][1], submenu: plain(srcStateItems(all)) })
+    if (tags.length) items.push({ label: t('sources.tags'), icon: ICO_TAG, submenu: plain(tags) })
+  }
   const mine = srcMayAdd() ? all.filter(e => !srcLink(e)) : []
   if (all.length && !entry.wrong) {
     const from = all[0], near = srcMayAdd() ? srcBibs().filter(p => !all.some(e => e.path === p)) : [], away = window.changeSession ? [] : projects.filter(p => p.id !== docProject && projectEditable(p))
@@ -295,7 +311,10 @@ function srcMenuItems(entry, pdf, row = null) { // one menu for the row (row), t
   if (mine.length) items.push({ sep: true }, ...mine.map(e => ({ label: all.length > 1 ? t('sources.removeFrom', { file: e.path }) : t('sources.remove'), icon: ICO_TRASH, danger: true, run: () => removeSource(e, pdf) })))
   return items
 }
-const srcMayPropose = () => !!window.changeSession && !window.changeSession.original && cm.state.facet(EditorView.editable) && !!srcBibs().length // a source as part of a proposal
+const srcMayPropose = () => { // a source as part of a proposal, from every tab: the PDF one reads cannot be edited itself
+  const s = window.changeSession
+  return !!s && !s.original && !s.busy && s.package?.files?.length !== 0 && (!s.package || s.package.author === user || ['owner', 'editor'].includes(docRole)) && !!srcBibs().length
+}
 const srcBibs = () => lastFiles.map(f => f.path).filter(zoteroCiteTarget) // the .bib files one may write a source into
 async function moveSource(entry, to) { // into another .bib file; its PDF, notes and citations stay
   const project = docProject, shown = activeFile === entry.path && bibFace(activeFile)?.entry?.key === entry.key
@@ -399,10 +418,13 @@ function paintSources(now = false) {
   $('srcQClear').hidden = !srcQuery.value
   $('srcAdd').hidden = !srcMayAdd() && !srcMayAttach() && !srcMayPropose()
   const files = [...new Set(srcEntries.map(e => e.path))]
-  const sig = JSON.stringify([q, srcEntries, srcEntries.map(e => !!bibDraft(e)), srcCited, srcPdfRev, docProject, [...srcBusy], langCur, srcMayAttach(), srcMayCite(), srcMayAdd(), Object.values(srcPicks).map(s => [...s]), isSourceTab(activeFile) && activeFile, bibShown(), files.map(f => srcLink({ path: f }))])
+  const sig = JSON.stringify([q, srcEntries, srcEntries.map(e => !!bibDraft(e)), srcCited, srcPdfRev, srcReading, srcHits, docProject, [...srcBusy], langCur, srcMayAttach(), srcMayCite(), srcMayAdd(), Object.values(srcPicks).map(s => [...s]), isSourceTab(activeFile) && activeFile, bibShown(), files.map(f => srcLink({ path: f }))])
   if (sig === srcSig && !now) return
   srcSig = sig
   srcMatches = matchSourcePdfs(srcEntries, srcPdfs || [])
+  srcOptions.state = Object.entries(SRC_STATES).map(([key, [label]]) => ({ key, label: t(label) }))
+  srcOptions.tags = srcTagsOf(srcEntries).sort((a, b) => a.localeCompare(b)).map(key => ({ key, label: key }))
+  for (const tag of srcPicks.tags) if (!srcOptions.tags.some(o => o.key === tag)) srcPicks.tags.delete(tag)
   srcOptions.used = [['cited', 'sources.cited'], ['new', 'sources.notCited']].map(([key, label]) => ({ key, label: t(label) }))
   srcOptions.content = [['notes', 'sources.withNotes'], ['marks', 'sources.withMarks'], ['pdf', 'sources.withPdf'], ['noPdf', 'sources.withoutPdf']].map(([key, label]) => ({ key, label: t(label) }))
   srcOptions.files = files.length > 1 ? files.map(key => ({ key, label: key })) : []
@@ -413,6 +435,7 @@ function paintSources(now = false) {
   if (asked !== srcAsked) { srcAsked = asked; srcShut.clear() }
   const all = srcItems(), hits = srcFilter(all, words)
   $('srcShown').textContent = !all.length ? '' : hits.length < all.length ? t('sources.shown', { n: hits.length, all: all.length }) : t('sources.all', { n: all.length })
+  if (srcHits?.pending && srcHits.q === q) $('srcShown').textContent = t('sources.readingPdfs', { n: srcHits.pending })
   srcFilters.render(); srcFilters.update()
 
   const held = document.activeElement, at = srcList.contains(held) ? held.closest('[data-item],[data-mark]') : null, top = srcList.scrollTop
@@ -455,8 +478,8 @@ function openPaperSearch(q = '') {
   if (q && !state.papers) pane.start()
 }
 
-srcQuery.oninput = () => paintSources()
-$('srcQClear').onclick = () => { srcQuery.value = ''; paintSources(); srcQuery.focus() }
+srcQuery.oninput = () => { searchPdfs(); paintSources() }
+$('srcQClear').onclick = () => { srcQuery.value = ''; searchPdfs(); paintSources(); srcQuery.focus() }
 $('srcSearch').onsubmit = e => e.preventDefault()
 $('srcAdd').onclick = e => {
   e.stopPropagation()

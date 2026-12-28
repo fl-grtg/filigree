@@ -1,7 +1,7 @@
 // A source's PDF as a tab beside the text: pages with selectable text, zoom, and room for highlights (source-marks.js).
 let srcDoc = null // the open viewer: { id, version, pdf, pages, labels, zoom, ... }; it survives a look at another tab
 const srcSeen = new Map() // id -> { page, zoom, label, last, size }: where a paper was left, and its page field
-let srcJump = null // { id, label | mark } to go to once the pages are there
+let srcJump = null // { id, label | mark | page and find | place } to go to once the pages are there
 
 function projectPdf(path) { // a PDF among the project's files opens in the same viewer, only without highlights and details
   const session = window.changeSession, proposed = session?.files.get(sessionKey({ kind: 'file', path }))
@@ -65,14 +65,16 @@ async function openSourceDoc(info) {
   d.panes = el('div', 'srcPages'); d.total = total; d.pageField = page; d.fit = fit
   page.type = 'text'; page.className = 'srcPageNo'; page.setAttribute('aria-label', t('sources.page'))
   for (const [b, key] of [[out, 'sources.zoomOut'], [fit, 'sources.fit'], [inn, 'sources.zoomIn'], [more, 'sources.actions']]) { b.type = 'button'; b.title = t(key); b.setAttribute('aria-label', b.title) }
-  const pager = el('label', 'srcPager'), sizes = el('div', 'srcSizes')
+  const pager = el('label', 'srcPager'), sizes = el('div', 'srcSizes'), start = el('div', 'srcSizes')
+  d.back = icoBtn('ibtn', ICO_PREV); d.back.classList.add('srcBack'); d.back.type = 'button'; d.back.onclick = () => goSourceBack().catch(e => toast(e.message))
+  d.state = icoBtn('ibtn', ''); d.state.classList.add('srcStateBtn'); d.state.type = 'button'; d.state.hidden = true
   const info2 = srcDetailsButton(false, () => showSourceDetails(info.id)), end = el('div', 'srcSizes')
-  end.append(el('span', 'srcReview')); if (!d.path) end.append(info2, more)
-  pager.append(page, total); sizes.append(out, fit, inn); bar.append(pager, sizes, end)
+  end.append(el('span', 'srcReview')); if (!d.path) end.append(d.state, info2, more)
+  pager.append(page, total); sizes.append(out, fit, inn); start.append(d.back, pager); bar.append(start, sizes, end)
   const seen = srcSeen.get(info.id) // its numbers are there from the start, so the bar stands still while the PDF loads
   page.value = seen?.label || ''; total.textContent = seen ? '/ ' + seen.last : ''; page.style.width = `calc(${seen?.size || 1}ch + 2px)`
   srcBarBox.replaceChildren(bar); srcFile.replaceChildren(d.panes, srcCardBox); window.paintSourceReview()
-  mountSourceMarks(d)
+  mountSourceMarks(d); paintSourceBack(); paintSourceState()
   d.panes.tabIndex = 0
   d.panes.append(el('div', 'srcNote', t('sources.opening')))
   const zoom = z => setSourceZoom(d, z)
@@ -87,7 +89,7 @@ async function openSourceDoc(info) {
     d.task = pdfjsLib.getDocument({ ...srcPdfOptions, ...d.path ? info.load() : { url: srcUrl(info.id, '/pdf') } })
     d.pdf = await d.task.promise
     const [first, stored, entries] = await Promise.all([d.pdf.getPage(1), d.pdf.getPageLabels().catch(() => null), d.path ? null : srcProjectEntries().catch(() => [])])
-    d.entry = entries && srcEntryOf(entries, info.id)
+    d.entry = entries && srcEntryOf(entries, info.id); paintSourceState()
     d.labels = srcPageLabels(d.pdf.numPages, stored, d.entry?.pages)
     d.sure = () => true // is the number of this page certain, or only a guess?
     if (!d.labels) {
@@ -99,6 +101,7 @@ async function openSourceDoc(info) {
     layoutSourcePages(d, first.getViewport({ scale: 1 }))
     if (seen?.page > 1 && srcJump?.id !== d.id) goSourcePage(d, seen.page)
     srcTryJump()
+    setTimeout(() => sourceRefs(d).catch(() => {}), 1200) // the list of references, once the first page is there
   } catch (e) {
     d.failed = true
     if (!d.closed) d.panes.replaceChildren(el('div', 'srcNote', t('sources.cannotOpen', { msg: e.name === 'PasswordException' ? t('sources.password') : e.message })))
@@ -237,6 +240,7 @@ async function drawSourcePage(d, p) {
     await p.render.promise
     if (!p.box.dataset.ready) p.box.classList.add('shown')
     await sourcePageText(d, p)
+    p.links ||= await pvPageLinks(d.pdf, p.page, p.page.getViewport({ scale: 1 }))
     if (d.closed || p.drawn !== scale) return
     layer.style.setProperty('--scale-factor', scale)
     const divs = []
@@ -283,6 +287,8 @@ function srcTryJump() {
   srcJump = null
   const mark = jump.mark && srcMarksOf(d).find(m => m.id === jump.mark)
   if (mark) goSourceMark(d, mark, jump.edit).catch(e => toast(e.message))
+  else if (jump.find) goSourceWords(d, jump.page, jump.find).catch(e => toast(e.message))
+  else if (jump.place) placeSourceView(d, jump.place)
   else if (jump.label) goSourcePage(d, jump.label)
 }
 

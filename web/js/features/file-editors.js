@@ -252,6 +252,10 @@ function replaceBib(from, to, text) {
   cm.dispatch({ changes: { from, to, insert: text }, userEvent: 'input' })
   srcFollow()
 }
+function addBibField(e, name, text) { // text: with its braces
+  const before = getT().slice(e.from, e.end).trimEnd()
+  replaceBib(e.from + before.length, e.end, (before.endsWith(',') ? '' : ',') + '\n  ' + name + ' = ' + text + ',\n')
+}
 
 function loadBibUsage() {
   if (tplName || !docProject) { bibUsage = new Map(); bibUsageProject = ''; return }
@@ -487,7 +491,7 @@ function paintBib() {
     bibPending.get(e.key)?.delete(name)
     const text = '{' + value + '}'
     if (f) replaceBib(f.from, f.to, text)
-    else { const before = getT().slice(e.from, e.end).trimEnd(); replaceBib(e.from + before.length, e.end, (before.endsWith(',') ? '' : ',') + '\n  ' + name + ' = ' + text + ',\n') }
+    else addBibField(e, name, text)
   }
   if (alone) { bibSheet(formInner, entry, editable, labels, saveField); return }
   const proposalPainters = []

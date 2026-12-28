@@ -93,12 +93,12 @@ function paintPageMarks(d, p) {
   const page = p.box.getBoundingClientRect(), range = document.createRange(), boxes = document.createDocumentFragment() // measured first, added at once: 300 highlights would lay out the page 300 times
   const view = p.page.getViewport({ scale: 1 })
   p.ink.replaceChildren()
-  const marks = srcCard?.d === d && srcCard.picked ? [...srcMarksOf(d), { id: 'new', note: '…', spots: srcCard.picked.spots }] : srcMarksOf(d)
+  const marks = [...srcMarksOf(d), ...srcCard?.d === d && srcCard.picked ? [{ id: 'new', note: '…', spots: srcCard.picked.spots }] : [], ...d.found ? [d.found] : []]
   for (const mark of marks) for (const spot of mark.spots) {
     if (spot.page !== p.n) continue
     const at = srcLocate(p.string, spot)
     if (!at) continue
-    const box = el('div', 'srcMark ' + srcMarkKind(mark))
+    const box = el('div', 'srcMark ' + (mark.found ? 'is-found' : srcMarkKind(mark)))
     box.dataset.mark = mark.id
     box.classList.toggle('hot', mark.id === (srcCard?.id || 'new'))
     const rects = []
@@ -121,10 +121,15 @@ function sourceMarkAt(d, x, y) { // the shortest one there: a long highlight mus
 function mountSourceMarks(d) {
   d.panes.addEventListener('click', e => {
     if (!getSelection().isCollapsed) return
-    const mark = sourceMarkAt(d, e.clientX, e.clientY)
-    if (mark) { showWholeMark(d, mark.id); openSourceCard({ d, id: mark.id }) }
+    forgetSourceWords(d)
+    const link = srcLinkAt(d, e), mark = !link?.whole && link ? null : sourceMarkAt(d, e.clientX, e.clientY)
+    if (mark) { showWholeMark(d, mark.id); openSourceCard({ d, id: mark.id }) } else if (link) followSourceLink(d, link)
   })
-  d.panes.addEventListener('mousemove', e => { if (!e.buttons) srcMarkOver(d, sourceMarkAt(d, e.clientX, e.clientY)) })
+  d.panes.addEventListener('mousemove', e => {
+    if (e.buttons) return
+    const link = srcLinkAt(d, e), mark = !link?.whole && link ? null : sourceMarkAt(d, e.clientX, e.clientY)
+    srcMarkOver(d, mark); d.panes.classList.toggle('onLink', !!link && !mark)
+  })
   d.panes.addEventListener('mouseleave', () => srcMarkOver(d, null))
 }
 // The highlight under the resting mouse, like a comment in the text; a click opens its card.
@@ -170,12 +175,15 @@ async function srcSpotPage(d, spot) { // where its text is in the PDF of now: on
   }
   return null
 }
+function goSourceText(d, p, at) { // the line of this letter of the page
+  const item = p.items[Math.max(0, p.starts.findLastIndex(s => s <= at))]
+  goSourcePage(d, p.n, p.page.getViewport({ scale: p.scale }).convertToViewportPoint(item.transform[4], item.transform[5])[1] || 1)
+}
 async function goSourceMark(d, mark, edit = false) {
   const spot = mark.spots[0], p = await srcSpotPage(d, spot)
   if (d.closed) return
   if (!p) { goSourcePage(d, spot.page); return toast(t('sources.markGone')) }
-  const at = srcLocate(p.string, spot)[0], item = p.items[Math.max(0, p.starts.findLastIndex(s => s <= at))]
-  goSourcePage(d, p.n, p.page.getViewport({ scale: p.scale }).convertToViewportPoint(item.transform[4], item.transform[5])[1] || 1)
+  goSourceText(d, p, srcLocate(p.string, spot)[0])
   await renderSourcePage(d, p)
   if (d.closed) return
   showWholeMark(d, mark.id)
@@ -276,6 +284,7 @@ function closeSourceCard() {
 }
 const noteSource = (d, picked) => { getSelection().removeAllRanges(); openSourceCard({ d, picked, edit: true }) }
 function paintSourceCard() {
+  if (srcCard.refs) return paintRefCard()
   const { d, id, picked, edit } = srcCard, mark = id && srcMarksOf(d).find(m => m.id === id)
   if (id && !mark) return closeSourceCard()
   const bar = el('div', 'bar'), acts = el('span', 'barActs'), body = el('div', 'th'), x = icoBtn('ib', ICO_X)
@@ -335,7 +344,7 @@ function sourceNoteField(d, mark, picked, edit) {
 function placeSourceCard() {
   if (!srcCard || srcCardBox.hidden) return
   if (mobileLayout.matches) { srcCardBox.style.cssText = ''; return } // a sheet, placed by the stylesheet
-  const inks = srcInksOf(srcCard.d, srcCard.id || 'new')
+  const inks = srcCard.refs ? srcRefRects(srcCard) : srcInksOf(srcCard.d, srcCard.id || 'new')
   if (!inks.length) { srcCardBox.style.visibility = 'hidden'; return }
   const view = srcCard.d.panes.getBoundingClientRect(), gap = 8, top = Math.min(...inks.map(r => r.top)), bottom = Math.max(...inks.map(r => r.bottom))
   srcCardBox.style.visibility = bottom < view.top || top > view.bottom ? 'hidden' : '' // scrolled away with its passage

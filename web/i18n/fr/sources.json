@@ -173,5 +173,22 @@
   "ownSource": "La saisir vous-même",
   "ownSourceHint": "Pour une source absente des catalogues",
   "file": "Fichier",
-  "readBoth": "Le document ouvert lit plusieurs de ces fichiers. Typst n’autorise @{key} que dans un seul."
+  "readBoth": "Le document ouvert lit plusieurs de ces fichiers. Typst n’autorise @{key} que dans un seul.",
+  "filterAll": "Chercher sources et PDF",
+  "status": "État de lecture",
+  "stateTodo": "À lire",
+  "stateReading": "En cours",
+  "stateDone": "Lu",
+  "stateSkip": "Non pertinent",
+  "tags": "Étiquettes",
+  "newTag": "Nouvelle étiquette",
+  "readingPdfs": "Lecture de {n} PDF…",
+  "reference": "Référence",
+  "addRead": "Ajouter et lire",
+  "readLater": "Lire plus tard",
+  "showRef": "Afficher dans la bibliographie",
+  "prevRef": "Référence précédente",
+  "nextRef": "Référence suivante",
+  "unknownRef": "Les catalogues ne connaissent pas cette référence.",
+  "back": "Retour à {name}"
 }

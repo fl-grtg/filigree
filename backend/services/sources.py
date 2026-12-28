@@ -31,6 +31,7 @@ MAX_MARKS = 3000  # per project: they all travel with the list
 MAX_MARK_TEXT = 20_000  # characters of one highlight: its quote and the same text by page
 KEEP_UNKNOWN = 30 * 86400  # seconds: with an older database restored, the PDFs it does not know may still be wanted
 ORPHAN = ".orphan"
+READING = ("todo", "reading", "done", "skip")
 
 
 def max_bytes() -> int:
@@ -73,9 +74,22 @@ def list_all(project_id: str, user: str, package: str = "") -> dict[str, Any]:
         texts = _quoting(con, project_id) if any(r["quoted"] for r in found) else {}
         for r in found:
             marks.setdefault(r["source_id"], []).append(_mark(r, [place for place, text in texts.items() if r["quoted"] and _holds(text, r["quote"])]))
-        return {"sources": [{**_payload(r), "marks": marks.get(r["id"], [])} for r in rows], "max_bytes": max_bytes()}
+        return {"sources": [{**_payload(r), "marks": marks.get(r["id"], [])} for r in rows], "max_bytes": max_bytes(),
+                "reading": dict(con.execute("SELECT key, state FROM source_reading WHERE project_id=? AND username=?", (project_id, user)).fetchall())}
     finally:
         con.close()
+
+
+def set_reading(project_id: str, user: str, key: str, state: str) -> None:
+    """How far `user` is with the source `key`; "" forgets it."""
+    with db.tx() as con:
+        projects.require(con, project_id, user)
+        if state:
+            con.execute("INSERT INTO source_reading (project_id,username,key,state) VALUES (?,?,?,?) ON CONFLICT(project_id,username,key) DO UPDATE SET state=excluded.state",
+                        (project_id, user, key, state))
+        else:
+            con.execute("DELETE FROM source_reading WHERE project_id=? AND username=? AND key=?", (project_id, user, key))
+    notify_sidebar(user)
 
 
 def keys(project_id: str) -> set[str]:
@@ -265,6 +279,7 @@ async def rekey(project_id: str, user: str, path: str, key: str, new: str) -> di
         with db.tx() as con:
             if not con.execute("SELECT 1 FROM sources WHERE project_id=? AND key=? AND removed_at=''", (project_id, new)).fetchone():
                 con.execute("UPDATE sources SET key=? WHERE project_id=? AND key=? AND removed_at=''", (new, project_id, key))
+            con.execute("UPDATE OR REPLACE source_reading SET key=? WHERE project_id=? AND key=?", (new, project_id, key))
             _wake(con, project_id)
         return updates, {"texts": len(files) - len(twins)}
 

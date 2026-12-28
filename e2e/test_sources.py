@@ -21,6 +21,7 @@ TEXT = '= City water\n\nRain gardens help.\n\n#bibliography("refs.bib")\n'
 TAB = "Green Roofs"  # of the paper of hill2019
 BIB = "@article{hill2019,\n  title = {Green {Roofs} at Work},\n  author = {Hill, Ann and Moor, Bo},\n  date = {2019},\n}\n"
 PDF = (Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "sources" / "paper.pdf").read_bytes()
+LINKED = (Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "sources" / "linked.pdf").read_bytes()
 PDF_ROW = ".srcRow:has(.srcPdf)"
 SELECT = """([page, from, to]) => {
   const walk = document.createTreeWalker(document.querySelector(`.srcPage[data-page="${page}"] .textLayer`), NodeFilter.SHOW_TEXT), nodes = []
@@ -103,8 +104,8 @@ def test_find_a_paper_add_and_cite_it(page):
     expect(row).to_have_count(0)
 
 
-def _attach(page, project, key="hill2019"):
-    response = page.request.put(f"/api/projects/{project}/source-pdfs?key={key}", data=PDF)
+def _attach(page, project, key="hill2019", data=PDF):
+    response = page.request.put(f"/api/projects/{project}/source-pdfs?key={key}", data=data)
     assert response.ok, response.text()
     return response.json()["id"]
 
@@ -1053,7 +1054,7 @@ def test_comments_and_suggestions_stand_at_the_source(page):
 
 
 def test_highlights_notes_and_comments_go_along_with_a_proposal(page, browser, base_url):
-    doc, project = _open(page, "src_owner")
+    doc, project = _open(page, "src_along")
     _attach(page, project)
 
     def live():
@@ -1248,3 +1249,133 @@ def test_a_proposal_leads_from_one_changed_source_to_the_next(page):
     expect(changed).to_have_count(0)
     wait_until(page, lambda: "isbn" not in file_text(page.request, project, "refs.bib"), "the accepted change")
     assert "eprint = {1}" in file_text(page.request, project, "refs.bib")
+
+
+WATER = "@article{water2022,\n  title = {City Water: What the Papers Say},\n  author = {Reed, Eve},\n  year = {2022},\n}\n"
+SPOT = """([page, words]) => {
+  const span = [...document.querySelectorAll(`.srcPage[data-page="${page}"] .textLayer span`)].find(s => s.textContent.includes(words)), range = document.createRange(), at = span.textContent.indexOf(words)
+  range.setStart(span.firstChild, at); range.setEnd(span.firstChild, at + words.length)
+  const r = range.getBoundingClientRect()
+  return [r.left + r.width / 2, r.top + r.height / 2]
+}"""
+
+
+def _press(page, number, words):
+    """A click on printed words of the open PDF."""
+    box = page.locator(f'.srcPage[data-page="{number}"][data-ready] .textLayer')
+    expect(box).to_contain_text(words)
+    page.mouse.click(*page.evaluate(SPOT, [number, words]))
+
+
+def test_a_citation_leads_to_its_paper_and_back(page):
+    _, project = _open(page, "src_links")
+    assert put_file(page.request, project, "more.bib", WATER).ok
+    _attach(page, project)
+    _attach(page, project, "water2022", LINKED)
+    page.locator('.sbRail [data-rail="sources"]').click()
+    page.locator(".srcRow", has_text="City Water").click()
+    card, back, tab, pages = page.locator("#srcCard"), page.locator(".srcBack"), page.locator("#tabs .tabw.on"), page.locator(".srcPages")
+    page.wait_for_function("document.querySelector('.srcPage[data-ready]')")
+    expect(back).to_be_hidden()
+
+    _press(page, 1, "[1]")  # not in the project, but the catalogues know it and have its PDF
+    expect(card.locator(".barTitle")).to_have_text("Reference [1]")
+    expect(card).to_contain_text("small planted basins")
+    pages.evaluate("e => { e.scrollTop = 60 }")
+    card.get_by_role("button", name="Add and read").click()
+    expect(tab).to_contain_text("Rain gardens")
+    expect(card).to_be_hidden()
+    expect(page.locator(".srcRow.on")).to_contain_text("Rain gardens")
+    back.click()
+    expect(tab).to_contain_text("City Water")
+    expect(back).to_be_hidden()
+    page.wait_for_function("Math.abs(document.querySelector('.srcPages').scrollTop - 60) < 2")
+
+    _press(page, 1, "[2]")  # one of the project's own
+    expect(card.locator(".paperHas")).to_have_text("In project")
+    card.get_by_role("button", name="Read later").click()
+    expect(page.locator(".srcRow", has_text="Green Roofs").locator('[data-state="todo"]')).to_have_count(1)
+    card.get_by_role("button", name="Open PDF").click()
+    expect(tab).to_contain_text(TAB)
+    page.keyboard.press("Alt+ArrowLeft")
+    expect(tab).to_contain_text("City Water")
+    page.wait_for_function("document.querySelector('.srcPage[data-ready]')")
+
+    _press(page, 1, "Section 2")  # a place in the same PDF
+    expect(page.locator(".srcPageNo")).to_have_value("2")
+    back.click()
+    expect(page.locator(".srcPageNo")).to_have_value("1")
+    _press(page, 1, "[3]")
+    expect(card).to_contain_text("The catalogues do not know this reference.")
+    card.get_by_role("button", name="Show in the list of references").click()
+    expect(page.locator(".srcMark.is-found i").first).to_be_visible()
+    expect(page.locator(".srcPageNo")).to_have_value("3")
+
+
+def test_status_tags_and_search_in_the_pdfs(page):
+    _, project = _open(page, "src_status")
+    assert put_file(page.request, project, "more.bib", WATER).ok
+    _attach(page, project)
+    page.locator('.sbRail [data-rail="sources"]').click()
+    row, menu, sub = page.locator(".srcRow"), page.locator("#menu"), page.locator("#submenu")
+    roofs, search = row.filter(has_text="Green Roofs"), page.get_by_role("searchbox", name="Search sources and PDFs")
+    expect(row).to_have_count(2)
+
+    def choose(name):
+        roofs.click(button="right")
+        menu.get_by_role("menuitem", name=name).click()
+
+    choose("Reading status")
+    sub.get_by_role("menuitemcheckbox", name="Reading").click()
+    expect(roofs.locator('.srcState[data-state="reading"]')).to_have_count(1)
+    choose("Tags")
+    sub.get_by_role("menuitem", name="New tag").click()
+    page.locator("#mInp").fill("roofs, green")
+    page.locator("#mYes").click()
+    expect(roofs).to_have_attribute("title", re.compile("roofs green"))
+    wait_until(page, lambda: "keywords = {roofs green}" in file_text(page.request, project, "refs.bib"))
+    page.locator("#srcFilterBtn").click()
+    options = page.get_by_role("dialog", name="Filter sources")
+    options.get_by_role("button", name="Reading").click()
+    expect(row).to_have_count(1)
+    options.get_by_role("button", name="roofs green").click()
+    expect(row).to_have_count(1)
+    page.locator("#srcMenu .reviewClear").click()
+    page.keyboard.press("Escape")
+
+    search.fill("58 percent")
+    hit = page.locator(".srcHitRow")
+    expect(hit).to_contain_text("held back 58 percent of the summer rain")
+    expect(row).to_have_count(1)
+    hit.click()
+    expect(page.locator(".srcPageNo")).to_have_value("2")
+    expect(page.locator(".srcMark.is-found i").first).to_be_visible()
+    state = page.get_by_role("button", name="Reading status: Reading")
+    state.click()
+    menu.get_by_role("menuitemcheckbox", name="Read", exact=True).click()
+    expect(page.get_by_role("button", name="Reading status: Read", exact=True)).to_be_visible()
+
+    page.locator("#suggestionToggle").evaluate("b => b.click()")  # a tag is part of the entry, so it waits in the proposal
+    expect(page.locator("#suggestionToggle")).to_have_attribute("aria-pressed", "true")
+    choose("Tags")
+    sub.get_by_role("menuitem", name="New tag").click()
+    page.locator("#mInp").fill("summer")
+    page.locator("#mYes").click()
+    wait_until(page, lambda: any("summer" in words for words in _marks(page, "bib-change")), "the tag in the proposal")
+    assert "keywords = {roofs green}" in file_text(page.request, project, "refs.bib")
+
+
+def test_a_paper_from_a_citation_joins_the_proposal(page):
+    _, project = _open(page, "src_links_propose")
+    assert put_file(page.request, project, "more.bib", WATER).ok
+    _attach(page, project, "water2022", LINKED)
+    page.locator('.sbRail [data-rail="sources"]').click()
+    page.locator(".srcRow", has_text="City Water").click()
+    page.locator("#suggestionToggle").evaluate("b => b.click()")
+    expect(page.locator("#suggestionToggle")).to_have_attribute("aria-pressed", "true")
+    _press(page, 1, "[1]")
+    page.locator("#srcCard").get_by_role("button", name="Add a source").click()
+    expect(page.locator(".citeFound")).to_contain_text("Rain gardens")
+    page.get_by_role("button", name=re.compile(r"^Add to \w+\.bib$")).click()
+    expect(page.locator(".bibTitle")).to_contain_text("Rain gardens")
+    assert not any("Rain gardens" in file_text(page.request, project, name) for name in ("refs.bib", "more.bib"))

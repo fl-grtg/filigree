@@ -12,9 +12,9 @@ function citeEntriesOf(text, path, broken = false) { // entries of one .bib text
     const v = name => bibField(e, name)?.value || '', wrong = e.wrong ? { kind: e.wrong.kind, n: bibLine(text, e.wrong.at) } : broken && seen.has(e.key) ? { kind: 'double', key: e.key } : null
     if (!e.key || wrong && !broken) return []
     seen.add(e.key)
-    if (e.invalid) return [{ key: e.key, path, at, wrong, type: e.type.toLowerCase(), title: v('title') || /\btitle\s*=\s*[{"]+([^\n{}"]*)/i.exec(text.slice(e.from, e.to))?.[1].replace(/,\s*$/, '') || '', creators: [], author: v('author'), year: v('year') || v('date'), doi: v('doi'), eprint: '', eprinttype: '', archiveprefix: '', isbn: '', pages: '' }]
+    if (e.invalid) return [{ key: e.key, path, at, wrong, type: e.type.toLowerCase(), title: v('title') || /\btitle\s*=\s*[{"]+([^\n{}"]*)/i.exec(text.slice(e.from, e.to))?.[1].replace(/,\s*$/, '') || '', creators: [], author: v('author'), year: v('year') || v('date'), doi: v('doi'), eprint: '', eprinttype: '', archiveprefix: '', isbn: '', pages: '', keywords: '' }]
     return { key: e.key, path, at, ...wrong && { wrong }, type: e.type.toLowerCase(), title: v('title'), creators: zoteroEntryCreators(e), author: v('author') || v('editor'), year: v('year') || v('date'), doi: v('doi'),
-      eprint: v('eprint'), eprinttype: v('eprinttype'), archiveprefix: v('archiveprefix'), isbn: v('isbn'), pages: v('pages') }
+      eprint: v('eprint'), eprinttype: v('eprinttype'), archiveprefix: v('archiveprefix'), isbn: v('isbn'), pages: v('pages'), keywords: v('keywords') }
   })
 }
 function citeSameEntry(entry, found) {
@@ -131,12 +131,12 @@ function mountCiteLookup(pane, { state, addLabel, useLabel, ready, duplicate, fr
   form.onsubmit = e => { e.preventDefault(); run() }
   inp.oninput = () => { state.lookup = inp.value; if (seq) { ++seq; go.disabled = false } hint() } // the old result belongs to another identifier
   inp.onpaste = () => setTimeout(() => { if (pane.contains(inp) && inp.value.trim()) run() }, 0) // pasting is the whole question
-  hint()
+  if (inp.value) run(); else hint()
   setTimeout(() => inp.focus(), 20)
 }
 const citeStop = msg => Object.assign(new Error(msg), { shown: msg })
 
-function openCiteLookup() { // the open .bib tab or global .bib module: the entry is a normal edit, so undo, live editing and proposals work as always
+function openCiteLookup(q = '') { // the open .bib tab or global .bib module: the entry is a normal edit, so undo, live editing and proposals work as always; q is looked up at once
   if (!/\.bib$/i.test(tplName || tabName(activeFile)) || !cm.state.facet(EditorView.editable)) return
   const path = tplName || activeFile, snap = { doc: docId, project: docProject, resource: tplName, file: activeFile, epoch: openN, session: window.changeSession }
   const current = () => docId === snap.doc && docProject === snap.project && tplName === snap.resource && activeFile === snap.file && openN === snap.epoch &&
@@ -153,7 +153,7 @@ function openCiteLookup() { // the open .bib tab or global .bib module: the entr
   const dlg = openZoteroModal(t('sources.addSource'), body)
   const reveal = key => { dlg.close(); bibQuery = ''; window.refreshBibAfterSync?.(key) }
   mountCiteLookup(pane, {
-    state: {}, duplicate,
+    state: { lookup: typeof q === 'string' ? q : '' }, duplicate,
     ready: async () => { if (!tplName) texts = await citeProjectTexts() },
     freeKey: found => citeFreeKey(found.key, keys()),
     addLabel: () => t('cite.addTo', { path: path.split('/').pop() }), useLabel: () => t('cite.showEntry'),

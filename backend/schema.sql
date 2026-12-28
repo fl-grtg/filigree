@@ -372,3 +372,20 @@ CREATE TABLE IF NOT EXISTS source_marks (
  created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_source_marks ON source_marks(source_id);
+
+-- source_reading: how far each member is with a source. Only they see it.
+CREATE TABLE IF NOT EXISTS source_reading (
+ project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+ username TEXT NOT NULL,
+ key TEXT NOT NULL,                 -- citation key of the entry
+ state TEXT NOT NULL,               -- todo | reading | done | skip
+ PRIMARY KEY(project_id, username, key)
+);
+
+-- source_texts: the text of the PDFs, read once for the search.
+CREATE TABLE IF NOT EXISTS source_texts (
+ source_id TEXT PRIMARY KEY REFERENCES sources(id) ON DELETE CASCADE,
+ version TEXT NOT NULL,             -- of the PDF it was read from
+ labels TEXT NOT NULL,              -- JSON: the page numbers a reader would cite
+ text TEXT NOT NULL                 -- pages separated by form feeds, '' = nothing to read
+);
