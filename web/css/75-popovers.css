@@ -765,9 +765,14 @@ body.settings-open :is(#menu, #submenu) { z-index: 303; } /* menus opened from t
 .agentIconSvg { width: 18px; height: 18px; flex: none; }
 #shares .shareAgentIco { display: inline-flex; align-items: center; margin-right: 6px; color: var(--sub); vertical-align: -3px; }
 #setPop .keyNameRow { display: flex; align-items: center; gap: 4px; min-width: 0; }
-#setPop .keyAgentBtn { flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 3px; border: 0; border-radius: var(--r-xs); background: none; box-shadow: none; color: var(--ink); cursor: pointer; }
+#setPop .keyAgentBtn { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 3px; border: 0; border-radius: var(--r-xs); background: none; box-shadow: none; color: var(--ink); cursor: pointer; }
 #setPop .keyAgentBtn:hover { background: var(--hover); }
 #setPop .keyAgentBtn svg { width: 14px; height: 14px; }
+#setPop .keyAgentBtn > svg { transition: filter .12s ease; }
+#setPop .keyRow:is(:hover, :focus-within) .keyAgentBtn > svg { filter: brightness(.72); }
+#setPop .keyAgentBtn .keyAgentEdit { position: absolute; top: -3px; right: -3px; display: inline-flex; align-items: center; justify-content: center; width: 13px; height: 13px; border: 1px solid var(--line); border-radius: 50%; background: var(--card); color: var(--sub); opacity: 0; pointer-events: none; transition: opacity .12s ease; }
+#setPop .keyAgentBtn .keyAgentEdit svg { width: 8px; height: 8px; }
+#setPop .keyRow:is(:hover, :focus-within) .keyAgentBtn .keyAgentEdit { opacity: 1; }
 #keyIconPop { position: fixed; z-index: 305; box-sizing: border-box; padding: 5px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); color: var(--text); font-size: 13px; box-shadow: var(--sh-pop); }
 #keyIconPop .keyIconGrid { display: grid; grid-template-columns: repeat(5, 28px); gap: 3px; }
 #keyIconPop .keyIconTile { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 0; padding: 0; border: 0; border-radius: var(--r-xs); background: none; box-shadow: none; color: var(--ink); cursor: pointer; }

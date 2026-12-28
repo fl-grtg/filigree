@@ -85,7 +85,7 @@ ALLOW_EXACT = {
     # brand
     "Typst Editor",
     # agent brand labels and name-match keywords (locale-independent, matched, not translated)
-    "GitHub Copilot", "Muse Code", "open code", "anti gravity", "google ai", "pi agent", "le chat", "deep seek", "mini max",
+    "Muse Code", "open code", "anti gravity", "pi agent", "le chat", "deep seek",
 }
 # Starter templates (inserted document content, not UI chrome).
 ALLOW_EXACT |= {

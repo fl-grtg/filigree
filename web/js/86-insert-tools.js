@@ -58,7 +58,7 @@ function makeMentionChip(item, editable = false) {
     chip.dataset.mention = `@[${item.name}](${item.owner})`
     chip.title = agentLabel(item.name, item.owner)
     const ico = el('span', 'mentionIco')
-    ico.innerHTML = agentIconHtml(item.icon, item.name)
+    ico.innerHTML = agentIconHtml(item.icon, item.name, item.owner)
     chip.append(ico, el('span', 'mentionName', item.name))
   } else {
     chip.dataset.mention = '@' + item.name
@@ -342,7 +342,7 @@ function wireMentions(inp) {
       const b = el('button', item.kind === 'agent' ? 'is-agent' : 'is-user')
       b.type = 'button'
       if (item.kind === 'agent') {
-        const ico = el('span', 'mboxIco'); ico.innerHTML = agentIconHtml(item.icon, item.name)
+        const ico = el('span', 'mboxIco'); ico.innerHTML = agentIconHtml(item.icon, item.name, item.owner)
         b.append(ico, el('span', 'mboxName', item.name), el('span', 'mboxMeta', item.owner))
         b.title = agentLabel(item.name, item.owner)
       } else {

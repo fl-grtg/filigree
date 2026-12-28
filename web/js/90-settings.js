@@ -280,7 +280,7 @@ function showKeySecret() {
   const card = el('div', 'keySecretCard')
   const top = el('div', 'keySecretTop')
   const info = lastKeyInfo || {}
-  const ico = el('span', 'keySecretIco'); ico.innerHTML = agentIconHtml(info.icon, info.name)
+  const ico = el('span', 'keySecretIco'); ico.innerHTML = agentIconHtml(info.icon, info.name, user)
   const title = el('b', null, info.name || t('settings.keyCreated')); title.id = 'keySecretTitle'
   const close = icoBtn('keySecretClose', ICO_X); close.type = 'button'; close.title = t('common.close'); close.setAttribute('aria-label', t('common.close'))
   const value = el('input', 'keySecretValue'); value.readOnly = true; value.value = lastKeySecret; value.setAttribute('aria-label', t('settings.keyOnceAria'))
@@ -421,9 +421,11 @@ function showKeyIconPicker(k, anchor) {
     b.onclick = () => {
       if (value === stored) return close(true)
       grid.querySelectorAll('button').forEach(x => x.disabled = true)
+      const agentName = k.agent_name || k.name
+      window.pickAgentIcon?.(user, agentName, value) // every avatar in the app follows in the same frame, no poll wait
       api('PATCH', '/api/keys/' + encodeURIComponent(k.id), { icon: value })
-        .then(d => { k.icon = d.icon ?? value; close(); renderSettings() })
-        .catch(err => { settingsError(err.message); grid.querySelectorAll('button').forEach(x => x.disabled = false) })
+        .then(d => { k.icon = d.icon ?? value; window.refreshAgentIcons?.(); close(); renderSettings() })
+        .catch(err => { window.forgetAgentIconPick?.(user, agentName, effective); settingsError(err.message); grid.querySelectorAll('button').forEach(x => x.disabled = false) })
     }
     return b
   }
@@ -992,6 +994,8 @@ function renderSettings() {
       const effIcon = storedIcon === 'none' ? '' : AGENT_ICON_IDS.has(storedIcon) ? storedIcon : derivedIcon
       const iconBtn = el('button', 'keyAgentBtn'); iconBtn.type = 'button'
       iconBtn.innerHTML = agentIconSvg(effIcon)
+      const iconEdit = el('span', 'keyAgentEdit'); iconEdit.innerHTML = ICO_EDIT; iconEdit.setAttribute('aria-hidden', 'true')
+      iconBtn.appendChild(iconEdit)
       const iconWhat = effIcon && effIcon !== 'none' ? agentIconLabel(effIcon) : t('settings.keyIconRobot')
       iconBtn.title = `${t('settings.keyIconPick', { name: k.agent_name || k.name })}: ${iconWhat}`
       iconBtn.setAttribute('aria-label', iconBtn.title); iconBtn.setAttribute('aria-expanded', 'false'); iconBtn.setAttribute('aria-haspopup', 'true')
