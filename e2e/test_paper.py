@@ -147,6 +147,23 @@ def test_a_typed_comment_stays_until_it_is_sent_or_closed(ctx):
     expect(page.locator("#pvCard")).to_be_hidden()
 
 
+def test_text_stays_selectable_after_renders_without_a_change(ctx):
+    page = ctx.new_page()
+    register(page, "paper_same")
+    _project(page)
+    page.reload()
+    open_project(page, "Paper")
+    page.wait_for_selector("#preview .pvPage[data-done]")
+    page.locator("#cm .cm-content").click()
+    page.keyboard.press("Control+End")
+    for _ in range(5):  # nobody has pointed at the preview yet, so its letters are still unread
+        done = page.evaluate("__pvPerf.last()?.id")
+        page.keyboard.type("x")
+        page.keyboard.press("Backspace")
+        page.wait_for_function("n => __pvPerf.last().id > n", arg=done)
+    page.wait_for_function("window.__paper.now()")
+
+
 def test_a_click_elsewhere_only_closes_the_comment(ctx):
     page = ctx.new_page()
     register(page, "paper_close")
