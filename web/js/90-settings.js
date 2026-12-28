@@ -429,11 +429,7 @@ function showKeyIconPicker(k, anchor) {
     }
     return b
   }
-  let brands = false
-  for (const icon of AGENT_ICONS) {
-    if (icon.label && !brands) { brands = true; grid.append(el('div', 'keyIconSep')) } // neutral icons first, then the brands
-    grid.append(tile(icon.id, agentIconSvg(icon.id), agentIconLabel(icon.id)))
-  }
+  for (const icon of AGENT_ICONS) grid.append(tile(icon.id, agentIconSvg(icon.id), agentIconLabel(icon.id)))
   pop.append(grid)
   pop.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true) } }
   anchor.setAttribute('aria-expanded', 'true')
@@ -999,6 +995,8 @@ function renderSettings() {
       const effIcon = storedIcon === 'none' ? '' : AGENT_ICON_IDS.has(storedIcon) ? storedIcon : derivedIcon
       const iconBtn = el('button', 'keyAgentBtn'); iconBtn.type = 'button'
       iconBtn.innerHTML = agentIconSvg(effIcon)
+      const iconEdit = el('span', 'keyAgentEdit'); iconEdit.innerHTML = ICO_EDIT; iconEdit.setAttribute('aria-hidden', 'true')
+      iconBtn.append(iconEdit)
       const iconWhat = effIcon && effIcon !== 'none' ? agentIconLabel(effIcon) : t('settings.keyIconRobot')
       iconBtn.title = `${t('settings.keyIconPick', { name: k.agent_name || k.name })}: ${iconWhat}`
       iconBtn.setAttribute('aria-label', iconBtn.title); iconBtn.setAttribute('aria-expanded', 'false'); iconBtn.setAttribute('aria-haspopup', 'true')
@@ -1008,8 +1006,8 @@ function renderSettings() {
       const sp = el('span', null, '· ' + (k.scope ? k.scope.replace(/^\/|\/$/g, '').split('/').join(' / ') : t('settings.keyScopeAll'))); sp.title = t('settings.keyScopeHint')
       const meta = el('span', 'val keyMeta'); meta.append(pc, sp) // no expiry is the default: only a real date earns space
       if (k.expires_at) meta.append(el('span', null, '· ' + t('settings.expires', { date: shortD(k.expires_at) })))
-      left.append(nm, meta)
-      const who = el('div', 'keyWho'); who.append(iconBtn, left)
+      const nmRow = el('span', 'keyNameRow'); nmRow.append(iconBtn, nm)
+      left.append(nmRow, meta)
       const legacy = k.role === 'editor' && k.mode !== 'direct'
       const opts = legacy ? [...roleOpts, ['legacy', t(k.mode === 'auto' ? 'settings.keyApplyAuto' : 'settings.keyApplyPropose')]] : roleOpts
       const rsel = settingPicker(t('settings.roleForKey', { name: k.name }), legacy ? 'legacy' : k.role, opts, role => {
@@ -1038,7 +1036,7 @@ function renderSettings() {
             if (lastKeySecret) { lastKeySecret = ''; lastKeyInfo = null } }) // revoked secret is dead: forget it
           .catch(err => settingsError(err.message)).finally(() => renderSettings())
       }
-      r.append(who, rsel, ht, rb)
+      r.append(left, rsel, ht, rb)
       return r
     })
     keySecs.push(ksec(...rows))

@@ -764,19 +764,27 @@ body.settings-open :is(#menu, #submenu) { z-index: 303; } /* menus opened from t
 #keyHookPop .keyHookHead .keyHookRm:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
 .agentIconSvg { width: 18px; height: 18px; flex: none; }
 #shares .shareAgentIco { display: inline-flex; align-items: center; margin-right: 6px; color: var(--sub); vertical-align: -3px; }
-#setPop .keyWho { display: flex; align-items: center; gap: 10px; min-width: 0; }
-#setPop .keyAgentBtn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; min-height: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--card); box-shadow: none; color: var(--ink); cursor: pointer; transition: background .12s ease, border-color .12s ease; }
-#setPop .keyAgentBtn:is(:hover, [aria-expanded="true"]) { background: var(--hover); border-color: var(--line-2); }
+#setPop .keyNameRow { display: flex; align-items: center; gap: 4px; min-width: 0; }
+#setPop .keyAgentBtn { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; min-height: 0; padding: 0; border: 0; border-radius: var(--r-xs); background: none; box-shadow: none; color: var(--ink); cursor: pointer; }
+#setPop .keyAgentBtn svg { width: 14px; height: 14px; }
+/* The pencil takes the icon's place while the row is hovered. No fade: rows sit on fractional pixels, so fading makes the icons jitter. */
+#setPop .keyAgentEdit { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: inherit; background: var(--hover); color: var(--sub); visibility: hidden; }
+#setPop .keyAgentEdit svg { width: 12px; height: 12px; }
+#setPop .keyAgentBtn:is(:focus-visible, [aria-expanded="true"]) > svg { visibility: hidden; }
+#setPop .keyAgentBtn:is(:focus-visible, [aria-expanded="true"]) .keyAgentEdit { visibility: visible; }
+@media (hover: hover) {
+  #setPop .keyRow:hover .keyAgentBtn > svg { visibility: hidden; }
+  #setPop .keyRow:hover .keyAgentEdit { visibility: visible; }
+}
+#setPop .keyAgentBtn:hover .keyAgentEdit { background: var(--press); color: var(--ink); }
 #setPop .keyAgentBtn:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
-#setPop .keyAgentBtn svg { width: 18px; height: 18px; }
 #keyIconPop { position: fixed; z-index: 305; box-sizing: border-box; padding: 5px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); color: var(--text); font-size: 13px; box-shadow: var(--sh-pop); }
-#keyIconPop .keyIconGrid { display: grid; grid-template-columns: repeat(6, 32px); gap: 3px; }
-#keyIconPop .keyIconSep { grid-column: 1 / -1; height: 1px; margin: 3px 0; background: var(--line); }
-#keyIconPop .keyIconTile { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; min-height: 0; padding: 0; border: 0; border-radius: var(--r-xs); background: none; box-shadow: none; color: var(--ink); cursor: pointer; }
+#keyIconPop .keyIconGrid { display: grid; grid-template-columns: repeat(6, 28px); gap: 3px; }
+#keyIconPop .keyIconTile { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 0; padding: 0; border: 0; border-radius: var(--r-xs); background: none; box-shadow: none; color: var(--ink); cursor: pointer; }
 #keyIconPop .keyIconTile:hover:not(:disabled), #keyIconPop .keyIconTile:focus-visible { background: var(--hover); }
 #keyIconPop .keyIconTile:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
 #keyIconPop .keyIconTile.on { background: var(--press); }
-#keyIconPop .keyIconTile svg { width: 18px; height: 18px; }
+#keyIconPop .keyIconTile svg { width: 16px; height: 16px; }
 #keyIconPop .keyIconTile:disabled { opacity: .4; cursor: default; }
 
 :is(#pop, #pvCard, #srcCard).errs { width: min(440px, calc(100vw - 32px)); }
