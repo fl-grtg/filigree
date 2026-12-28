@@ -3,6 +3,8 @@ let srcCard = null // the card on screen: { d, id } of a highlight, or { d, pick
 const srcCardBox = el('div')
 srcCardBox.id = 'srcCard'; srcCardBox.hidden = true; srcCardBox.tabIndex = -1
 srcCardBox.setAttribute('role', 'dialog')
+srcCardBox.addEventListener('scroll', srcRefFade, { passive: true })
+new ResizeObserver(srcRefFade).observe(srcCardBox)
 const srcMarksOf = d => srcPdf(d.id)?.marks || []
 const srcMarkKind = mark => (mark.quoted ? 'is-quoted' : mark.note ? 'is-note' : 'is-mark') + (mark.package_id ? ' is-proposed' : '') // a quote with a note stays a quote
 

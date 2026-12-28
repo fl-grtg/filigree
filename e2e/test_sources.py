@@ -1317,6 +1317,9 @@ def test_a_citation_leads_to_its_paper_and_back(page):
     _press(page, 1, "[4]")
     card.get_by_role("button", name="Show more").click()
     expect(card.get_by_role("button", name="Read later")).to_be_in_viewport(ratio=1)  # the buttons stay below a long abstract
+    expect(card).to_have_class("moreBelow")
+    card.evaluate("e => { e.scrollTop = 40 }")
+    expect(card).to_have_class("moreBelow moreAbove")
     card.get_by_role("button", name="Show less").click()
     expect(card.get_by_role("button", name="Show more")).to_be_visible()
     card.get_by_role("button", name="Add a source").click()

@@ -232,5 +232,9 @@ a.srcRefMeta { justify-self: start; color: var(--acc); }
 .srcRef .paperAbstract { margin: 2px 0 0; }
 .srcRef .paperClear { justify-self: start; }
 #srcCard .srcRef .sugActs { position: sticky; bottom: 0; flex-wrap: wrap; margin: 0 -14px -12px; padding: 8px 14px 12px; background: var(--card); } /* in reach while a long abstract scrolls */
+#srcCard .bar:has(+ .srcRef)::after, #srcCard .srcRef .sugActs::before { content: ''; position: absolute; left: 0; right: 0; height: 24px; pointer-events: none; opacity: 0; transition: opacity .12s; }
+#srcCard .bar:has(+ .srcRef)::after { top: calc(100% + 1px); background: linear-gradient(var(--card), transparent); }
+#srcCard .srcRef .sugActs::before { bottom: 100%; background: linear-gradient(transparent, var(--card)); }
+#srcCard.moreAbove .bar::after, #srcCard.moreBelow .srcRef .sugActs::before { opacity: 1; }
 #srcCard .srcRef .sugActs:empty { display: none; }
 #srcCard .srcRef .btn { min-height: 27px; padding: 4px 11px; font-size: 12px; }

@@ -167,6 +167,10 @@ async function srcResolve(ref) { // sets ref.entry (in the project), or else ref
   const known = ref.paper && paperEntry(entries, ref.paper)
   if (known) own(known)
 }
+function srcRefFade() { // the text runs out under the title and over the buttons while there is more of it
+  srcCardBox.classList.toggle('moreAbove', srcCardBox.scrollTop > 1)
+  srcCardBox.classList.toggle('moreBelow', srcCardBox.scrollTop + srcCardBox.clientHeight < srcCardBox.scrollHeight - 1)
+}
 function paintRefCard() {
   const card = srcCard, { d, refs, at } = card, ref = refs[at], { entry, paper, failed } = ref
   const bar = el('div', 'bar'), acts = el('span', 'barActs'), body = el('div', 'th srcRef'), x = icoBtn('ib', ICO_X), name = t('sources.reference') + (ref.label ? ` [${ref.label}]` : '')
@@ -200,7 +204,7 @@ function paintRefCard() {
     if (facts.doi) { const link = el('a', 'srcRefMeta', facts.doi); link.href = 'https://doi.org/' + encodeURI(facts.doi); link.target = '_blank'; link.rel = 'noopener noreferrer'; body.append(link) }
     if (paper?.abstract) {
       const text = el('p', 'paperAbstract', paper.abstract), more = el('button', 'paperClear', t('sources.more'))
-      more.type = 'button'; more.onclick = () => { const all = text.classList.toggle('all'); more.textContent = t(all ? 'sources.less' : 'sources.more'); if (!all) srcCardBox.scrollTop = 0; placeSourceCard() }
+      more.type = 'button'; more.onclick = () => { const all = text.classList.toggle('all'); more.textContent = t(all ? 'sources.less' : 'sources.more'); if (!all) srcCardBox.scrollTop = 0; placeSourceCard(); srcRefFade() }
       body.append(text, more)
       requestAnimationFrame(() => { if (text.scrollHeight <= text.clientHeight + 1) { more.remove(); placeSourceCard() } })
     }
@@ -212,7 +216,7 @@ function paintRefCard() {
   }
   body.append(srcRefActions(card, ref))
   srcCardBox.replaceChildren(bar, body)
-  placeSourceCard()
+  placeSourceCard(); srcRefFade()
   if (!ref.work) { // the first look at this one
     ref.work = srcResolve(ref).catch(e => { ref.failed = e }).then(() => {
       if (srcCard !== card || refs[card.at] !== ref) return
