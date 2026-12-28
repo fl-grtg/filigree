@@ -58,7 +58,7 @@ function makeMentionChip(item, editable = false) {
     chip.dataset.mention = `@[${item.name}](${item.owner})`
     chip.title = agentLabel(item.name, item.owner)
     const ico = el('span', 'mentionIco')
-    ico.innerHTML = ICO_AGENT
+    ico.innerHTML = agentIconHtml(item.icon, item.name)
     chip.append(ico, el('span', 'mentionName', item.name))
   } else {
     chip.dataset.mention = '@' + item.name
@@ -331,8 +331,8 @@ function wireMentions(inp) {
     const bracketed = m[1].startsWith('[')
     const q = (bracketed ? m[1].slice(1) : m[1]).toLowerCase(), hasSpace = /\s/.test(q)
     const list = (bracketed || hasSpace) ? [] : members.filter(n => n.toLowerCase().startsWith(q) && n !== user).map(n => ({ kind: 'user', name: n }))
-    for (const { name, owner } of mentionAgents) {
-      if (name.toLowerCase().startsWith(q) || (!hasSpace && owner.toLowerCase().startsWith(q))) list.push({ kind: 'agent', name, owner })
+    for (const { name, owner, icon } of mentionAgents) {
+      if (name.toLowerCase().startsWith(q) || (!hasSpace && owner.toLowerCase().startsWith(q))) list.push({ kind: 'agent', name, owner, icon })
     }
     if (!list.length) return
     items = list.slice(0, 8)
@@ -342,7 +342,7 @@ function wireMentions(inp) {
       const b = el('button', item.kind === 'agent' ? 'is-agent' : 'is-user')
       b.type = 'button'
       if (item.kind === 'agent') {
-        const ico = el('span', 'mboxIco'); ico.innerHTML = ICO_AGENT
+        const ico = el('span', 'mboxIco'); ico.innerHTML = agentIconHtml(item.icon, item.name)
         b.append(ico, el('span', 'mboxName', item.name), el('span', 'mboxMeta', item.owner))
         b.title = agentLabel(item.name, item.owner)
       } else {

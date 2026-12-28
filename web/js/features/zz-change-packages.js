@@ -637,7 +637,7 @@ function sessionCard(box) {
     const card = el('div', 'th'), header = el('div', 'hd')
     const author = agentLabel(s.package?.author_name, s.package?.author) || user || '?'
     const av = el('span', 'av')
-    paintAuthorAvatar(av, s.package?.author || user, s.package?.author_name)
+    paintAuthorAvatar(av, s.package?.author || user, s.package?.author_name, s.package?.author_icon)
     const meta = el('span', 'hdMeta')
     const nm = el('b', 'nm', author)
     if (s.package?.author_name) nm.classList.add('agentName')

@@ -21,6 +21,69 @@ def actor(owner: str, name: str) -> str:
     return f"{name} (Agent @{owner})" if name else owner
 
 
+# Agent icons, matched against the key/agent name. The keyword that occurs
+# first in the name wins (ties: longer keyword, then table order); short
+# words (_BOUNDARY_WORDS, e.g. "pi", "ai", "key") only count standalone.
+# No match at all falls back to the key icon; "none" is the robot.
+AGENT_ICONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    ("key", "Schlüssel", ("key", "schlüssel", "schluessel", "clave", "clé", "chiave", "sleutel", "klucz")),
+    ("none", "Roboter", ("agent", "agente", "harness", "robot", "roboter", "bot", "ai", "ki", "ia", "si")),
+    ("link", "Link", ("webhook", "hook", "gancho", "crochet", "gancio", "haak", "haczyk", "haken")),
+    ("claude", "Claude", ("claude", "sonnet", "haiku", "opus", "fable", "mythos")),
+    ("codex", "Codex", ("codex", "chatgpt", "gpt", "luna", "terra", "sol", "astra")),
+    ("gemini", "Gemini", ("gemini", "bard", "google ai", "neon", "hydrogen", "helium", "carbon", "argon", "krypton")),
+    ("muse-code", "Muse Code", ("muse", "meta", "spark", "ember", "wonder", "glimmer")),
+    ("grok-build", "Grok", ("grok", "cursor")),
+    ("mistral", "Mistral", ("mistral", "vibe", "le chat")),
+    ("deepseek", "DeepSeek", ("deepseek", "deep seek")),
+    ("glm", "GLM", ("glm",)),
+    ("kimi", "Kimi", ("kimi",)),
+    ("minimax", "MiniMax", ("minimax", "mini max")),
+    ("qwen", "Qwen", ("qwen",)),
+    ("antigravity", "Antigravity", ("antigravity", "agy", "anti gravity", "anti-gravity")),
+    ("opencode", "OpenCode", ("opencode", "open code", "open-code", "oc")),
+    ("pi", "Pi", ("pi-agent", "pi agent", "pi")),
+    ("github-copilot", "GitHub Copilot", ("copilot",)),
+    ("t3code", "T3Code", ("t3code", "t3-code", "t3")),
+    ("orca", "Orca", ("orca",)),
+)
+ICON_IDS = frozenset(icon for icon, _label, _keys in AGENT_ICONS)
+_BOUNDARY_WORDS = frozenset({"pi", "ai", "ki", "ia", "si", "bot", "key", "schlüssel", "schluessel", "clave", "clé", "chiave", "sleutel", "klucz"})
+_WORD_RES = {w: re.compile(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])") for w in _BOUNDARY_WORDS}
+
+
+def icon_for_name(name: str) -> str:
+    low = (name or "").lower()
+    best: tuple[int, int, int, str] | None = None  # (position, -length, table order, icon)
+    for order, (icon, _label, keywords) in enumerate(AGENT_ICONS):
+        for keyword in keywords:
+            if keyword in _BOUNDARY_WORDS:
+                hit = _WORD_RES[keyword].search(low)
+                pos = hit.start() if hit else -1
+            else:
+                pos = low.find(keyword)
+            if pos >= 0 and (best is None or (pos, -len(keyword), order) < best[:3]):
+                best = (pos, -len(keyword), order, icon)
+    return best[3] if best else "key"
+
+
+def effective_icon(stored: str, name: str) -> str:
+    """Stored '' = derive from the name, 'none' = robot, else the picked icon."""
+    if stored == "none":
+        return "none"
+    if stored in ICON_IDS:
+        return stored
+    return icon_for_name(name)
+
+
+def agent_icon_map(con) -> dict[tuple[str, str], str]:
+    """(owner, display name) -> effective icon, for every live agent profile."""
+    rows = con.execute(
+        "SELECT k.username, a.display_name, k.icon FROM api_keys k JOIN agent_profiles a ON a.key_id=k.id "
+        "WHERE k.revoked=0").fetchall()
+    return {(r[0], r[1]): effective_icon(r[2], r[1]) for r in rows}
+
+
 def preview(url: str) -> str:
     p = urlsplit(url)
     return f"{p.scheme}://{p.netloc}/…" if p.scheme and p.netloc else ""
@@ -93,11 +156,11 @@ def _wake(kid: str, sealed: str) -> None:
 
 def members(con, project_id: str) -> list[dict]:
     rows = con.execute(
-        "SELECT k.username, a.display_name FROM api_keys k JOIN agent_profiles a ON a.key_id=k.id "
+        "SELECT k.username, a.display_name, k.icon FROM api_keys k JOIN agent_profiles a ON a.key_id=k.id "
         "WHERE k.revoked=0 AND (k.expires_at='' OR k.expires_at>?) AND (k.scope_project='' OR k.scope_project=?) "
         "AND k.username IN (SELECT owner FROM projects WHERE id=? UNION SELECT username FROM project_members WHERE project_id=?) "
         "ORDER BY a.display_name,k.username", (db.now_iso(), project_id, project_id, project_id))
-    return [{"name": r[1], "owner": r[0]} for r in rows]
+    return [{"name": r[1], "owner": r[0], "icon": effective_icon(r[2], r[1])} for r in rows]
 
 
 def deliver(project: str, recipients: set[str], sender: str, actor: str, kind: str, text: str, ref: str,

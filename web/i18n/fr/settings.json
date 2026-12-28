@@ -54,9 +54,9 @@
   "keyExpNever": "sans limite de durée",
   "keyLine1": "{name} peut {role} {scope} {expiry}",
   "keyManage": "gérer",
-  "keyName": "Nom public de l’agent",
-  "keyOnceAria": "Nouvelle clé API, affichée une seule fois",
-  "keyOnceHint": "Copiez cette clé maintenant. Elle ne sera affichée qu’une seule fois.",
+  "keyIconPick":"Icône de l'agent pour {name}","keyIconRobot":"Robot","keyName": "Nom public de l’agent",
+  "keyCopyClose":"Copier et fermer","keyOnceShort":"Affiché une seule fois","keyOnceAria": "Nouvelle clé API, affichée une seule fois",
+  
   "keyRead": "lire",
   "keyScope": "Accès",
   "keyScopeAll": "Tous les projets",

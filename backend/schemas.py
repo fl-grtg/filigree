@@ -199,12 +199,14 @@ class KeyCreate(BaseModel):
     mode: str = Field(default="auto", pattern="^(auto|direct|propose)$")
     expires_in_days: int | None = Field(default=None, ge=1, le=365)
     scope: str = Field(default="", max_length=300)  # /Project or /Project/Folder; '' = all projects
+    icon: str = Field(default="", max_length=32)  # '' = from the name, 'none' = robot, else an icon id (checked in the route)
 
 
 class KeyUpdate(BaseModel):
     role: str | None = Field(default=None, max_length=20)
     mode: str | None = Field(default=None, pattern="^(auto|direct|propose)$")
     webhook: str | None = Field(default=None, max_length=2048)
+    icon: str | None = Field(default=None, max_length=32)
 
 
 class TalkState(BaseModel):

@@ -84,6 +84,8 @@ ALLOW_EXACT = {
     "ctrl control cmd meta mod", "ctrl control", "alt option", "shift",
     # brand
     "Typst Editor",
+    # agent brand labels and name-match keywords (locale-independent, matched, not translated)
+    "GitHub Copilot", "Muse Code", "open code", "anti gravity", "google ai", "pi agent", "le chat", "deep seek", "mini max",
 }
 # Starter templates (inserted document content, not UI chrome).
 ALLOW_EXACT |= {

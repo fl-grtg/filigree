@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, ValidationError
 from backend import db, deps, sync
 from backend.constants import MAX_REQUEST_BYTES, MAX_TXT
 from backend.routers.sources import NewMark
+from backend.services import agents
 from backend.services import change_packages as packages
 from backend.services import project_files, projects, quota
 
@@ -151,7 +152,10 @@ def list_packages(project_id: str, user: str = Depends(deps.me), include_closed:
                ORDER BY open DESC, updated_at DESC""",
             (project_id, include_closed),
         ).fetchall()
-        return {"packages": [{**dict(row), "open": bool(row["open"])} for row in rows]}
+        icons = agents.agent_icon_map(con)
+        return {"packages": [{**dict(row), "open": bool(row["open"]),
+                              "author_icon": icons.get((row["author"], row["author_name"]), agents.icon_for_name(row["author_name"]))}
+                             for row in rows]}
 
 
 @router.get("/api/projects/{project_id}/proposals/{package_id}")

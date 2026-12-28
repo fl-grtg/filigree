@@ -129,6 +129,7 @@ CREATE TABLE IF NOT EXISTS api_keys (
     mode TEXT NOT NULL DEFAULT 'auto', -- auto: propose in shared projects, else direct
     scope_project TEXT NOT NULL DEFAULT '', -- '' = all projects; else the only project the key sees
     scope_folder TEXT NOT NULL DEFAULT '', -- '' = whole project; else changes only inside this folder
+    icon TEXT NOT NULL DEFAULT '', -- agent icon: '' = from the name, 'none' = robot, else an icon id
     expires_at TEXT NOT NULL DEFAULT '',
     last_used TEXT NOT NULL DEFAULT '',
     revoked INTEGER NOT NULL DEFAULT 0,

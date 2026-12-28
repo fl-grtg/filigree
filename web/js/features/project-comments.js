@@ -53,7 +53,7 @@ async function loadProjectComments() {
 
 function reviewAvatar(c) {
   const av = el('span', 'reviewAv')
-  paintAuthorAvatar(av, c.username, c.author)
+  paintAuthorAvatar(av, c.username, c.author, c.icon)
   return av
 }
 

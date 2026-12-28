@@ -35,7 +35,13 @@ Third-party components:
 8. @myriaddreamin/typst-ts-renderer 0.8.0-rc3 - Apache-2.0
    Typst renderer WASM, loaded from jsDelivr.
 
-9. @typstyle/typstyle-wasm-bundler 0.15.1 - Apache-2.0
+9. Agent brand icons (Claude, Codex, Gemini, etc.) - third-party logos
+   shown inline for nominative identification of API key agents only,
+   no endorsement implied. Sources: SimpleIcons (CC0), the ACP Registry,
+   T3 Code assets (MIT, (c) 2026 T3 Tools Inc.), orca.dev (MIT,
+   (c) 2026 Lovecast Inc.), antigravity.google and mistral.ai.
+
+10. @typstyle/typstyle-wasm-bundler 0.15.1 - Apache-2.0
    Typst code formatter (WASM, 643 KB), self-hosted in vendor/.
    https://github.com/typstyle-rs/typstyle
 

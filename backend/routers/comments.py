@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from backend import db, deps
 from backend.schemas import AnchorSet, CommentEdit, CommentNew, ResolveSet, SuggestionBatch, SuggestionNew
 from backend.services import change_packages as packages
-from backend.services import notifications, project_files, projects
+from backend.services import agents, notifications, project_files, projects
 from backend.services.sidebar import emit_doc
 
 router = APIRouter()
@@ -140,13 +140,15 @@ def project_comments(project_id: str, req: Request, user: str = Depends(deps.me)
                   SELECT 1 FROM project_files f WHERE f.project_id=d.project_id AND f.path=c.path)))
             ORDER BY c.created_at
         """, (project_id,))
+        icons = agents.agent_icon_map(con)
         tops = []
         replies: dict[str, list] = {}
         for row in rows:
+            item = {**dict(row), "icon": icons.get((row["username"], row["author"]), agents.icon_for_name(row["author"]))}
             if row["parent_id"]:
-                replies.setdefault(row["parent_id"], []).append(dict(row))
+                replies.setdefault(row["parent_id"], []).append(item)
             else:
-                tops.append(dict(row))
+                tops.append(item)
         for thread in tops:
             thread["replies"] = replies.get(thread["id"], [])
         return {"comments": tops}
@@ -170,11 +172,13 @@ def list_comments(doc_id: str, req: Request, package_id: str = "", path: str = "
             _need_package(con, doc_id, pkg, user)
             rows = con.execute(f"SELECT {_COLS} FROM comments WHERE doc_id=? AND package_id=? AND path='' ORDER BY created_at",
                                (doc_id, pkg)).fetchall()
+        icons = agents.agent_icon_map(con)
         tops = []
         reps: dict[str, list] = {}
         changes = []
         for r in rows:
             d = _suggestion_view(r)
+            d["icon"] = icons.get((r["username"], r["author"]), agents.icon_for_name(r["author"]))
             d["deleted"] = bool(d["deleted"])
             if d["replaces_id"]:
                 changes.append(d)
