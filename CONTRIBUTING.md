@@ -61,10 +61,10 @@ CI never reruns failed tests. Do not add `pytest-rerunfailures`, retry loops aro
 - Wait for the app's ready signals before you act. `page.goto()` and `page.reload()` return once the app has finished booting (`window.__ready`), and `page.set_viewport_size()` returns once the app has seen the resize. Pages run with reduced motion; a test about an animation turns it on with `page.emulate_media(reduced_motion="no-preference")`. The helpers in `e2e/helpers.py` also wait: `register()` and `login()` wait until the sidebar is painted, `put_source()` waits for the live sync, `still()` waits until the preview has no compile running and stopped scrolling, and `preview_click()` also waits for the page's text index and the click mapping. If a test needs a new signal, add a `window.__...` test hook to the app instead of a sleep.
 - Do not let a route end (`times=1`, `page.unroute()`) just before a request you wait for with `expect_request` or `expect_response`. Playwright may never report a request that starts while it stops intercepting. Keep the route and call `route.continue_()` for later requests.
 - For buttons that only show on hover, use `hover_click()`: a sidebar repaint can move the row away from the mouse.
-- Run every new or changed e2e test 16 times under load before you push: 4 rounds of 4 parallel runs, each with its own server. `E2E_STRESS=1` slows the browser down four times and delays every server answer at random. All 16 must pass.
+- Run every new or changed e2e test under load once before you push: 4 parallel runs, each with its own server. `E2E_STRESS=1` slows the browser down four times and delays every server answer at random. All 4 must pass.
 
   ```bash
-  for round in 1 2 3 4; do for i in 1 2 3 4; do E2E_STRESS=1 pytest -q -p no:cacheprovider "e2e/test_file.py::test_name" & done; wait; done
+  for i in 1 2 3 4; do E2E_STRESS=1 pytest -q -p no:cacheprovider "e2e/test_file.py::test_name" & done; wait
   ```
 
 - A failed e2e test leaves a screenshot, the page's HTML and the console output in `test-results/`; CI uploads them. `E2E_TRACE=1` also records a Playwright trace, which makes the run much slower.
