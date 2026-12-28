@@ -624,6 +624,7 @@ function scCloseLayer() {
   if (help && help.style.display !== 'none') { closeHelp(); return true }
   if ($('modal').style.display !== 'none') { if (!$('menu').hidden && window.closeMenu) { window.closeMenu(true); return true } $('mNo').click(); return true } // open dropdown: Escape closes only it, not the dialog
   if ($('keyHookPop')) { $('keyHookPop')._close?.(true); return true }
+  if ($('keyIconPop')) { $('keyIconPop')._close?.(true); return true }
   if (!$('menu').hidden && window.closeMenu) { window.closeMenu(true); return true } // open menu: close and focus its trigger
   if (document.querySelector('.chgOverlay')) return false
   if ($('setPop').style.display !== 'none') {

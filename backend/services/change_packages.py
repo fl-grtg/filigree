@@ -18,7 +18,7 @@ from pycrdt import Doc, Text
 
 from backend import config, db, deps, sync, textdiff
 from backend.constants import MAX_BIB_TXT, MAX_TXT, TITLE_MAX
-from backend.services import file_rooms, project_files, projects, quota, resources, sources, trash
+from backend.services import agents, file_rooms, project_files, projects, quota, resources, sources, trash
 from backend.services.docfiles import file_type
 from backend.services.locks import _named_lock
 from backend.services.sidebar import emit_doc
@@ -202,6 +202,8 @@ def get(con, project: str, package: str) -> dict:
     if not row:
         raise HTTPException(404, "Proposal package gone")
     result = dict(row)
+    result["author_icon"] = agents.agent_icon_map(con).get(
+        (row["author"], row["author_name"]), agents.icon_for_name(row["author_name"]))
     result["files"] = [normalize(f) for f in json.loads(row["files"])]
     result["open"] = bool(row["open"])
     result["marks"] = [dict(r) for r in con.execute("SELECT id, source_id, username, label, quote, note FROM source_marks WHERE package_id=? ORDER BY source_id, page, created_at", (package,))]

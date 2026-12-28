@@ -440,8 +440,12 @@ html.touch-input aside .has-proposal .fhd.project:not(.menu-open) > .mini:not(.p
     transform: rotate(45deg); border: solid var(--sub); border-width: 0 1px 1px 0;
   }
   #setPop .keyRow { grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; padding-block: 14px; }
-  #setPop .keyRow > .keyMain, #setPop .keyRow > #keyHookPop { grid-column: 1 / -1; }
+  #setPop .keyRow > .keyMain, #setPop .keyRow > #keyHookPop, #setPop .keyRow > #keyIconPop { grid-column: 1 / -1; }
   #setPop #keyHookPop { position: static; width: auto; padding: 0; border: 0; box-shadow: none; }
+  #setPop #keyIconPop { position: static; width: auto; padding: 0; border: 0; box-shadow: none; }
+  #setPop .keyAgentBtn::before { content: ''; position: absolute; inset: -12px; } /* finger-sized target, same small icon */
+  #keyIconPop .keyIconGrid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  #keyIconPop .keyIconTile { width: 100%; height: 44px; }
   #setPop #keyHookPop .keyHookForm { flex-direction: column; align-items: stretch; }
   #setPop #keyHookPop .keyHookHead { flex-wrap: wrap; }
   #setPop #keyHookPop .keyHookStat { width: 100%; }

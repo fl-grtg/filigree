@@ -70,9 +70,10 @@ function renderShares() {
     }
     div.append(rs, x); list.appendChild(div)
   })
-  for (const { name, owner } of shareAgents) {
+  for (const { name, owner, icon } of shareAgents) {
     const agent = el('div', 'shareAgent')
-    agent.appendChild(el('span', 'who', agentLabel(name, owner)))
+    const ico = el('span', 'shareAgentIco'); ico.innerHTML = agentIconHtml(icon, name, owner)
+    agent.append(ico, el('span', 'who', agentLabel(name, owner)))
     list.appendChild(agent)
   }
   p.appendChild(list)

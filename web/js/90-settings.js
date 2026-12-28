@@ -9,7 +9,7 @@ $('userMain').onclick = e => {
   }
 }
 kb($('userMain'), () => $('userMain').click())
-let apiKeys = null, apiKeysLoading = false, lastKeySecret = ''
+let apiKeys = null, apiKeysLoading = false, lastKeySecret = '', lastKeyInfo = null
 let gitSaving = false, gitHasToken = false, gitTokenForget = false, gitTokenRevision = 0
 const gitEmail = { saved: '', draft: null, timer: 0, saving: false, pending: null, error: '', revision: 0 }
 let settingsCategory = 'account'
@@ -279,19 +279,26 @@ function showKeySecret() {
   overlay.onclick = e => e.stopPropagation()
   const card = el('div', 'keySecretCard')
   const top = el('div', 'keySecretTop')
-  const title = el('b', null, t('settings.keyCreated')); title.id = 'keySecretTitle'
+  const info = lastKeyInfo || {}
+  const ico = el('span', 'keySecretIco'); ico.innerHTML = agentIconHtml(info.icon, info.name, user)
+  const title = el('b', null, info.name || t('settings.keyCreated')); title.id = 'keySecretTitle'
   const close = icoBtn('keySecretClose', ICO_X); close.type = 'button'; close.title = t('common.close'); close.setAttribute('aria-label', t('common.close'))
   const value = el('input', 'keySecretValue'); value.readOnly = true; value.value = lastKeySecret; value.setAttribute('aria-label', t('settings.keyOnceAria'))
-  const copy = el('button', 'keySecretCopy', t('common.copy')); copy.type = 'button'; copy.onclick = () => copyTxt(lastKeySecret, value)
-  top.append(title, close)
-  card.append(top, el('p', 'keySecretHint', t('settings.keyOnceHint')), value, copy)
+  const copyIco = icoBtn('keySecretCopyIco', ICO_DUP); copyIco.type = 'button'; copyIco.title = t('common.copy'); copyIco.setAttribute('aria-label', t('common.copy')); copyIco.onclick = () => copyTxt(lastKeySecret, value)
+  const field = el('div', 'keySecretField'); field.append(value, copyIco)
+  const copy = el('button', 'keySecretCopy', t('settings.keyCopyClose')); copy.type = 'button'
+  const foot = el('div', 'keySecretFoot'); foot.append(el('span', 'val keySecretHint', t('settings.keyOnceShort')), copy)
+  const topRow = el('div', 'keySecretNameRow'); topRow.append(ico, title)
+  top.append(topRow, close)
+  card.append(top, field, foot)
   overlay.appendChild(card); document.body.appendChild(overlay); modalInert(true)
-  const done = () => { lastKeySecret = ''; modalInert(false); overlay.remove(); if (prev && document.contains(prev)) prev.focus() }
+  const done = () => { lastKeySecret = ''; lastKeyInfo = null; modalInert(false); overlay.remove(); if (prev && document.contains(prev)) prev.focus() }
   close.onclick = done
+  copy.onclick = () => { copyTxt(lastKeySecret); done() }
   overlay.addEventListener('keydown', e => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return }
     if (e.key !== 'Tab') return
-    const focusable = [close, value, copy], i = focusable.indexOf(document.activeElement)
+    const focusable = [close, value, copyIco, copy], i = focusable.indexOf(document.activeElement)
     if (e.shiftKey && i <= 0) { e.preventDefault(); focusable[focusable.length - 1].focus() }
     else if (!e.shiftKey && (i < 0 || i === focusable.length - 1)) { e.preventDefault(); focusable[0].focus() }
   })
@@ -379,6 +386,71 @@ function showKeyWebhook(k, anchor) {
   window.addEventListener('resize', onResize)
   scroller?.addEventListener('scroll', onClose, { passive: true })
   inp.focus()
+}
+function showKeyIconPicker(k, anchor) {
+  const existing = $('keyIconPop')
+  const same = existing && existing.dataset.kid === k.id
+  existing?._close?.()
+  if (same) return
+  const pop = el('div'); pop.id = 'keyIconPop'; pop.dataset.kid = k.id; pop.tabIndex = -1
+  pop.setAttribute('role', 'group'); pop.setAttribute('aria-label', t('settings.keyIconPick', { name: k.agent_name || k.name }))
+  pop.onclick = e => e.stopPropagation()
+  const scroller = anchor.closest('.setContent')
+  const startW = window.innerWidth
+  const close = restore => {
+    pop.remove()
+    anchor.setAttribute('aria-expanded', 'false')
+    document.removeEventListener('pointerdown', onOut, true)
+    window.removeEventListener('resize', onResize)
+    scroller?.removeEventListener('scroll', onClose)
+    if (restore) anchor.focus()
+  }
+  const onClose = () => close()
+  const onResize = () => { if (Math.abs(window.innerWidth - startW) >= 4) close() }
+  pop._close = close
+  const onOut = e => { if (!pop.contains(e.target) && !anchor.contains(e.target)) close() }
+  const stored = k.icon || ''
+  const derived = agentIconForName(k.agent_name || k.name)
+  const effective = stored === 'none' ? 'none' : AGENT_ICON_IDS.has(stored) ? stored : derived || 'none' // auto (stored ''): by name, robot when nothing is recognized or selected
+  const grid = el('div', 'keyIconGrid')
+  const tile = (value, svg, label) => {
+    const b = el('button', 'keyIconTile'); b.type = 'button'
+    b.innerHTML = svg; b.title = label; b.setAttribute('aria-label', label)
+    b.setAttribute('aria-pressed', String(value === effective))
+    if (value === effective) b.classList.add('on')
+    b.onclick = () => {
+      if (value === stored) return close(true)
+      grid.querySelectorAll('button').forEach(x => x.disabled = true)
+      const agentName = k.agent_name || k.name
+      pickAgentIcon(user, agentName, value) // every avatar in the app follows in the same frame, no poll wait (bare call: the bundle is one module, nothing lands on window)
+      api('PATCH', '/api/keys/' + encodeURIComponent(k.id), { icon: value })
+        .then(d => { k.icon = d.icon ?? value; refreshAgentIcons(); close(); renderSettings() })
+        .catch(err => { forgetAgentIconPick(user, agentName, effective); settingsError(err.message); grid.querySelectorAll('button').forEach(x => x.disabled = false) })
+    }
+    return b
+  }
+  for (const icon of AGENT_ICONS) grid.append(tile(icon.id, agentIconSvg(icon.id), agentIconLabel(icon.id)))
+  pop.append(grid)
+  pop.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true) } }
+  anchor.setAttribute('aria-expanded', 'true')
+  if (mobileLayout.matches) {
+    anchor.closest('.keyRow').append(pop)
+    pop.scrollIntoView({ block: 'nearest' })
+    const on = grid.querySelector('.on') || pop
+    on.focus({ preventScroll: true })
+    return
+  }
+  document.body.appendChild(pop)
+  const r = anchor.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight
+  const vv = window.visualViewport
+  const vh = vv ? Math.min(window.innerHeight, vv.height) : window.innerHeight
+  pop.style.left = Math.max(12, Math.min(r.left, window.innerWidth - pw - 12)) + 'px'
+  pop.style.top = (r.bottom + 6 + ph <= vh - 12 ? r.bottom + 6 : Math.max(12, r.top - ph - 6)) + 'px'
+  document.addEventListener('pointerdown', onOut, true)
+  window.addEventListener('resize', onResize)
+  scroller?.addEventListener('scroll', onClose, { passive: true })
+  const on = grid.querySelector('.on') || pop
+  on.focus({ preventScroll: true })
 }
 function appearanceChoices(label, value, options, change) {
   const row = el('div', 'paletteRow'), current = el('span', 'paletteName'), group = el('div', 'paletteGrid')
@@ -557,7 +629,7 @@ function renderSettings() {
   const prevCat = p.querySelector('.setView.active')?.dataset.category
   const keepScroll = prevContent && prevCat === settingsCategory ? prevContent.scrollTop : 0 // changes re-render: stay at the same spot
   closeSettingsMenu()
-  $('keyHookPop')?._close?.()
+  $('keyHookPop')?._close?.(); $('keyIconPop')?._close?.()
   p.replaceChildren()
   const sec = (...kids) => { const d = el('div', 'sec'); kids.forEach(k => d.appendChild(k)); return d }
   const grp = (title, ...secs) => {
@@ -603,7 +675,7 @@ function renderSettings() {
     closeSettingsMenu()
     const pending = window.scHasPendingState?.()
     if (pending) scResetRecordingState()
-    $('keyHookPop')?._close?.()
+    $('keyHookPop')?._close?.(); $('keyIconPop')?._close?.()
     showDetail(false)
     if (pending) renderSettings()
   }
@@ -883,9 +955,9 @@ function renderSettings() {
     cb.disabled = true
     api('POST', '/api/keys', { name: kn.value.trim(), agent_name: kn.value.trim(), ...rights(rs.value), expires_in_days: es.value ? +es.value : null, scope: sc.value })
       .then(d => { // no refetch: one POST per create, list updates locally (was POST+GET, 2 keys-bucket hits)
-        lastKeySecret = d.key
+        lastKeySecret = d.key; lastKeyInfo = { name: d.agent_name || d.name, icon: d.icon || '' }
         kn.value = ''; rs.value = 'reviewer'; es.value = ''; sc.value = ''
-        apiKeys = [...(apiKeys || []), { id: d.id, name: d.name, agent_name: d.agent_name, has_webhook: !!d.has_webhook, prefix: d.prefix, role: d.role, mode: d.mode, expires_at: d.expires_at || '', last_used: '', created_at: '', scope: d.scope || '' }]
+        apiKeys = [...(apiKeys || []), { id: d.id, name: d.name, agent_name: d.agent_name, has_webhook: !!d.has_webhook, prefix: d.prefix, role: d.role, mode: d.mode, expires_at: d.expires_at || '', last_used: '', created_at: '', scope: d.scope || '', icon: d.icon || '' }]
       })
       .catch(e => settingsError(e.message)).finally(() => { renderSettings(); showKeySecret() })
   }
@@ -918,12 +990,24 @@ function renderSettings() {
     const rows = apiKeys.map(k => {
       const r = el('div', 'keyRow')
       const left = el('div', 'keyMain')
+      const storedIcon = k.icon || ''
+      const derivedIcon = agentIconForName(k.agent_name || k.name)
+      const effIcon = storedIcon === 'none' ? '' : AGENT_ICON_IDS.has(storedIcon) ? storedIcon : derivedIcon
+      const iconBtn = el('button', 'keyAgentBtn'); iconBtn.type = 'button'
+      iconBtn.innerHTML = agentIconSvg(effIcon)
+      const iconEdit = el('span', 'keyAgentEdit'); iconEdit.innerHTML = ICO_EDIT; iconEdit.setAttribute('aria-hidden', 'true')
+      iconBtn.append(iconEdit)
+      const iconWhat = effIcon && effIcon !== 'none' ? agentIconLabel(effIcon) : t('settings.keyIconRobot')
+      iconBtn.title = `${t('settings.keyIconPick', { name: k.agent_name || k.name })}: ${iconWhat}`
+      iconBtn.setAttribute('aria-label', iconBtn.title); iconBtn.setAttribute('aria-expanded', 'false'); iconBtn.setAttribute('aria-haspopup', 'true')
+      iconBtn.onclick = e => { e.stopPropagation(); showKeyIconPicker(k, iconBtn) }
       const nm = el('span', 'keyName', k.agent_name || k.name); nm.title = k.name
       const pc = keyHint(k); pc.title = k.prefix ? `tpe_${k.prefix}…` : ''
       const sp = el('span', null, '· ' + (k.scope ? k.scope.replace(/^\/|\/$/g, '').split('/').join(' / ') : t('settings.keyScopeAll'))); sp.title = t('settings.keyScopeHint')
       const meta = el('span', 'val keyMeta'); meta.append(pc, sp) // no expiry is the default: only a real date earns space
       if (k.expires_at) meta.append(el('span', null, '· ' + t('settings.expires', { date: shortD(k.expires_at) })))
-      left.append(nm, meta)
+      const nmRow = el('span', 'keyNameRow'); nmRow.append(iconBtn, nm)
+      left.append(nmRow, meta)
       const legacy = k.role === 'editor' && k.mode !== 'direct'
       const opts = legacy ? [...roleOpts, ['legacy', t(k.mode === 'auto' ? 'settings.keyApplyAuto' : 'settings.keyApplyPropose')]] : roleOpts
       const rsel = settingPicker(t('settings.roleForKey', { name: k.name }), legacy ? 'legacy' : k.role, opts, role => {
@@ -934,7 +1018,7 @@ function renderSettings() {
           .finally(() => { rsel.disabled = false })
       })
       rsel.classList.add('keyRoleSel')
-      const ht = icoBtn('keyHookBtn', ICO_LINK); ht.classList.add('keyIconBtn'); if (k.has_webhook) ht.classList.add('active')
+      const ht = icoBtn('keyHookBtn', agentIconSvg('link')); ht.classList.add('keyIconBtn'); if (k.has_webhook) ht.classList.add('active')
       ht.type = 'button'; ht.disabled = !k.agent_name
       ht.setAttribute('aria-expanded', 'false')
       ht.title = k.webhook_host ? `${t('settings.hookBtn')}: ${k.webhook_host}` : t('settings.hookBtn')
@@ -949,7 +1033,7 @@ function renderSettings() {
         rb.disabled = true
         api('DELETE', '/api/keys/' + encodeURIComponent(k.id))
           .then(() => { apiKeys = (apiKeys || []).filter(x => x.id !== k.id)
-            if (lastKeySecret) lastKeySecret = '' }) // revoked secret is dead: forget it
+            if (lastKeySecret) { lastKeySecret = ''; lastKeyInfo = null } }) // revoked secret is dead: forget it
           .catch(err => settingsError(err.message)).finally(() => renderSettings())
       }
       r.append(left, rsel, ht, rb)
@@ -1118,7 +1202,7 @@ new MutationObserver(() => {
   document.body.classList.toggle('settings-open', open)
   $('app').inert = open && mobileLayout.matches
   if (!open) {
-    $('keyHookPop')?._close?.()
+    $('keyHookPop')?._close?.(); $('keyIconPop')?._close?.()
     $('userMain').setAttribute('aria-expanded', 'false')
     window.closeMenu?.(false)
     try { scResetRecordingState() } catch (e) {}

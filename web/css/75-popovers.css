@@ -309,7 +309,9 @@
 .reviewAt { font-weight: 600; color: var(--acc); }
 .reviewMark.suggestion { color: var(--suggestion); }
 .reviewAv { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; color: #fff; font: 700 8px/1 var(--ui); }
-.reviewAv.agentAv { color: var(--sub); background: var(--hover); }
+.reviewAv.agentAv { color: var(--sub); background: transparent; }
+.reviewAv.agentAv svg { width: 14px; height: 14px; }
+.reviewAv.agentAv svg.agentIco { width: 12px; height: 12px; }
 .reviewName { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .reviewGroup { flex: none; position: relative; }
 .reviewGroup[open]::before, .reviewGroup[open] .reviewFile::after { content: ''; position: absolute; left: 13.5px; top: 30px; bottom: 6px; width: 1px; background: var(--line); }
@@ -347,7 +349,9 @@
 :is(#pop, #pvCard, #srcCard) .hd { display: flex; align-items: center; gap: 8px; }
 :is(#pop, #pvCard, #srcCard) .hd .av { width: 20px; height: 20px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-size: 10px; font-weight: 700; }
 :is(#pop, #pvCard, #srcCard) .hd .av.agentAv { background: transparent; color: var(--ink); box-shadow: none; border-radius: 0; }
-:is(#pop, #pvCard, #srcCard) .hd .av.agentAv svg { width: 16px; height: 16px; }
+.av.agentAv svg { width: 14px; height: 14px; }
+.av.agentAv svg.agentIco { width: 12px; height: 12px; }
+:is(#pop, #pvCard, #srcCard) .hd .av.agentAv svg { width: 14px; height: 14px; }
 :is(#pop, #pvCard, #srcCard) .hdMeta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 6px; min-width: 0; flex: 1; }
 :is(#pop, #pvCard, #srcCard) .hd .acts { margin-left: auto; display: inline-flex; align-items: center; gap: 1px; flex: none; }
 :is(#pop, #pvCard, #srcCard) .hd .acts .ib { width: 24px; height: 24px; min-width: 24px; min-height: 24px; padding: 0; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--faint); box-shadow: none; }
@@ -375,7 +379,8 @@
 :is(#pop, #pvCard, #srcCard) .qt.nwQt:hover { color: var(--faint); border-left-color: rgba(212, 160, 23, .7); }
 :is(#pop, #pvCard, #srcCard) .rp { margin: 10px 0 0; padding: 10px 0 0; background: transparent; border-top: 1px solid var(--line); }
 :is(#pop, #pvCard, #srcCard) .rp .hd .av { width: 18px; height: 18px; font-size: 9px; }
-:is(#pop, #pvCard, #srcCard) .rp .hd .av.agentAv svg { width: 15px; height: 15px; }
+:is(#pop, #pvCard, #srcCard) .rp .hd .av.agentAv svg { width: 14px; height: 14px; }
+:is(#pop, #pvCard, #srcCard) .hd .av.agentAv svg.agentIco { width: 12px; height: 12px; }
 :is(#pop, #pvCard, #srcCard) .rr { display: flex; align-items: center; gap: 4px; margin-top: 10px; padding: 2px 3px 2px 10px; background: var(--hover); border: 1px solid transparent; border-radius: var(--r-md); transition: border-color .14s, background .14s; }
 :is(#pop, #pvCard, #srcCard) .rr:focus-within { border-color: var(--acc); background: var(--field); }
 :is(#pop, #pvCard, #srcCard) .rr input, :is(#pop, #pvCard, #srcCard) .rr .commentInput { flex: 1; min-width: 0; width: auto; min-height: 26px; padding: 3px 0; border: 0; background: transparent; box-shadow: none; font-size: 12.5px; line-height: 1.5; color: var(--text); }
@@ -725,14 +730,22 @@ body.settings-open :is(#menu, #submenu) { z-index: 303; } /* menus opened from t
 @media (prefers-reduced-transparency: reduce) { body.settings-open::before { -webkit-backdrop-filter: none; backdrop-filter: none; } }
 
 #keySecret.keySecretOverlay { position: fixed; inset: 0; height: var(--visible-height, 100dvh); z-index: 310; display: flex; align-items: center; justify-content: center; padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); background: rgba(10, 12, 16, .32); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
-#keySecret .keySecretCard { width: min(420px, 94vw); padding: 22px; background: var(--card); border-radius: var(--r-xl); box-shadow: var(--sh-modal); }
+#keySecret .keySecretCard { width: min(420px, 94vw); padding: 18px 20px 0; overflow: hidden; background: var(--card); border-radius: var(--r-xl); box-shadow: var(--sh-modal); }
 #keySecret .keySecretTop { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-#keySecret .keySecretTop b { font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
+#keySecret .keySecretNameRow { display: flex; align-items: center; gap: 9px; min-width: 0; }
+#keySecret .keySecretIco { display: inline-flex; flex: none; color: var(--ink); }
+#keySecret .keySecretIco svg { width: 16px; height: 16px; }
+#keySecret .keySecretTop b { font-size: 15px; font-weight: 650; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #keySecret .keySecretClose { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--sub); box-shadow: none; }
 #keySecret .keySecretClose:hover { background: var(--hover); color: var(--text); }
-#keySecret .keySecretHint { margin: 8px 0 14px; color: var(--sub); font-size: 13px; line-height: 1.5; }
-#keySecret .keySecretValue { width: 100%; min-height: 38px; margin-bottom: 12px; font: 12px var(--mono); }
-#keySecret .keySecretCopy { display: block; margin-left: auto; min-height: 32px; padding: 6px 14px; border: 1px solid transparent; border-radius: var(--r-sm); background: var(--ink); color: var(--on-ink); box-shadow: none; font-size: 12.5px; font-weight: 600; }
+#keySecret .keySecretField { position: relative; margin-top: 16px; }
+#keySecret .keySecretValue { width: 100%; min-height: 40px; padding-right: 40px; font: 11.5px var(--mono); }
+#keySecret .keySecretCopyIco { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--sub); box-shadow: none; }
+#keySecret .keySecretCopyIco:hover { background: var(--hover); color: var(--text); }
+#keySecret .keySecretCopyIco svg { width: 15px; height: 15px; }
+#keySecret .keySecretFoot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px -20px 0; padding: 12px 20px 16px; border-top: 1px solid var(--line); background: var(--hover); }
+#keySecret .keySecretHint { color: var(--sub); font-size: 12px; }
+#keySecret .keySecretCopy { flex: none; min-height: 34px; padding: 7px 16px; border: 1px solid transparent; border-radius: var(--r-sm); background: var(--ink); color: var(--on-ink); box-shadow: none; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
 #keySecret .keySecretCopy:hover { filter: opacity(.86); }
 #keySecret button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 
@@ -749,6 +762,31 @@ body.settings-open :is(#menu, #submenu) { z-index: 303; } /* menus opened from t
 #keyHookPop .keyHookHead button { height: 24px; min-height: 0; padding: 0 9px; border: 0; border-radius: var(--r-xs); background: var(--hover); box-shadow: none; color: var(--sub); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
 #keyHookPop .keyHookHead button:hover:not(:disabled) { background: var(--press); color: var(--ink); }
 #keyHookPop .keyHookHead .keyHookRm:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
+.agentIconSvg { width: 18px; height: 18px; flex: none; }
+#shares .shareAgentIco { display: inline-flex; align-items: center; margin-right: 6px; color: var(--sub); vertical-align: -3px; }
+#setPop .keyNameRow { display: flex; align-items: center; gap: 4px; min-width: 0; }
+#setPop .keyAgentBtn { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; min-height: 0; padding: 0; border: 0; border-radius: var(--r-xs); background: none; box-shadow: none; color: var(--ink); cursor: pointer; }
+#setPop .keyAgentBtn svg { width: 14px; height: 14px; }
+/* The pencil takes the icon's place while the row is hovered. Rows sit on fractional pixels: will-change keeps both on their own layer, else they jump when the fade starts and ends. */
+#setPop .keyAgentBtn > svg, #setPop .keyAgentEdit { will-change: opacity; transition: opacity .15s ease; }
+#setPop .keyAgentEdit { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: inherit; background: var(--hover); color: var(--sub); opacity: 0; }
+#setPop .keyAgentEdit svg { width: 12px; height: 12px; }
+#setPop .keyAgentBtn:is(:focus-visible, [aria-expanded="true"]) > svg { opacity: 0; }
+#setPop .keyAgentBtn:is(:focus-visible, [aria-expanded="true"]) .keyAgentEdit { opacity: 1; }
+@media (hover: hover) {
+  #setPop .keyRow:hover .keyAgentBtn > svg { opacity: 0; }
+  #setPop .keyRow:hover .keyAgentEdit { opacity: 1; }
+}
+#setPop .keyAgentBtn:hover .keyAgentEdit { background: var(--press); color: var(--ink); }
+#setPop .keyAgentBtn:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+#keyIconPop { position: fixed; z-index: 305; box-sizing: border-box; padding: 5px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); color: var(--text); font-size: 13px; box-shadow: var(--sh-pop); }
+#keyIconPop .keyIconGrid { display: grid; grid-template-columns: repeat(6, 28px); gap: 3px; }
+#keyIconPop .keyIconTile { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 0; padding: 0; border: 0; border-radius: var(--r-xs); background: none; box-shadow: none; color: var(--ink); cursor: pointer; }
+#keyIconPop .keyIconTile:hover:not(:disabled), #keyIconPop .keyIconTile:focus-visible { background: var(--hover); }
+#keyIconPop .keyIconTile:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+#keyIconPop .keyIconTile.on { background: var(--press); }
+#keyIconPop .keyIconTile svg { width: 16px; height: 16px; }
+#keyIconPop .keyIconTile:disabled { opacity: .4; cursor: default; }
 
 :is(#pop, #pvCard, #srcCard).errs { width: min(440px, calc(100vw - 32px)); }
 :is(#pop, #pvCard, #srcCard) .er { align-items: flex-start; }
