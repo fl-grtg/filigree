@@ -93,13 +93,14 @@ function paintPageMarks(d, p) {
   const page = p.box.getBoundingClientRect(), range = document.createRange(), boxes = document.createDocumentFragment() // measured first, added at once: 300 highlights would lay out the page 300 times
   const view = p.page.getViewport({ scale: 1 })
   p.ink.replaceChildren()
-  const marks = [...srcMarksOf(d), ...srcCard?.d === d && srcCard.picked ? [{ id: 'new', note: '…', spots: srcCard.picked.spots }] : [], ...d.found ? [d.found] : []]
+  const marks = [...srcMarksOf(d), ...srcCard?.d === d && srcCard.picked ? [{ id: 'new', note: '…', spots: srcCard.picked.spots }] : [], ...d.found ? [d.found] : [], ...srcFindMarks(d, p)]
   for (const mark of marks) for (const spot of mark.spots) {
     if (spot.page !== p.n) continue
     const at = srcLocate(p.string, spot)
     if (!at) continue
-    const box = el('div', 'srcMark ' + (mark.found ? 'is-found' : srcMarkKind(mark)))
+    const box = el('div', 'srcMark ' + (mark.kind || (mark.found ? 'is-found' : srcMarkKind(mark))))
     box.dataset.mark = mark.id
+    box.classList.toggle('now', mark.id === 'hit-now')
     box.classList.toggle('hot', mark.id === (srcCard?.id || 'new'))
     const rects = []
     p.divs.forEach((div, i) => {

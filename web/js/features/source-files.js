@@ -111,9 +111,10 @@ async function addFoundSource(paper) { // the entry, and its free PDF when there
     if (project !== docProject) return
     showNewSources([res.key])
     if (!res.added) toast(res.message, null, null, 3500)
-    fetchFoundPdf(paper, res.key).catch(e => toast(e.message))
+    const pdf = fetchFoundPdf(paper, res.key).catch(e => { toast(e.message) })
     clearTimeout(srcTimer)
     await loadSources()
+    return { key: res.key, pdf }
   } finally { srcComing.delete(paper.id); paintSources(true) }
 }
 const showNewSources = keys => { srcRecent = [...keys, ...srcRecent.filter(k => !keys.includes(k))]; srcCitedAt = 0; clearTimeout(srcTimer) } // on top of the list

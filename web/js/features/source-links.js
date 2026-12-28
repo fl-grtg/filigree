@@ -200,7 +200,7 @@ function paintRefCard() {
     if (facts.doi) { const link = el('a', 'srcRefMeta', facts.doi); link.href = 'https://doi.org/' + encodeURI(facts.doi); link.target = '_blank'; link.rel = 'noopener noreferrer'; body.append(link) }
     if (paper?.abstract) {
       const text = el('p', 'paperAbstract', paper.abstract), more = el('button', 'paperClear', t('sources.more'))
-      more.type = 'button'; more.onclick = () => { text.classList.add('all'); more.remove(); placeSourceCard() }
+      more.type = 'button'; more.onclick = () => { const all = text.classList.toggle('all'); more.textContent = t(all ? 'sources.less' : 'sources.more'); if (!all) srcCardBox.scrollTop = 0; placeSourceCard() }
       body.append(text, more)
       requestAnimationFrame(() => { if (text.scrollHeight <= text.clientHeight + 1) { more.remove(); placeSourceCard() } })
     }
@@ -235,12 +235,12 @@ function srcRefActions(card, ref) {
   }
   const read = async id => { if (!here()) return; closeSourceCard(); keepSourceSpot(); if (!await openSourceTab(id)) srcTrail.pop(); paintSourceBack() } // not when one has gone on meanwhile
   const add = async open => {
-    const res = await citeAdd(paper.id)
-    showNewSources([res.key]); if (!srcOn) srcEntries = await srcProjectEntries(true)
-    if (!open) setSrcState([{ key: res.key }], 'todo')
-    if (!res.added) toast(res.message, null, null, 3500)
-    loadSources()
-    const saved = await fetchFoundPdf(paper, res.key)
+    const added = await addFoundSource(paper)
+    if (!added) return
+    if (!srcOn) srcEntries = await srcProjectEntries(true)
+    if (!open) setSrcState([{ key: added.key }], 'todo')
+    const saved = await added.pdf
+    ref.noPdf = !saved
     ref.entry = null; await srcResolve(ref)
     if (open && saved) return read(saved.id)
     if (here()) paintRefCard()
@@ -248,7 +248,16 @@ function srcRefActions(card, ref) {
   if (entry) {
     if (pdf) button('sources.openPdf', () => read(pdf.id), true)
     else {
-      if (srcMayAttach() && srcFacts(entry).doi && !srcKeyTaken(entry.key)) button('sources.getFree', async () => { const facts = srcFacts(entry), saved = await srcWithBusy(facts.key, () => api('POST', srcUrl('fetch'), { q: facts.doi, ...facts })); if (saved) await read(saved.id) }, true)
+      if (srcMayAttach() && !srcKeyTaken(entry.key)) {
+        const facts = srcFacts(entry)
+        if (ref.noPdf || !facts.doi) button('sources.uploadPdf', () => pickSourcePdf(facts, closeSourceCard), true) // asked a moment ago: there is none
+        else button('sources.getFree', async () => {
+          const saved = await srcWithBusy(facts.key, () => api('POST', srcUrl('fetch'), { q: facts.doi, ...facts }))
+          if (saved) return read(saved.id)
+          ref.noPdf = true
+          if (here()) paintRefCard()
+        }, true)
+      }
       button('sources.showEntry', () => { closeSourceCard(); return openSourceEntry(entry) })
     }
     if (!srcStateOf(srcSiblings(entry))) button('sources.readLater', async () => { await setSrcState(srcSiblings(entry), 'todo'); if (here()) paintRefCard() })

@@ -1,4 +1,4 @@
-// --- Find + replace (Ctrl+F), hits as marks, Enter = next ---
+// --- Find + replace (Ctrl+F), hits as marks, Enter = next. A PDF on screen is searched instead of the text (features/source-pdf-find.js) ---
 let findOpen = false, findHits = [], findI = 0, findCase = false, findRe = false // F10: regex toggle; hits are {a,b} (literal: b = a + q.length)
 let findWithTimer = 0, findWithN = 0
 function openFind() {
@@ -7,8 +7,8 @@ function openFind() {
   findOpen = true; $('find').hidden = false
   if (!$('fToggle').querySelector('.navIcon')) $('fToggle').prepend(navGlyph(navIcons.replace))
   paintFindOptions()
-  const m = cm.state.selection.main
-  if (!m.empty) $('fQ').value = getT().slice(m.from, m.to).split('\n')[0].slice(0, 80) // selection becomes search
+  const m = cm.state.selection.main, paper = srcFindDoc(), picked = getSelection()
+  if (paper) { if (!picked.isCollapsed && paper.panes.contains(picked.anchorNode)) $('fQ').value = picked.toString().replace(/\s+/g, ' ').trim().slice(0, 80) } else if (!m.empty) $('fQ').value = getT().slice(m.from, m.to).split('\n')[0].slice(0, 80) // selection becomes search
   markFind(); $('fQ').focus(); $('fQ').select()
 }
 function findWith(q) { // sidebar content hit: wait for the freshly opened text, then find the term in it
@@ -33,22 +33,25 @@ function findWith(q) { // sidebar content hit: wait for the freshly opened text,
 function closeFind() {
   findOpen = false; $('find').hidden = true
   showReplace(false)
-  cm.dispatch({ effects: setFind.of(RangeSet.of([])) }); cm.focus()
+  cm.dispatch({ effects: setFind.of(RangeSet.of([])) })
+  const paper = srcFindDoc()
+  if (paper) { srcFindN++; paintSourceMarks(); paper.panes.focus({ preventScroll: true }) } else cm.focus()
 }
 function showReplace(show) {
   $('fReplace').hidden = !show; $('fToggle').setAttribute('aria-expanded', String(show))
 }
 function findActions() {
-  const editable = cm.state.facet(EditorView.editable)
+  const editable = !srcFindDoc() && cm.state.facet(EditorView.editable)
   $('fToggle').hidden = !editable
   if (!editable && !$('fReplace').hidden) showReplace(false)
   $('fPrev').disabled = $('fNext').disabled = !findHits.length
   $('fRep').disabled = $('fAll').disabled = !findHits.length || !editable
 }
 function paintFind(sel, invalid = false) {
-  cm.dispatch({ effects: setFind.of(RangeSet.of(findHits.map((h, i) =>
+  const paper = srcFindDoc()
+  if (paper) { paintSourceMarks(); if (sel && findHits.length) goSourceFind(paper).catch(e => toast(e.message)) } else cm.dispatch({ effects: setFind.of(RangeSet.of(findHits.map((h, i) =>
     Decoration.mark({ class: i === findI ? 'cm-find-cur' : 'cm-find' }).range(h.a, h.b)), true)) })
-  if (sel && findHits.length) {
+  if (!paper && sel && findHits.length) {
     const h = findHits[findI]
     cm.dispatch({ selection: { anchor: h.a, head: h.b }, effects: EditorView.scrollIntoView(h.a, { y: 'center' }) })
   }
@@ -59,6 +62,8 @@ function paintFind(sel, invalid = false) {
   findActions()
 }
 function markFind(sel = true) { // sel=false: recount only, never steal selection/scroll (typing beside an open find)
+  const paper = srcFindDoc()
+  if (paper) return void markSourceFind(paper, sel)
   findHits = []; findI = -1
   const q = $('fQ').value
   if (!q) { paintFind(false); return }

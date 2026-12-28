@@ -1282,7 +1282,13 @@ def test_a_citation_leads_to_its_paper_and_back(page):
     expect(card.locator(".barTitle")).to_have_text("Reference [1]")
     expect(card).to_contain_text("small planted basins")
     pages.evaluate("e => { e.scrollTop = 60 }")
+    held = []
+    page.route("**/cite", lambda route: held.append(route))
     card.get_by_role("button", name="Add and read").click()
+    coming = page.locator('.srcRow[aria-busy="true"]', has_text="Rain gardens")  # in the list from the first moment, as from the paper search
+    expect(coming.locator(".spin")).to_be_visible()
+    held[0].continue_()
+    page.unroute("**/cite")
     expect(tab).to_contain_text("Rain gardens")
     expect(card).to_be_hidden()
     expect(page.locator(".srcRow.on")).to_contain_text("Rain gardens")
@@ -1305,6 +1311,20 @@ def test_a_citation_leads_to_its_paper_and_back(page):
     expect(page.locator(".srcPageNo")).to_have_value("2")
     back.click()
     expect(page.locator(".srcPageNo")).to_have_value("1")
+    page.route("**/api/papers/reference", lambda route: route.fulfill(json={"paper": {
+        "id": "W200", "doi": "10.1038/nature14539", "title": "Deep learning", "authors": ["Yann LeCun"], "more_authors": False, "year": 2015, "cited": 9,
+        "container": "Nature", "abstract": "Many layers learn. " * 60, "type": "article", "free_pdf": False}}))
+    _press(page, 1, "[4]")
+    card.get_by_role("button", name="Show more").click()
+    expect(card.get_by_role("button", name="Read later")).to_be_in_viewport(ratio=1)  # the buttons stay below a long abstract
+    card.get_by_role("button", name="Show less").click()
+    expect(card.get_by_role("button", name="Show more")).to_be_visible()
+    card.get_by_role("button", name="Add a source").click()
+    expect(page.locator(".srcRow", has_text="Deep learning")).to_have_count(1)
+    expect(card.get_by_role("button", name="Upload PDF")).to_be_visible()  # it was just looked for, so nothing offers to get it again
+    expect(card.get_by_role("button", name="Get free PDF")).to_have_count(0)
+    page.unroute("**/api/papers/reference")
+    page.keyboard.press("Escape")
     _press(page, 1, "[3]")
     expect(card).to_contain_text("The catalogues do not know this reference.")
     card.get_by_role("button", name="Show in the list of references").click()
@@ -1355,6 +1375,15 @@ def test_status_tags_and_search_in_the_pdfs(page):
     menu.get_by_role("menuitemcheckbox", name="Read", exact=True).click()
     expect(page.get_by_role("button", name="Reading status: Read", exact=True)).to_be_visible()
 
+    page.get_by_role("button", name="Tags: roofs green").click()  # also from the bar of the PDF
+    menu.get_by_role("menuitemcheckbox", name="roofs green").click()
+    wait_until(page, lambda: "keywords" not in file_text(page.request, project, "refs.bib") or "keywords = {}" in file_text(page.request, project, "refs.bib"))
+    page.get_by_role("button", name="Tags", exact=True).click()
+    menu.get_by_role("menuitem", name="New tag").click()
+    page.locator("#mInp").fill("roofs green")
+    page.locator("#mYes").click()
+    wait_until(page, lambda: "keywords = {roofs green}" in file_text(page.request, project, "refs.bib"))
+
     page.locator("#suggestionToggle").evaluate("b => b.click()")  # a tag is part of the entry, so it waits in the proposal
     expect(page.locator("#suggestionToggle")).to_have_attribute("aria-pressed", "true")
     choose("Tags")
@@ -1363,6 +1392,52 @@ def test_status_tags_and_search_in_the_pdfs(page):
     page.locator("#mYes").click()
     wait_until(page, lambda: any("summer" in words for words in _marks(page, "bib-change")), "the tag in the proposal")
     assert "keywords = {roofs green}" in file_text(page.request, project, "refs.bib")
+
+
+def test_find_searches_the_pdf_on_screen(page):
+    _, project = _open(page, "src_pdf_find")
+    _attach(page, project)
+    _open_paper(page)
+    page.wait_for_function("document.querySelector('.srcPage[data-ready]')")
+    page.keyboard.press("Control+f")
+    field, count, now, hits = page.locator("#fQ"), page.locator("#fN"), page.locator(".srcMark.now i"), page.locator(".srcMark.is-hit")
+    expect(field).to_be_focused()
+    expect(page.locator("#fToggle")).to_be_hidden()  # nothing to replace in a PDF
+    field.fill("Moor, Bo")  # only in the .bib file behind it
+    expect(count).to_have_text("0")
+    field.fill("SUMMER RAIN")
+    expect(count).to_have_text("1/2")
+    expect(now).to_be_in_viewport()
+    page.keyboard.press("Enter")
+    expect(count).to_have_text("2/2")
+    expect(page.locator(".srcPageNo")).to_have_value("2")
+    expect(now).to_be_in_viewport()
+    page.keyboard.press("Enter")  # and round again
+    expect(count).to_have_text("1/2")
+    page.keyboard.press("Shift+Enter")
+    expect(count).to_have_text("2/2")
+    field.fill("slows the water down: the soil")  # over a line end
+    expect(count).to_have_text("1/1")
+    expect(now).to_have_count(2)
+    page.locator("#fOptions").click()
+    page.get_by_role("menuitemcheckbox", name="Regular expression").click()
+    field.fill("rain|roofs?")
+    expect(count).to_have_text(re.compile(r"^\d+/\d\d$"))
+    field.fill("rain(")
+    expect(count).to_have_class("miss")
+    page.locator("#fOptions").click()
+    page.get_by_role("menuitemcheckbox", name="Regular expression").click()
+    field.fill("planted roof")
+    expect(hits.first).to_be_attached()
+    page.locator("#tabs button.tab", has_text="Paper.typ").click()  # the bar stays and searches what is on screen
+    expect(count).to_have_text("0")
+    page.locator("#tabs button.tab", has_text=TAB).click()
+    expect(count).not_to_have_text("0")
+    field.focus()
+    page.keyboard.press("Escape")
+    expect(page.locator("#find")).to_be_hidden()
+    expect(hits).to_have_count(0)
+    expect(page.locator(".srcPages")).to_be_focused()
 
 
 def test_a_paper_from_a_citation_joins_the_proposal(page):

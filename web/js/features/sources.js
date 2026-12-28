@@ -72,7 +72,7 @@ async function loadSources() {
     if (seq !== srcSeq || project !== srcProject) return
     srcEntries = entries
     if (srcWanted) { srcPicks.files.clear(); srcPicks.files.add(srcWanted); srcWanted = '' }
-    paintSources()
+    paintSources(); paintSourceState()
   } catch (e) { if (seq === srcSeq) { console.warn('sources', e); if (!srcEntries) srcList.replaceChildren(el('div', 'histEmpty', e.message)) } }
 }
 

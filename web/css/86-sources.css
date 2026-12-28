@@ -187,6 +187,7 @@ aside .srcRow .renameInput { height: 22px; min-height: 22px; margin: -2px 0; lin
 .srcBar span { white-space: nowrap; }
 .srcReview { display: contents; }
 .srcBar [hidden] { display: none; }
+.srcTagsBtn.has { color: var(--acc); }
 .srcStateBtn[data-state="reading"] { color: var(--acc); }
 .srcStateBtn[data-state="done"] { color: var(--addition); }
 .srcPages { position: relative; overflow-anchor: none; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 8px 12px; scrollbar-gutter: stable; outline: none; }
@@ -213,6 +214,9 @@ body .srcQuoteBar { flex-wrap: wrap; width: max-content; max-width: calc(100% - 
 .srcMark i { position: absolute; background: color-mix(in srgb, var(--mark) 30%, transparent); box-shadow: inset 0 -1.5PX 0 color-mix(in srgb, var(--mark) 75%, transparent); }
 .srcMark i.upright { box-shadow: none; } /* text that runs up the page has no line below it */
 .srcMark.is-found { --mark: #2f7bf6; }
+.srcMark.is-hit { --mark: #ffc400; }
+.srcMark.is-hit i { background: color-mix(in srgb, var(--mark) 38%, transparent); box-shadow: none; border-radius: 2px; }
+.srcMark.is-hit.now i { --mark: #ff8a00; background: color-mix(in srgb, var(--mark) 58%, transparent); }
 .srcMark:is(.hot, .over) i { background: color-mix(in srgb, var(--mark) 55%, transparent); }
 .srcPages:is(.onMark, .onLink) .textLayer span, .srcPages.onLink { cursor: pointer; }
 #srcCard .srcNoteText { white-space: pre-wrap; }
@@ -227,6 +231,6 @@ a.srcRefMeta { justify-self: start; color: var(--acc); }
 .srcRefText { color: var(--text); font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
 .srcRef .paperAbstract { margin: 2px 0 0; }
 .srcRef .paperClear { justify-self: start; }
-#srcCard .srcRef .sugActs { flex-wrap: wrap; margin-top: 5px; }
+#srcCard .srcRef .sugActs { position: sticky; bottom: 0; flex-wrap: wrap; margin: 0 -14px -12px; padding: 8px 14px 12px; background: var(--card); } /* in reach while a long abstract scrolls */
 #srcCard .srcRef .sugActs:empty { display: none; }
 #srcCard .srcRef .btn { min-height: 27px; padding: 4px 11px; font-size: 12px; }

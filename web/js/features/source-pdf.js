@@ -18,6 +18,7 @@ function paintSourceFile(key) { // from updateFileView(): key of the PDF's tab o
     if (srcFile.hidden) return
     srcFile.hidden = srcBarBox.hidden = true
     if (!/\.(bib|csv|tsv)$/i.test(activeFile)) $('cmWrap').hidden = false
+    if (findOpen) markFind(false)
     return
   }
   $('cmWrap').hidden = true
@@ -25,7 +26,7 @@ function paintSourceFile(key) { // from updateFileView(): key of the PDF's tab o
   srcFile.hidden = srcBarBox.hidden = false
   if (!pdf) { if (srcPdfProject !== docProject) loadSourcePdfs().catch(e => srcFile.replaceChildren(el('div', 'srcNote', e.message))); return }
   if (srcDoc?.id === pdf.id && srcDoc.version === pdf.version) {
-    if (back) srcDoc.panes.scrollTop = srcDoc.top || 0
+    if (back) { srcDoc.panes.scrollTop = srcDoc.top || 0; if (findOpen) markFind(false) }
     srcTryJump()
     return
   }
@@ -68,8 +69,9 @@ async function openSourceDoc(info) {
   const pager = el('label', 'srcPager'), sizes = el('div', 'srcSizes'), start = el('div', 'srcSizes')
   d.back = icoBtn('ibtn', ICO_PREV); d.back.classList.add('srcBack'); d.back.type = 'button'; d.back.onclick = () => goSourceBack().catch(e => toast(e.message))
   d.state = icoBtn('ibtn', ''); d.state.classList.add('srcStateBtn'); d.state.type = 'button'; d.state.hidden = true
+  d.tags = icoBtn('ibtn', ICO_TAG); d.tags.classList.add('srcTagsBtn'); d.tags.type = 'button'; d.tags.hidden = true
   const info2 = srcDetailsButton(false, () => showSourceDetails(info.id)), end = el('div', 'srcSizes')
-  end.append(el('span', 'srcReview')); if (!d.path) end.append(d.state, info2, more)
+  end.append(el('span', 'srcReview')); if (!d.path) end.append(d.state, d.tags, info2, more)
   pager.append(page, total); sizes.append(out, fit, inn); start.append(d.back, pager); bar.append(start, sizes, end)
   const seen = srcSeen.get(info.id) // its numbers are there from the start, so the bar stands still while the PDF loads
   page.value = seen?.label || ''; total.textContent = seen ? '/ ' + seen.last : ''; page.style.width = `calc(${seen?.size || 1}ch + 2px)`
@@ -101,6 +103,7 @@ async function openSourceDoc(info) {
     layoutSourcePages(d, first.getViewport({ scale: 1 }))
     if (seen?.page > 1 && srcJump?.id !== d.id) goSourcePage(d, seen.page)
     srcTryJump()
+    if (findOpen && d === srcFindDoc()) markFind(false)
     setTimeout(() => sourceRefs(d).catch(() => {}), 1200) // the list of references, once the first page is there
   } catch (e) {
     d.failed = true

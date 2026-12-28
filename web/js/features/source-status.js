@@ -22,14 +22,17 @@ const srcStateItems = entries => {
   const now = srcStateOf(entries)
   return Object.entries(SRC_STATES).map(([state, [name, icon]]) => ({ label: t(name), icon, checked: now === state, run: () => setSrcState(entries, now === state ? '' : state) }))
 }
-function paintSourceState() { // the button in the bar of the PDF
+function paintSourceState() { // the buttons in the bar of the PDF
   const d = srcDoc, entry = d && !d.path && (srcEntries ? srcEntryOf(srcEntries, d.id) : d.entry)
   if (!d?.state) return
-  d.state.hidden = !entry
+  d.state.hidden = !entry; d.tags.hidden = !entry || !srcTagItems(srcSiblings(entry)).length
   if (!entry) return
   const state = srcStateOf(srcSiblings(entry)), label = t('sources.status') + (state ? ': ' + t(SRC_STATES[state][0]) : '')
   d.state.innerHTML = SRC_STATES[state || 'todo'][1]; d.state.dataset.state = state
   d.state.title = label; d.state.setAttribute('aria-label', label)
+  const tags = srcTagsOf(srcSiblings(entry))
+  d.tags.title = t('sources.tags') + (tags.length ? ': ' + tags.join(', ') : ''); d.tags.setAttribute('aria-label', d.tags.title); d.tags.classList.toggle('has', !!tags.length)
+  d.tags.onclick = e => { e.stopPropagation(); window.showMenuAt(d.tags, srcTagItems(srcSiblings(entry)), 'right') }
   d.state.onclick = e => { e.stopPropagation(); window.showMenuAt(d.state, srcStateItems(srcSiblings(entry)), 'right') }
 }
 
@@ -46,7 +49,7 @@ async function setSrcTags(entries, tags) { // as any other field: at once, or as
     if (!await flushTab()) throw new Error(t('nav.stale'))
     for (const e of entries) { e.keywords = value; await api('PUT', srcUrl('fields'), { path: e.path, key: e.key, names: ['keywords'], value }) }
     if (project !== docProject) return
-    filesDirty = true; paintSources(true); queueSources(0)
+    filesDirty = true; paintSources(true); paintSourceState(); queueSources(0)
   } catch (e) { toast(e.message); queueSources(0) }
 }
 function srcTagItems(all) {
@@ -87,6 +90,7 @@ function srcHitRow(id, hit) {
   return row
 }
 async function goSourceWords(d, n, words) { // the page, with these words marked until the next click
+  if (!findOpen) $('fQ').value = words // Ctrl+F goes on from here
   goSourcePage(d, n)
   const p = d.pages[n - 1]
   if (!p) return
