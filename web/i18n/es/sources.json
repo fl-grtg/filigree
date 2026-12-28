@@ -173,5 +173,22 @@
   "ownSource": "Escribirla tú",
   "ownSourceHint": "Para una fuente que ningún catálogo conoce",
   "file": "Archivo",
-  "readBoth": "El documento abierto lee varios de estos archivos. Typst permite @{key} solo en uno de ellos."
+  "readBoth": "El documento abierto lee varios de estos archivos. Typst permite @{key} solo en uno de ellos.",
+  "filterAll": "Buscar fuentes y PDF",
+  "status": "Estado de lectura",
+  "stateTodo": "Por leer",
+  "stateReading": "Leyendo",
+  "stateDone": "Leído",
+  "stateSkip": "No relevante",
+  "tags": "Etiquetas",
+  "newTag": "Nueva etiqueta",
+  "readingPdfs": "Leyendo {n} PDF…",
+  "reference": "Referencia",
+  "addRead": "Añadir y leer",
+  "readLater": "Leer más tarde",
+  "showRef": "Mostrar en la bibliografía",
+  "prevRef": "Referencia anterior",
+  "nextRef": "Referencia siguiente",
+  "unknownRef": "Los catálogos no conocen esta referencia.",
+  "back": "Volver a {name}"
 }

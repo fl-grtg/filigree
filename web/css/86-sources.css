@@ -17,7 +17,17 @@
 .srcZ.bad { color: var(--danger); }
 .srcAct.srcWarn, .srcAct.srcWarn:hover { color: var(--danger); }
 #srcList:focus { outline: none; }
-:is(.srcTop, .srcMarkRow) small { flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 500; color: var(--faint); font-variant-numeric: tabular-nums; }
+:is(.srcTop, .srcMarkRow, .srcHitRow) small { flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 500; color: var(--faint); font-variant-numeric: tabular-nums; }
+.srcState { flex: none; align-self: center; display: grid; color: var(--faint); }
+.srcState svg { width: 13px; height: 13px; }
+.srcState[data-state="reading"] { color: var(--acc); }
+.srcState[data-state="done"] { color: var(--addition); }
+.srcRow[data-state="skip"] .srcTop b { color: var(--faint); font-weight: 500; }
+:is(.srcRow, .srcSubRow):is(:hover, :focus-visible, :has(:focus-visible), :has([aria-expanded="true"])) .srcState { visibility: hidden; }
+.srcHitRow { height: auto; align-items: baseline; padding-block: 5px; line-height: 1.4; }
+.srcHitRow .srcMarkText { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; color: var(--sub); }
+.srcHitRow mark { background: color-mix(in srgb, #ffc400 34%, transparent); color: var(--text); border-radius: 2px; }
+.srcHitRow small { visibility: visible !important; }
 .srcMarkRow .reviewAv { width: 16px; height: 16px; font-size: 7px; }
 .srcIcon { position: absolute; left: 5px; top: 5px; width: 22px; height: 22px; display: grid; place-items: center; color: var(--faint); }
 .srcIcon svg { width: 14px; height: 14px; }
@@ -176,6 +186,10 @@ aside .srcRow .renameInput { height: 22px; min-height: 22px; margin: -2px 0; lin
 .srcBar > :last-child { justify-self: end; }
 .srcBar span { white-space: nowrap; }
 .srcReview { display: contents; }
+.srcBar [hidden] { display: none; }
+.srcTagsBtn.has { color: var(--acc); }
+.srcStateBtn[data-state="reading"] { color: var(--acc); }
+.srcStateBtn[data-state="done"] { color: var(--addition); }
 .srcPages { position: relative; overflow-anchor: none; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 8px 12px; scrollbar-gutter: stable; outline: none; }
 .srcPage { position: relative; margin: 0 auto 10px; background: #fff; box-shadow: 0 1px 4px rgba(15, 17, 22, .18); }
 .srcPage:not([data-ready], .shown)::after { content: ''; position: absolute; top: 14px; right: 14px; width: 14px; height: 14px; border: 2px solid var(--line-2); border-top-color: var(--faint); border-radius: 50%; opacity: 0; animation: sp .8s linear infinite, srcWait .2s .4s forwards; }
@@ -190,12 +204,6 @@ aside .srcRow .renameInput { height: 22px; min-height: 22px; margin: -2px 0; lin
 .srcPage .selecting .endOfContent { top: 0; }
 .srcSel i { position: absolute; background: rgb(47 123 246 / .28); }
 body .srcQuoteBar { flex-wrap: wrap; width: max-content; max-width: calc(100% - 12px); }
-.srcQuoteBar button { background: none; box-shadow: none; }
-.srcQuoteBar button:hover { background: var(--hover); }
-html:not(.touch-input) .srcQuoteBar { gap: 1px; padding: 2px; border-radius: 9px; }
-html:not(.touch-input) .srcQuoteBar button { height: 25px; min-height: 0; gap: 5px; padding: 0 7px; border-radius: 7px; font-size: 12px; }
-html:not(.touch-input) .srcQuoteBar svg { width: 13px; height: 13px; }
-.srcQuoteBar svg { width: 15px; height: 15px; }
 .touch-input .srcBar button { min-width: 40px; height: 40px; }
 .touch-input .srcPager { height: 40px; }
 .touch-input .srcBar input.srcPageNo { height: 38px; }
@@ -205,10 +213,28 @@ html:not(.touch-input) .srcQuoteBar svg { width: 13px; height: 13px; }
 .srcInk { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply; }
 .srcMark i { position: absolute; background: color-mix(in srgb, var(--mark) 30%, transparent); box-shadow: inset 0 -1.5PX 0 color-mix(in srgb, var(--mark) 75%, transparent); }
 .srcMark i.upright { box-shadow: none; } /* text that runs up the page has no line below it */
+.srcMark.is-found { --mark: #2f7bf6; }
+.srcMark.is-hit { --mark: #ffc400; }
+.srcMark.is-hit i { background: color-mix(in srgb, var(--mark) 38%, transparent); box-shadow: none; border-radius: 2px; }
+.srcMark.is-hit.now i { --mark: #ff8a00; background: color-mix(in srgb, var(--mark) 58%, transparent); }
 .srcMark:is(.hot, .over) i { background: color-mix(in srgb, var(--mark) 55%, transparent); }
-.srcPages.onMark .textLayer span { cursor: pointer; }
+.srcPages:is(.onMark, .onLink) .textLayer span, .srcPages.onLink { cursor: pointer; }
 #srcCard .srcNoteText { white-space: pre-wrap; }
 #srcCard .srcQt { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; white-space: normal; border-left-color: var(--mark); }
 #srcCard .srcQt:hover { color: var(--faint); border-left-color: var(--mark); }
 #srcCard .nw .srcQt { margin: 0 0 8px; }
 #srcCard textarea.commentInput { resize: none; font-family: inherit; }
+.srcRef { display: grid; gap: 5px; }
+.srcRefMeta { color: var(--sub); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+a.srcRefMeta { justify-self: start; color: var(--acc); }
+.srcRefMeta .spin { width: 11px; height: 11px; margin: 0 6px 0 0; vertical-align: -1px; }
+.srcRefText { color: var(--text); font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.srcRef .paperAbstract { margin: 2px 0 0; }
+.srcRef .paperClear { justify-self: start; }
+#srcCard .srcRef .sugActs { position: sticky; bottom: 0; flex-wrap: wrap; margin: 0 -14px -12px; padding: 8px 14px 12px; background: var(--card); } /* in reach while a long abstract scrolls */
+#srcCard .bar:has(+ .srcRef)::after, #srcCard .srcRef .sugActs::before { content: ''; position: absolute; left: 0; right: 0; height: 24px; pointer-events: none; opacity: 0; transition: opacity .12s; }
+#srcCard .bar:has(+ .srcRef)::after { top: calc(100% + 1px); background: linear-gradient(var(--card), transparent); }
+#srcCard .srcRef .sugActs::before { bottom: 100%; background: linear-gradient(transparent, var(--card)); }
+#srcCard.moreAbove .bar::after, #srcCard.moreBelow .srcRef .sugActs::before { opacity: 1; }
+#srcCard .srcRef .sugActs:empty { display: none; }
+#srcCard .srcRef .btn { min-height: 27px; padding: 4px 11px; font-size: 12px; }

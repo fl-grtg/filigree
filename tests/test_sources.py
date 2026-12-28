@@ -15,7 +15,7 @@ from conftest import login, make_doc, project_of, register_user
 from fastapi import HTTPException
 
 from backend import db, deps
-from backend.services import cite_lookup, project_files, quota, source_fetch, sources, zotero_bib
+from backend.services import cite_lookup, project_files, quota, source_fetch, source_text, sources, zotero_bib
 
 PDF = b"%PDF-1.4\n" + b"x" * 3000
 
@@ -185,6 +185,7 @@ def test_a_new_key_reaches_every_citation(c):
     assert c.put(f"{base}/b.bib", content=b"@book{ b , title={Two}}\n").status_code == 200
     assert c.put(f"{base}/part.typ", content=b"@b.\n").status_code == 200
     pdf = put(c, pid, key="b").json()["id"]
+    assert c.put(f"{url}/reading", json={"key": "b", "state": "done"}).status_code == 200
     def rekey(new: str, key: str = "b"):
         return c.put(f"{url}/keys", json={"path": "a.bib", "key": key, "new": new})
     assert [rekey(x).status_code for x in ("c", "sec", "x y", "x.")] == [409, 409, 400, 400]
@@ -194,6 +195,7 @@ def test_a_new_key_reaches_every_citation(c):
     assert c.get(f"{base}/a.bib").text == "@book{lake2016, title={Two}}\n@book{c, title={Three}}\n"
     assert c.get(f"{base}/b.bib").text == "@book{ lake2016 , title={Two}}\n" and c.get(f"{base}/part.typ").text == "@lake2016.\n"
     assert [(s["id"], s["key"]) for s in c.get(url).json()["sources"]] == [(pdf, "lake2016")]
+    assert c.get(url).json()["reading"] == {"lake2016": "done"}
 
 
 def test_a_source_moves_to_another_bib_file(c):
@@ -669,3 +671,40 @@ def test_a_cut_entry_at_the_end_comes_back():
     assert (rest, following) == ("@book{a, x={1}}\n", "") and zotero_bib.put_entry(rest, entry, following) == text
     assert zotero_bib.put_entry("@book{a, x={1}}", entry, "gone") == text
     assert zotero_bib.cut_entry(text, "none") is None
+
+
+def test_reading_status_is_ones_own(c):
+    pid = setup_project(c, "read1", ("read2", "reviewer"))
+    url = f"/api/projects/{pid}/source-pdfs"
+    assert c.put(f"{url}/reading", json={"key": "a2020", "state": "reading"}).status_code == 200
+    assert c.put(f"{url}/reading", json={"key": "a2020", "state": "later"}).status_code == 400
+    assert c.get(url).json()["reading"] == {"a2020": "reading"}
+    login(c, "read2")
+    assert c.get(url).json()["reading"] == {}
+    assert c.put(f"{url}/reading", json={"key": "a2020", "state": "done"}).status_code == 200  # a reader keeps track too
+    login(c, "read1")
+    assert c.put(f"{url}/reading", json={"key": "a2020", "state": ""}).status_code == 200
+    assert c.get(url).json()["reading"] == {}
+
+
+def test_search_in_all_pdfs(c, monkeypatch):
+    pid = setup_project(c, "find1")
+    url = f"/api/projects/{pid}/source-pdfs"
+    paper = (Path(__file__).parent / "fixtures" / "sources" / "paper.pdf").read_bytes()
+    first, broken = put(c, pid, data=paper).json()["id"], put(c, pid, key="b2020").json()["id"]
+    asked = c.get(f"{url}/search", params={"q": "58 PERCENT"}).json()
+    assert asked == {"hits": {}, "pending": 2}  # read right after this answer
+    found = c.get(f"{url}/search", params={"q": "58 PERCENT"}).json()
+    assert found["pending"] == 0 and set(found["hits"]) == {first} and broken
+    hit, = found["hits"][first]["pages"]
+    assert (hit["page"], hit["label"], hit["match"]) == (2, "2", "58 percent") and hit["after"].startswith(" of the summer rain")
+    assert c.get(f"{url}/search", params={"q": "summer fifteen"}).json()["hits"][first]["count"] == 1  # both words, on one page
+    assert c.get(f"{url}/search", params={"q": "ab"}).status_code == 400
+    reads: list[str] = []
+    monkeypatch.setattr(source_text.pdf_text, "read", lambda path: reads.append(path.name) or {"labels": ["7"], "text": {1: "Bare con-\ncrete"}})
+    put(c, pid, data=paper + b"2")
+    c.get(f"{url}/search", params={"q": "concrete"})
+    now = c.get(f"{url}/search", params={"q": "concrete"}).json()["hits"][first]["pages"][0]
+    assert (now["label"], now["match"], len(reads)) == ("7", "concrete", 1)  # only the replaced one is read again
+    register_user(c, "find2")
+    assert c.get(f"{url}/search", params={"q": "concrete"}).status_code == 404

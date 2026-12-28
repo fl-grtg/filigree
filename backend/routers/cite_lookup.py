@@ -47,6 +47,16 @@ async def search(req: Request, q: str = Query("", max_length=300), year_from: in
     return await paper_search.search(q, paper_search.Filters(year_from, year_to, kinds, author, cited, language, title, free, sort), page)
 
 
+class Reference(BaseModel):
+    text: str = Field(min_length=3, max_length=3000)  # as printed in a list of references, or a DOI or arXiv number
+
+
+@router.post("/api/papers/reference")
+async def reference(b: Reference, req: Request, user: str = Depends(deps.me)) -> dict:
+    deps.limited(req, "papers", user)
+    return await paper_search.reference(b.text)
+
+
 @router.post("/api/projects/{project_id}/cite")
 async def cite(project_id: str, b: CiteReq, req: Request, user: str = Depends(deps.me)) -> dict:
     deps.limited(req, "cite", user)

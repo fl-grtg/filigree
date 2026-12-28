@@ -22,15 +22,15 @@ async function loadSourcePdfs() {
   if (project !== docProject || seq !== srcPdfSeq) return
   srcPdfProject = project; srcPdfPackage = pkg; srcPdfMax = r.max_bytes
   for (const p of r.sources) p.marks.sort(srcMarkOrder)
-  const sig = project + JSON.stringify(r.sources)
+  const sig = project + JSON.stringify([r.sources, r.reading])
   srcLive.clear() // the server has read those that are not on screen
   if (sig === srcPdfSig && srcPdfs) { window.queueQuoted(); return }
-  srcPdfSig = sig; srcPdfs = r.sources; srcPdfRev++
+  srcPdfSig = sig; srcPdfs = r.sources; srcReading = r.reading; srcPdfRev++
   srcSift()
-  paintSourceMarks()
+  paintSourceMarks(); paintSourceState()
   tabSig = ''; paintTabs(false)
 }
-function forgetSourcePdfs() { closeSourceDoc(); srcPdfs = null; srcTitles = {}; srcLive.clear(); srcPdfProject = ''; ++srcPdfSeq; srcBusy.clear() }
+function forgetSourcePdfs() { closeSourceDoc(); srcPdfs = srcHits = null; srcReading = {}; srcTrail.length = 0; srcTitles = {}; srcLive.clear(); srcPdfProject = ''; ++srcPdfSeq; srcBusy.clear() }
 // Every document may bring its own .bib file, so one work may stand in several of them: they share one row, PDF and notes.
 function srcGroups(entries) { // the entries of one work: same DOI or arXiv number, or same key and title. Never two of one file
   const groups = [], known = new Map()
@@ -111,9 +111,10 @@ async function addFoundSource(paper) { // the entry, and its free PDF when there
     if (project !== docProject) return
     showNewSources([res.key])
     if (!res.added) toast(res.message, null, null, 3500)
-    fetchFoundPdf(paper, res.key).catch(e => toast(e.message))
+    const pdf = fetchFoundPdf(paper, res.key).catch(e => { toast(e.message) })
     clearTimeout(srcTimer)
     await loadSources()
+    return { key: res.key, pdf }
   } finally { srcComing.delete(paper.id); paintSources(true) }
 }
 const showNewSources = keys => { srcRecent = [...keys, ...srcRecent.filter(k => !keys.includes(k))]; srcCitedAt = 0; clearTimeout(srcTimer) } // on top of the list
@@ -145,7 +146,7 @@ async function fetchFoundPdf(paper, key) {
   if (srcKeyTaken(key)) return
   const facts = { key, doi: zoteroNormDoi(paper.doi), title: paper.title.slice(0, 500) }
   const none = e => toast(e.detail?.code === 'no_pdf' ? t('sources.addedNoPdf') : srcPdfError(e), null, null, 3500)
-  await srcWithBusy(key, () => api('POST', srcUrl('fetch'), { q: paper.id, ...facts }), none)
+  return srcWithBusy(key, () => api('POST', srcUrl('fetch'), { q: paper.id, ...facts }), none)
 }
 // Removing needs no question: a source goes to the trash, and Ctrl+Z or the button in the message brings it back at once.
 const srcGone = [] // the last removals: { project, back: brings it back, note: the message with the button }

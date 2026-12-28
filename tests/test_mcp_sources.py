@@ -243,3 +243,17 @@ def test_comments_on_an_entry(lab):
     assert a("read", path=path)["comments"] == []
     assert a("read", path=path, package=made["proposal"])["comments"][0]["text"] == "Printed in 2020"
     assert a("read", path=f"/Report/.proposals/{made['proposal']}")["comments_on"] == [path]
+
+
+def test_status_tags_and_search_in_all_pdfs(lab):
+    c, pid, a = lab
+    attach(c, a)
+    field = {"path": "refs.bib", "key": "hill2019", "names": ["keywords"], "value": "roofs, city water"}
+    assert c.put(f"/api/projects/{pid}/source-pdfs/fields", json=field).status_code == 200
+    a("source_edit", project="/Report", action="status", source="hill2019", to="reading")
+    found, = a("sources", project="/Report", query="city water")["sources"]
+    assert (found["status"], found["tags"]) == ("reading", ["roofs", "city water"])
+    assert a.fail("source_edit", project="/Report", action="status", source="hill2019", to="read")["code"] == "bad_request"
+    hit, = a("sources", project="/Report", action="text", query="58 percent")["sources"]
+    assert (hit["source"], hit["hits"][0]["page"]) == ("hill2019", 2) and "58 percent of the summer rain" in hit["hits"][0]["text"]
+    assert a.fail("sources", project="/Report", action="text")["code"] == "bad_request"

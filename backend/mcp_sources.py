@@ -14,9 +14,19 @@ from backend import db, mcp_view, render
 from backend import mcp_fs as fs
 from backend.routers import projects as projects_router
 from backend.routers import sources as router
-from backend.services import bib_append, cite_project, paper_search, pdf_text, source_list, sources, zotero_bib
+from backend.services import (
+    bib_append,
+    cite_project,
+    paper_search,
+    pdf_text,
+    source_list,
+    source_text,
+    sources,
+    zotero_bib,
+)
 
 TEXT_MAX = 60_000  # characters of one answer
+READ_TIME = 20  # seconds that one search may spend on PDFs nobody has searched yet
 Work = dict[str, Any]
 
 
@@ -98,6 +108,10 @@ def _show(work: Work, node: dict[str, Any], usage: dict[str, int]) -> dict[str, 
     first, pdf = work["entries"][0] if work["entries"] else {}, work["pdf"]
     out = {"title": work["name"], **{k: first[k] for k in ("author", "year", "type", "doi", "arxiv") if first.get(k)},
            "entries": [{"key": e["key"], "file": _agent_path(node, e["path"]), "cite": _cite(e["key"]), "cited": usage.get(e["key"], 0)} for e in work["entries"]]}
+    if tags := list(dict.fromkeys(tag for e in work["entries"] for tag in e["tags"])):
+        out["tags"] = tags
+    if work["reading"]:
+        out["status"] = work["reading"]
     if pdf:
         out["pdf"] = {"id": pdf["id"], "size_bytes": pdf["size"], "added_by": pdf["added_by"]}
         out["notes"] = [{"id": m["id"], "page": m["spots"][0]["page"], "label": m["label"], "quote": m["quote"], "note": m["note"], "by": m["username"], **({"quoted": True} if m["quoted"] else {}),
@@ -107,7 +121,7 @@ def _show(work: Work, node: dict[str, Any], usage: dict[str, int]) -> dict[str, 
 
 def _matches(work: Work, words: list[str]) -> bool:
     pdf = work["pdf"]
-    text = " ".join([work["name"], *(" ".join([e["key"], e["title"], e["author"], e["year"], e["doi"], e["path"]]) for e in work["entries"]),
+    text = " ".join([work["name"], *(" ".join([e["key"], e["title"], e["author"], e["year"], e["doi"], e["path"], *e["tags"]]) for e in work["entries"]),
                      *(m["quote"] + " " + m["note"] for m in (pdf["marks"] if pdf else []))]).lower()
     return all(w in text for w in words)
 
@@ -144,6 +158,20 @@ async def _text(node: dict[str, Any], work: Work, path: Path, pages: str, query:
     return {**head, "text": out}
 
 
+async def _search(c: fs.Ctx, node: dict[str, Any], works: list[Work], query: str) -> dict[str, Any]:
+    """In all PDFs at once."""
+    if len(query.strip()) < 3:
+        raise fs.err(400, "bad_request", "source, or query (at least 3 letters) to search all PDFs, is needed")
+    await asyncio.to_thread(source_text.read_all, node["project_id"], READ_TIME)
+    found = await asyncio.to_thread(source_text.search, node["project_id"], c.user, query)
+    out: dict[str, Any] = {"sources": [{"title": w["name"], "source": w["entries"][0]["key"] if w["entries"] else w["pdf"]["id"], "pages_with_hits": hit["count"],
+                                        "hits": [{"page": p["page"], "label": p["label"], "text": p["before"] + p["match"] + p["after"]} for p in hit["pages"]]}
+                                       for w in works if w["pdf"] and (hit := found["hits"].get(w["pdf"]["id"]))]}
+    if found["pending"]:
+        out["hint"] = f"{found['pending']} PDFs are not read yet: ask again"
+    return out
+
+
 async def _pages(path: Path, pages: str, scale: float) -> Any:
     count = (await asyncio.to_thread(pdf_text.read, path, 1, 1))["pages"]
     wanted = render._expand_pages(pages or "1")
@@ -173,6 +201,8 @@ async def look(c: fs.Ctx, base: str, project: str, action: str, source: str, que
         words, only = query.lower().split(), _file(node, file)
         return {"sources": [_show(w, node, usage) for w in works if _matches(w, words) and (not only or any(e["path"] == only for e in w["entries"]))],
                 "files": [_agent_path(node, p) for p in await asyncio.to_thread(source_list.bib_files, pid)]}
+    if action == "text" and not source:
+        return await _search(c, node, works, query)
     work = _pick(works, node, source, file)
     path, name = await asyncio.to_thread(sources.pdf_path, pid, c.user, _pdf(work)["id"])
     if action == "text":
@@ -370,6 +400,13 @@ async def change(c: fs.Ctx, base: str, project: str, action: str, source: str, q
             return await asyncio.to_thread(router.delete_mark, pid, owner, id, req, c.user)
         done = await asyncio.to_thread(router.update_mark, pid, owner, id, router.MarkChange(note=note), req, c.user)
         return {"id": id, "note": done["note"]}
+    if action == "status":  # one's own, so it needs no right to write
+        work = await _find_work(c, node, source, file, package)
+        if to not in ("", *sources.READING) or not work["entries"]:
+            raise fs.err(400, "bad_request", "A source with an entry, and to = todo, reading, done, skip or empty, are needed")
+        for key in {e["key"] for e in work["entries"]}:
+            await asyncio.to_thread(sources.set_reading, pid, c.user, key, to)
+        return {"source": work["entries"][0]["key"], "status": to}
     if action == "note":
         return await _note(c, node, await _find_work(c, node, source, file, package), quote, note, page, label, quoted, package)
     if action in ("add", "rename", "remove") and (package or fs._proposing(c, {**node, "kind": "doc"})):

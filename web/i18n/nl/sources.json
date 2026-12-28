@@ -173,5 +173,22 @@
   "ownSource": "Zelf invoeren",
   "ownSourceHint": "Voor een bron die geen catalogus kent",
   "file": "Bestand",
-  "readBoth": "Het geopende document leest meerdere van deze bestanden. Typst staat @{key} maar in één ervan toe."
+  "readBoth": "Het geopende document leest meerdere van deze bestanden. Typst staat @{key} maar in één ervan toe.",
+  "filterAll": "Bronnen en pdf’s zoeken",
+  "status": "Leesstatus",
+  "stateTodo": "Te lezen",
+  "stateReading": "Bezig met lezen",
+  "stateDone": "Gelezen",
+  "stateSkip": "Niet relevant",
+  "tags": "Tags",
+  "newTag": "Nieuwe tag",
+  "readingPdfs": "{n} pdf’s worden gelezen…",
+  "reference": "Verwijzing",
+  "addRead": "Toevoegen en lezen",
+  "readLater": "Later lezen",
+  "showRef": "Tonen in de literatuurlijst",
+  "prevRef": "Vorige verwijzing",
+  "nextRef": "Volgende verwijzing",
+  "unknownRef": "De catalogi kennen deze verwijzing niet.",
+  "back": "Terug naar {name}"
 }

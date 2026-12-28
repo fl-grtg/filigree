@@ -7,11 +7,11 @@ import time
 from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from fastapi import HTTPException
 
-from backend.services import cite_entry, cite_lookup
+from backend.services import cite_entry, cite_lookup, pdf_text
 
 PAGE_SIZE, MAX_PAGE = 20, 10
 MAX_AUTHORS = 8
@@ -100,7 +100,7 @@ async def _known(q: str) -> dict[str, Any] | None:
     found = await cite_lookup.lookup(q)
     names = [c["name"] for c in found["creators"]]
     return {"id": found["doi"] or q.strip(), "doi": found["doi"], "title": found["title"], "authors": names[:MAX_AUTHORS], "more_authors": len(names) > MAX_AUTHORS,
-            "year": found["year"], "container": found["container"], "type": "", "cited": 0, "abstract": "", "free_pdf": False}
+            "year": found["year"], "container": found["container"], "type": "", "cited": 0, "abstract": "", "free_pdf": found["doi"].lower().startswith("10.48550/arxiv.")}
 
 
 async def search(q: str, filters: Filters | None = None, page: int = 1) -> dict[str, Any]:
@@ -125,3 +125,69 @@ async def search(q: str, filters: Filters | None = None, page: int = 1) -> dict[
     while len(_cache) > CACHE_MAX:
         _cache.popitem(last=False)
     return result
+
+
+# --- From a printed reference to the paper ---
+_ARXIV_LINK = re.compile(r"(?:arxiv\.org/)?\b(?:abs|pdf)/(\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?/\d{7})", re.IGNORECASE)
+_YEAR = r"(?:1[89]|20)\d{2}[a-z]?"
+
+_AUTHORS = (
+    (re.compile(r"[^\W\d_][^\d.,:;()]{0,60} [A-Z]{1,3}(?:, |\. )"), 2),  # Hill A, Moor B. Title
+    (re.compile(r"(?:and |& )?[^\W\d_][^\d.,:;()]{0,40}, (?:[A-Z]\.-? ?){1,4},? ?"), 1),  # Hill, A. B., and Moor, B. Title
+)
+
+
+def _letters(text: str) -> str:
+    return re.sub(r"[\W_]+", "", text.lower())
+
+
+def title_of(reference: str) -> str:
+    return re.sub(r",(?: [A-Z][a-z]+)? \d{4}[a-z]?$", "", _sentence(reference))
+
+
+def _sentence(reference: str) -> str:
+    """The title in a printed reference: between quotation marks, after the year (APA), else the sentence after the authors."""
+    text = " ".join(re.sub(r"(?<=\w)[-\u2010\u00ad]\s*\n\s*(?=[a-z])", "", reference).split())
+    text = re.sub(r"^\s*(?:\[[^\]]{1,20}\]|\d{1,3}\.)\s*", "", text)
+    if m := re.search(r"[“\"„«]\s*([^”\"“»]{8,300}?)[,.]?\s*[”\"“»]", text):
+        return m[1].strip()
+    stop = r"(?:[?!]|\.(?=\s|$)(?<!\b\w\.)(?<!\bvs\.)(?<!\bal\.))"  # not after an initial
+    if m := re.search(rf"\({_YEAR}(?:,[^)]*)?\)\s*[.,:]?\s+(.{{8,300}}?){stop}", text):
+        return m[1].strip()
+    for author, least in _AUTHORS:
+        count = at = 0
+        while m := author.match(text, at):  # one by one: a single pattern for all of them could backtrack for ever
+            count, at = count + 1, m.end()
+        if count >= least and (m := re.compile(rf"(?:et al\.,? )?(?:{_YEAR}[.,:]? )?(.{{6,300}}?){stop}").match(text, at)):
+            return m[1].strip()
+    if m := re.search(rf"\bet al\.,? (.{{6,300}}?){stop}", text):
+        return m[1].strip()
+    parts = [p.strip() for p in re.split(rf"{stop}\s*", text) if p.strip()]
+    if len(parts) > 2 and re.fullmatch(_YEAR, parts[1]):  # Hill, A. 2019. Title.
+        return parts[2]
+    return parts[1] if len(parts) > 1 else ""
+
+
+async def _by_doi(doi: str) -> dict[str, Any] | None:
+    try:
+        work = await cite_lookup._get_json(f"https://{cite_lookup.OPENALEX}/works/doi:{quote(doi, safe='')}?select={_FIELDS}")
+        if paper := _paper(_dict(work)):
+            return paper
+    except HTTPException:  # its limit for today: the registry of the DOI has at least the title
+        pass
+    try:
+        return await _known(doi)
+    except HTTPException:
+        return None
+
+
+async def reference(text: str) -> dict[str, Any]:
+    """{paper, title}: the paper that a printed reference names or None, and the title it seems to have."""
+    title, arxiv = title_of(text), _ARXIV_LINK.search(text)
+    doi = "10.48550/arXiv." + arxiv[1] if arxiv else pdf_text.find_doi(text)
+    paper = await _by_doi(doi) if doi else None
+    if paper is None and len(title) > 7:
+        whole, least = _letters(text), max(8, .6 * len(_letters(title)))
+        found = (await search(title[:300], Filters(title_only=True)))["papers"]
+        paper = next((p for p in found if len(_letters(p["title"])) >= least and _letters(p["title"]) in whole), None)  # never a guess
+    return {"paper": paper, "title": title}

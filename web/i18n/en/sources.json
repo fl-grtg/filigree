@@ -173,5 +173,22 @@
   "ownSource": "Enter it yourself",
   "ownSourceHint": "For a source no catalogue knows",
   "file": "File",
-  "readBoth": "The open document reads several of these files. Typst allows @{key} in only one of them."
+  "readBoth": "The open document reads several of these files. Typst allows @{key} in only one of them.",
+  "filterAll": "Search sources and PDFs",
+  "status": "Reading status",
+  "stateTodo": "To read",
+  "stateReading": "Reading",
+  "stateDone": "Read",
+  "stateSkip": "Not relevant",
+  "tags": "Tags",
+  "newTag": "New tag",
+  "readingPdfs": "Reading {n} PDFs …",
+  "reference": "Reference",
+  "addRead": "Add and read",
+  "readLater": "Read later",
+  "showRef": "Show in the list of references",
+  "prevRef": "Previous reference",
+  "nextRef": "Next reference",
+  "unknownRef": "The catalogues do not know this reference.",
+  "back": "Back to {name}"
 }

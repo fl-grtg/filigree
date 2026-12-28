@@ -132,3 +132,35 @@ def test_key_goes_only_to_openalex_as_a_header(monkeypatch):
         asyncio.run(cite_lookup._fetch(url, "application/json"))
     assert [r.headers.get("authorization") for r in sent] == ["Bearer secret-key", None]
     assert all("secret-key" not in str(r.url) for r in sent)
+
+
+@pytest.mark.parametrize(("printed", "title"), [
+    ("[4] J. Smith and K. Doe, “Attention is all you need,” in Proc. NIPS, 2017.", "Attention is all you need"),
+    ("Kim, J., & Park, S. (2021). Rain gardens in dense cities. J. Urban Water, 3(2).", "Rain gardens in dense cities"),
+    ("Hill, A. 2019. Green roofs at work: a study. Oxford.", "Green roofs at work: a study"),
+    ("12. LeCun Y, Bengio Y, Hinton G. Deep learning. Nature. 2015;521:436.", "Deep learning"),
+    ("Li, J., Miller, A. H., and Weston, J.-B. Learning through dialogue interactions. arXiv preprint arXiv:1612.04936, 2016.", "Learning through dialogue interactions"),
+    ("Matthew E. Peters, Mark Neumann, and Wen tau Yih. Dissecting contextual word embeddings, March 2018.", "Dissecting contextual word embeddings"),
+    ("O. Russakovsky, J. Deng, et al. Imagenet recognition challenge. arXiv:1409.0575, 2014.", "Imagenet recognition challenge"),
+    ("[2] Kaiming He and Jian Sun. Deep residual learning for image recog-\nnition. In CVPR, 2016.", "Deep residual learning for image recognition"),
+])
+def test_title_in_a_printed_reference(printed, title):
+    assert paper_search.title_of(printed) == title
+
+
+def test_a_printed_reference_leads_to_its_paper(c, web):
+    answers, asked = web
+    register_user(c, "searcher4")
+
+    def ask(text: str) -> dict[str, Any]:
+        return c.post("/api/papers/reference", json={"text": text}).json()
+
+    answers["/works?"] = (200, {"meta": {"count": 1}, "results": [WORK]})
+    assert ask("[1] A. Example, B. Sample. Soil moisture & drought. Journal of Rain, 2021.")["paper"]["id"] == "10.1000/ab"
+    assert ask("[2] C. Other. Soil moisture sensors for farms. 2020.") == {"paper": None, "title": "Soil moisture sensors for farms"}  # what was found is another paper
+    answers["/works/doi:10.1000%2Fab?"] = (200, WORK)
+    asked.clear()
+    assert ask("Example, A. Whatever it says. https://doi.org/10.1000/ab")["paper"]["title"] == "Soil moisture & drought"
+    assert len(asked) == 1
+    answers["/works/doi:10.48550%2FarXiv.1706.03762?"] = (200, {**WORK, "doi": "https://doi.org/10.48550/arXiv.1706.03762"})
+    assert ask("https://arxiv.org/abs/1706.03762v2")["paper"]["free_pdf"]

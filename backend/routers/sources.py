@@ -2,15 +2,15 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from backend import deps
-from backend.services import source_fetch, sources
+from backend.services import source_fetch, source_text, sources
 
 router = APIRouter(prefix="/api/projects/{project_id}/source-pdfs")
 
@@ -44,6 +44,11 @@ class NewKey(BaseModel):
     path: str = Field(min_length=1, max_length=500)
     key: str = Field(min_length=1, max_length=200)
     new: str = Field(min_length=1, max_length=200)
+
+
+class Reading(BaseModel):
+    key: str = Field(min_length=1, max_length=200)
+    state: Literal["", "todo", "reading", "done", "skip"]
 
 
 class Move(BaseModel):
@@ -92,6 +97,23 @@ class MarkChange(BaseModel):
 def list_sources(project_id: str, req: Request, package_id: str = Query("", max_length=80), user: str = Depends(deps.me)) -> dict:
     deps.limited(req, "files_list")
     return sources.list_all(project_id, user, package_id)
+
+
+@router.get("/search")
+def search(project_id: str, req: Request, tasks: BackgroundTasks, q: str = Query(min_length=3, max_length=200), user: str = Depends(deps.me)) -> dict:
+    """In the text of all PDFs. `pending` of them are still to be read: ask again in a moment."""
+    deps.limited(req, "files_list")
+    found = source_text.search(project_id, user, q)
+    if found["pending"]:
+        tasks.add_task(source_text.read_all, project_id)
+    return found
+
+
+@router.put("/reading")
+def reading(project_id: str, b: Reading, req: Request, user: str = Depends(deps.me)) -> dict:
+    deps.limited(req, "comments")
+    sources.set_reading(project_id, user, b.key, b.state)
+    return {"ok": True}
 
 
 @router.put("")

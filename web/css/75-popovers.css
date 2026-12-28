@@ -763,6 +763,7 @@ body.settings-open :is(#menu, #submenu) { z-index: 303; } /* menus opened from t
 #keyHookPop .keyHookHead button:hover:not(:disabled) { background: var(--press); color: var(--ink); }
 #keyHookPop .keyHookHead .keyHookRm:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
 .agentIconSvg { width: 18px; height: 18px; flex: none; }
+#shares .shareAgentIco svg { width: 13px; height: 13px; }
 #shares .shareAgentIco { display: inline-flex; align-items: center; margin-right: 6px; color: var(--sub); vertical-align: -3px; }
 #setPop .keyNameRow { display: flex; align-items: center; gap: 4px; min-width: 0; }
 #setPop .keyAgentBtn { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; min-height: 0; padding: 0; border: 0; border-radius: var(--r-xs); background: none; box-shadow: none; color: var(--ink); cursor: pointer; }

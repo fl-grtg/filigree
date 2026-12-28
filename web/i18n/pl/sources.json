@@ -173,5 +173,22 @@
   "ownSource": "Wpisz samodzielnie",
   "ownSourceHint": "Dla źródła, którego nie zna żaden katalog",
   "file": "Plik",
-  "readBoth": "Otwarty dokument czyta kilka z tych plików. Typst dopuszcza @{key} tylko w jednym z nich."
+  "readBoth": "Otwarty dokument czyta kilka z tych plików. Typst dopuszcza @{key} tylko w jednym z nich.",
+  "filterAll": "Szukaj źródeł i w PDF",
+  "status": "Stan czytania",
+  "stateTodo": "Do przeczytania",
+  "stateReading": "W trakcie",
+  "stateDone": "Przeczytane",
+  "stateSkip": "Nieistotne",
+  "tags": "Etykiety",
+  "newTag": "Nowa etykieta",
+  "readingPdfs": "Czytanie plików PDF: {n}…",
+  "reference": "Pozycja bibliografii",
+  "addRead": "Dodaj i czytaj",
+  "readLater": "Przeczytaj później",
+  "showRef": "Pokaż w bibliografii",
+  "prevRef": "Poprzednia pozycja",
+  "nextRef": "Następna pozycja",
+  "unknownRef": "Katalogi nie znają tej pozycji.",
+  "back": "Wróć do {name}"
 }
