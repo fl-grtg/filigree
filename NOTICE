@@ -40,7 +40,7 @@ Third-party components:
    no endorsement implied. Sources: SimpleIcons (CC0), the ACP Registry,
    T3 Code assets (MIT, (c) 2026 T3 Tools Inc.), orca.dev (MIT,
    (c) 2026 Lovecast Inc.), antigravity.google and mistral.ai.
-   The neutral key, bot, link and pencil icons are Lucide (ISC).
+   The neutral icons (key, robot, link, book, pen, etc.) are Lucide (ISC).
 
 10. @typstyle/typstyle-wasm-bundler 0.15.1 - Apache-2.0
    Typst code formatter (WASM, 643 KB), self-hosted in vendor/.

@@ -429,15 +429,19 @@ function showKeyIconPicker(k, anchor) {
     }
     return b
   }
-  grid.append(tile('key', agentIconSvg('key'), agentIconLabel('key')), tile('none', ICO_AGENT, t('settings.keyIconRobot')), tile('link', agentIconSvg('link'), agentIconLabel('link')))
-  for (const icon of AGENT_ICONS) { if (icon.id === 'key' || icon.id === 'none' || icon.id === 'link') continue; grid.append(tile(icon.id, agentIconSvg(icon.id), icon.label)) }
+  let brands = false
+  for (const icon of AGENT_ICONS) {
+    if (icon.label && !brands) { brands = true; grid.append(el('div', 'keyIconSep')) } // neutral icons first, then the brands
+    grid.append(tile(icon.id, agentIconSvg(icon.id), agentIconLabel(icon.id)))
+  }
   pop.append(grid)
   pop.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true) } }
   anchor.setAttribute('aria-expanded', 'true')
   if (mobileLayout.matches) {
     anchor.closest('.keyRow').append(pop)
     pop.scrollIntoView({ block: 'nearest' })
-    (grid.querySelector('.on') || pop).focus({ preventScroll: true })
+    const on = grid.querySelector('.on') || pop
+    on.focus({ preventScroll: true })
     return
   }
   document.body.appendChild(pop)
@@ -448,8 +452,9 @@ function showKeyIconPicker(k, anchor) {
   pop.style.top = (r.bottom + 6 + ph <= vh - 12 ? r.bottom + 6 : Math.max(12, r.top - ph - 6)) + 'px'
   document.addEventListener('pointerdown', onOut, true)
   window.addEventListener('resize', onResize)
-  try { scroller?.addEventListener('scroll', onClose, { passive: true }) } catch { if (scroller) EventTarget.prototype.addEventListener.call(scroller, 'scroll', onClose, { passive: true }) } // Chromium sporadically throws on the direct call here, prototype call is reliable
-  (grid.querySelector('.on') || pop).focus({ preventScroll: true })
+  scroller?.addEventListener('scroll', onClose, { passive: true })
+  const on = grid.querySelector('.on') || pop
+  on.focus({ preventScroll: true })
 }
 function appearanceChoices(label, value, options, change) {
   const row = el('div', 'paletteRow'), current = el('span', 'paletteName'), group = el('div', 'paletteGrid')
@@ -994,19 +999,17 @@ function renderSettings() {
       const effIcon = storedIcon === 'none' ? '' : AGENT_ICON_IDS.has(storedIcon) ? storedIcon : derivedIcon
       const iconBtn = el('button', 'keyAgentBtn'); iconBtn.type = 'button'
       iconBtn.innerHTML = agentIconSvg(effIcon)
-      const iconEdit = el('span', 'keyAgentEdit'); iconEdit.innerHTML = ICO_EDIT; iconEdit.setAttribute('aria-hidden', 'true')
-      iconBtn.appendChild(iconEdit)
       const iconWhat = effIcon && effIcon !== 'none' ? agentIconLabel(effIcon) : t('settings.keyIconRobot')
       iconBtn.title = `${t('settings.keyIconPick', { name: k.agent_name || k.name })}: ${iconWhat}`
       iconBtn.setAttribute('aria-label', iconBtn.title); iconBtn.setAttribute('aria-expanded', 'false'); iconBtn.setAttribute('aria-haspopup', 'true')
       iconBtn.onclick = e => { e.stopPropagation(); showKeyIconPicker(k, iconBtn) }
       const nm = el('span', 'keyName', k.agent_name || k.name); nm.title = k.name
-      const nmRow = el('span', 'keyNameRow'); nmRow.append(iconBtn, nm)
       const pc = keyHint(k); pc.title = k.prefix ? `tpe_${k.prefix}…` : ''
       const sp = el('span', null, '· ' + (k.scope ? k.scope.replace(/^\/|\/$/g, '').split('/').join(' / ') : t('settings.keyScopeAll'))); sp.title = t('settings.keyScopeHint')
       const meta = el('span', 'val keyMeta'); meta.append(pc, sp) // no expiry is the default: only a real date earns space
       if (k.expires_at) meta.append(el('span', null, '· ' + t('settings.expires', { date: shortD(k.expires_at) })))
-      left.append(nmRow, meta)
+      left.append(nm, meta)
+      const who = el('div', 'keyWho'); who.append(iconBtn, left)
       const legacy = k.role === 'editor' && k.mode !== 'direct'
       const opts = legacy ? [...roleOpts, ['legacy', t(k.mode === 'auto' ? 'settings.keyApplyAuto' : 'settings.keyApplyPropose')]] : roleOpts
       const rsel = settingPicker(t('settings.roleForKey', { name: k.name }), legacy ? 'legacy' : k.role, opts, role => {
@@ -1035,7 +1038,7 @@ function renderSettings() {
             if (lastKeySecret) { lastKeySecret = ''; lastKeyInfo = null } }) // revoked secret is dead: forget it
           .catch(err => settingsError(err.message)).finally(() => renderSettings())
       }
-      r.append(left, rsel, ht, rb)
+      r.append(who, rsel, ht, rb)
       return r
     })
     keySecs.push(ksec(...rows))

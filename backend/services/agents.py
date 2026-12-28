@@ -26,9 +26,25 @@ def actor(owner: str, name: str) -> str:
 # words (_BOUNDARY_WORDS, e.g. "pi", "ai", "key") only count standalone.
 # No match at all falls back to the key icon; "none" is the robot.
 AGENT_ICONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
-    ("key", "Schlüssel", ("key", "schlüssel", "schluessel", "clave", "clé", "chiave", "sleutel", "klucz")),
-    ("none", "Roboter", ("agent", "agente", "harness", "robot", "roboter", "bot", "ai", "ki", "ia", "si")),
+    ("key", "Key", ("key", "schlüssel", "schluessel", "clave", "clé", "chiave", "sleutel", "klucz")),
+    ("none", "Robot", ("agent", "agente", "harness", "robot", "roboter", "bot", "ai", "ki", "ia", "si")),
     ("link", "Link", ("webhook", "hook", "gancho", "crochet", "gancio", "haak", "haczyk", "haken")),
+    # Neutral icons without keywords: only picked by hand.
+    ("book", "Book", ()),
+    ("pen", "Pen", ()),
+    ("file", "Document", ()),
+    ("search", "Magnifying glass", ()),
+    ("quote", "Quote", ()),
+    ("languages", "Languages", ()),
+    ("graduation", "Graduation cap", ()),
+    ("flask", "Flask", ()),
+    ("sigma", "Sigma", ()),
+    ("chart", "Chart", ()),
+    ("code", "Code", ()),
+    ("terminal", "Terminal", ()),
+    ("globe", "Globe", ()),
+    ("lightbulb", "Light bulb", ()),
+    ("star", "Star", ()),
     ("claude", "Claude", ("claude", "sonnet", "haiku", "opus", "fable", "mythos")),
     ("codex", "Codex", ("codex", "chatgpt", "gpt", "luna", "terra", "sol", "astra")),
     ("antigravity", "Antigravity", ("antigravity", "agy", "anti gravity", "anti-gravity", "neon", "hydrogen", "carbon", "argon", "helium", "gemini")),

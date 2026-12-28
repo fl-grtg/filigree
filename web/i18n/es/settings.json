@@ -54,7 +54,7 @@
   "keyExpNever": "indefinidamente",
   "keyLine1": "{name} puede {role} {scope} {expiry}",
   "keyManage": "administrar",
-  "keyIconPick":"Icono de agente para {name}","keyIconRobot":"Robot","keyName": "Nombre público del agente",
+  "keyIconPick":"Icono de agente para {name}","keyIconRobot":"Robot","keyIconKey":"Llave","keyIconLink":"Enlace","keyIconBook":"Libro","keyIconPen":"Bolígrafo","keyIconFile":"Documento","keyIconSearch":"Lupa","keyIconQuote":"Cita","keyIconLanguages":"Idiomas","keyIconGraduation":"Birrete","keyIconFlask":"Matraz","keyIconSigma":"Sigma","keyIconChart":"Gráfico","keyIconCode":"Código","keyIconTerminal":"Terminal","keyIconGlobe":"Globo","keyIconLightbulb":"Bombilla","keyIconStar":"Estrella","keyName": "Nombre público del agente",
   "keyCopyClose":"Copiar y cerrar","keyOnceShort":"Solo se muestra una vez","keyOnceAria": "Nueva clave de API, visible una sola vez",
   
   "keyRead": "leer",

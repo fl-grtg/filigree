@@ -1,4 +1,8 @@
 """Agent icons derived from the key name: known brands win, removed brands fall back."""
+import json
+import re
+from pathlib import Path
+
 import pytest
 
 from backend.services import agents
@@ -44,3 +48,10 @@ def test_removed_icons_are_not_offered():
     assert offered.isdisjoint({"gemini", "glm", "kimi", "minimax", "qwen", "github-copilot"})
     assert [icon for icon, _label, _keys in agents.AGENT_ICONS].index("antigravity") < \
         [icon for icon, _label, _keys in agents.AGENT_ICONS].index("muse-code")
+
+
+def test_frontend_icon_table_matches_backend():
+    source = (Path(__file__).parents[1] / "web/js/70-comments-popovers.js").read_text(encoding="utf-8")
+    rows = re.findall(r'^  \{ id: "([^"]+)", .*?keywords: (\[.*?\])', source, re.M)
+    assert [(icon, tuple(json.loads(words))) for icon, words in rows] == \
+        [(icon, words) for icon, _label, words in agents.AGENT_ICONS]

@@ -54,7 +54,7 @@
   "keyExpNever": "onbeperkt",
   "keyLine1": "{name} mag {expiry} {scope} {role}",
   "keyManage": "beheren",
-  "keyIconPick":"Agentpictogram voor {name}","keyIconRobot":"Robot","keyName": "Openbare naam van de agent",
+  "keyIconPick":"Agentpictogram voor {name}","keyIconRobot":"Robot","keyIconKey":"Sleutel","keyIconLink":"Link","keyIconBook":"Boek","keyIconPen":"Pen","keyIconFile":"Document","keyIconSearch":"Vergrootglas","keyIconQuote":"Citaat","keyIconLanguages":"Talen","keyIconGraduation":"Afstudeerhoed","keyIconFlask":"Erlenmeyer","keyIconSigma":"Sigma","keyIconChart":"Grafiek","keyIconCode":"Code","keyIconTerminal":"Terminal","keyIconGlobe":"Wereldbol","keyIconLightbulb":"Gloeilamp","keyIconStar":"Ster","keyName": "Openbare naam van de agent",
   "keyCopyClose":"Kopiëren en sluiten","keyOnceShort":"Wordt slechts één keer getoond","keyOnceAria": "Nieuwe API-sleutel, eenmalig getoond",
   
   "keyRead": "lezen",
