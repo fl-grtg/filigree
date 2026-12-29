@@ -150,6 +150,7 @@ function paperCardThreads(force) { // the threads under the clicked mark; closes
   const focus = paperBox.ownerDocument.activeElement?.id
   paperCard.sig = sig
   paperBox.replaceChildren(paperHead(t(found.length > 1 ? 'comments.listTitle' : 'comments.newAria')), ...found.map(th => threadCard({ ...th, a: 0, b: 0 }))) // quote as printed
+  quietBar(paperBox, false)
   paperBox.querySelectorAll('.qt').forEach((q, i) => { q.onclick = () => { const th = found[i]; paperCloseCard(); jumpThread(threads.find(o => o.id === th.id) || th).catch(e => toast(e.message)) } })
   for (const [id, value] of typed) { const i = paperBox.querySelector('#' + CSS.escape(id)); if (i) i.value = value }
   if (focus) paperBox.querySelector('#' + CSS.escape(focus))?.focus({ preventScroll: true })
@@ -232,6 +233,7 @@ function paperCardFresh() {
   row.append(inp, ok)
   box.append(el('div', 'qt nwQt', '"' + (short.length > 90 ? short.slice(0, 90) + '…' : short) + '"'), row, inp._limitNote)
   paperBox.replaceChildren(paperHead(t('comments.newAria')), box)
+  quietBar(paperBox, false)
   paperPlaceCard()
   inp.focus({ preventScroll: true })
 }

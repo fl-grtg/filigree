@@ -220,8 +220,8 @@ body .srcQuoteBar { flex-wrap: wrap; width: max-content; max-width: calc(100% - 
 .srcMark:is(.hot, .over) i { background: color-mix(in srgb, var(--mark) 55%, transparent); }
 .srcPages:is(.onMark, .onLink) .textLayer span, .srcPages.onLink { cursor: pointer; }
 #srcCard .srcNoteText { white-space: pre-wrap; }
-#srcCard .srcQt { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; white-space: normal; border-left-color: var(--mark); }
-#srcCard .srcQt:hover { color: var(--faint); border-left-color: var(--mark); }
+#srcCard .srcQt { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; white-space: normal; }
+#srcCard .srcQt:hover { background: color-mix(in srgb, var(--mark) 24%, transparent); }
 #srcCard .nw .srcQt { margin: 0 0 8px; }
 #srcCard textarea.commentInput { resize: none; font-family: inherit; }
 .srcRef { display: grid; gap: 5px; }

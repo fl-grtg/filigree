@@ -717,6 +717,15 @@ function paintPopItems(items) {
     pop.querySelector('.barActs').prepend(nav)
   }
   pop.append(items[idx].render())
+  quietBar(pop)
+}
+function quietBar(box, at = true) { // one lone thread needs no title row: its place moves next to the time, only the close button stays
+  const bar = box.querySelector(':scope > .bar'), title = bar?.querySelector('.barTitle')
+  if (!title || bar.querySelector('.popNav') || box.querySelectorAll(':scope > .th').length > 1) return
+  const meta = box.querySelector(':scope > .th > .hd > .hdMeta')
+  if (!meta && !box.querySelector(':scope > .nw > .qt')) return
+  bar.classList.add('corner')
+  if (meta && at) (meta.querySelector('.tm') || meta.querySelector('.nm')).after(el('span', 'tm barAt', title.textContent))
 }
 function renderPop() {
   const pop = $('pop')
@@ -746,6 +755,7 @@ function renderPop() {
   if ((popFresh || !list.length) && !roC) {
     barActs.appendChild(x)
     pop.appendChild(newBox())
+    quietBar(pop)
     document.getElementById('popNew')?.focus()
     return
   }
@@ -1062,11 +1072,11 @@ function threadCard(th) {
   if (!roC && th._proposedEdit && mayWithdraw(th)) acts.appendChild(keepButton(session, doc, th, fresh, { text: th._live.text }))
   if (!roC && !proposal && th._proposedResolve && !th._proposedEdit && !th._proposedDelete && mayWithdraw(th)) acts.appendChild(keepButton(session, doc, th, fresh))
   const pendingSug = th.suggestion_status === 'pending'
-  const canDecide = pendingSug && ['owner', 'editor'].includes(docRole)
-  const canDel = (mayAct(own) || own.package_id === 'draft' && !roC) && (pendingSug ? canDecide || own.username === user : (docRole === 'owner' || own.username === user))
+  const canDecide = pendingSug && ['owner', 'editor'].includes(docRole) // Accept and Reject are on its card
+  const canDel = (mayAct(own) || own.package_id === 'draft' && !roC) && !canDecide && (docRole === 'owner' || own.username === user)
   if (!roC && th._proposedDelete && mayWithdraw(th)) acts.appendChild(keepButton(session, doc, th, fresh))
   else if (canDel && !own._proposedDelete) {
-    const del = icoBtn('ib', ICO_TRASH); del.classList.add('danger'); del.title = !pendingSug ? t('comments.delThread') : canDecide ? t('comments.reject') : t('comments.withdraw'); del.setAttribute('aria-label', del.title)
+    const del = icoBtn('ib', ICO_TRASH); del.classList.add('danger'); del.title = pendingSug ? t('comments.withdraw') : t('comments.delThread'); del.setAttribute('aria-label', del.title)
     del.onclick = () => pendingSug ? decideSuggestion(th, 'reject', doc, epoch) : current() && saveCommentChange(proposal, doc, own, null).then(fresh).catch(e => toast(e.message))
     acts.appendChild(del)
   }

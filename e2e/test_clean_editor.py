@@ -71,7 +71,7 @@ def test_structured_proposal_actions_without_source_mode(page, extension, action
     else:
         expect(page.locator('#pop .sugAdd')).to_have_count(0)
     expect(page.locator('#pop .qt, #pop .sugDel').filter(has_text='Old')).to_contain_text('Old')
-    page.locator('#pop .sugAccept' if action == 'accept' else '#pop .hd .acts button.danger').click()
+    page.locator('#pop .sugAccept' if action == 'accept' else '#pop .sugReject').click()
     expect(page.locator('#pop')).not_to_be_visible()
     if extension == 'bib' and change == 'replace':
         page.wait_for_function('window.changeSession && !window.changeSession.busy')
@@ -265,7 +265,7 @@ def test_csv_review_accepts_and_discards_only_clicked_cell(page):
     expect(page.locator('#pop .proposalCells tr')).to_have_count(1)
     expect(page.locator('#pop .proposalCells th')).to_have_text('D3')
     expect(page.locator('#pop .tx')).to_have_text('second')
-    page.locator('#pop .hd .acts button.danger').click()
+    page.locator('#pop .sugReject').click()
     page.wait_for_function("[...window.changeSession.files.values()].every(f => f.content === f.base)")
     expect(page.locator('.csv-proposed')).to_have_count(0)
 

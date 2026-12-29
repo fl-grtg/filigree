@@ -687,7 +687,7 @@ function sessionCard(box) {
   const attached = new Set(indexes.flatMap(i => talk(i)))
   const clashes = box.cell || box.bibField ? [] : sessionConflictRanges(file).filter(c => sessionRangeOnLine(c, line))
   if (!indexes.length && !clashes.length && !lineThreads.length) { closePop(true); return }
-  const mayCorrect = !s.package || s.package.author === user || ['owner', 'editor'].includes(docRole)
+  const decides = s.package && ['owner', 'editor'].includes(docRole), mayCorrect = decides || !s.package || s.package.author === user
   const cardHead = () => {
     const card = el('div', 'th'), header = el('div', 'hd')
     const author = agentLabel(s.package?.author_name, s.package?.author) || user || '?'
@@ -699,11 +699,12 @@ function sessionCard(box) {
     meta.append(nm)
     const acts = el('span', 'acts')
     const remove = icoBtn('ib', ICO_TRASH); remove.classList.add('danger'); remove.title = t('comments.draftDiscard'); remove.setAttribute('aria-label', remove.title)
-    if (mayCorrect) acts.append(remove)
+    if (mayCorrect && !decides) acts.append(remove) // who decides has Reject on the card
     header.append(av, meta, acts)
     card.append(header)
     return { card, remove }
   }
+  const rejectButton = run => { const b = el('button', 'sugReject', t('comments.reject')); b.onclick = run; return b }
   const renderClash = c => {
     const { card, remove } = cardHead(), wrap = el('div', 'suggestionCard'), { old, next } = suggestionCore({ suggestion_old: c.old_string, replacement: c.new_string })
     remove.onclick = () => settleSessionConflict(file, c, false)
@@ -711,7 +712,9 @@ function sessionCard(box) {
     if (mayCorrect) {
       const actions = el('div', 'sugActs'), use = el('button', 'sugAccept', t('comments.suggestionUse'))
       use.onclick = () => settleSessionConflict(file, c, true)
-      actions.append(use); wrap.append(actions)
+      actions.append(use)
+      if (decides) actions.append(rejectButton(remove.onclick))
+      wrap.append(actions)
     }
     card.append(wrap)
     return card
@@ -749,7 +752,7 @@ function sessionCard(box) {
     } else if (range.old || range.next) {
       sugWrap.append(changeDiff(range.old, range.next))
     }
-    if (s.package && ['owner', 'editor'].includes(docRole)) {
+    if (decides) {
       const actions = el('div', 'sugActs')
       const accept = el('button', 'sugAccept', t('comments.accept'))
       accept.onclick = async () => {
@@ -773,7 +776,7 @@ function sessionCard(box) {
         }
         await acceptSessionRange(actual, range)
       }
-      actions.append(accept)
+      actions.append(accept, rejectButton(remove.onclick))
       sugWrap.append(actions)
     }
     card.append(sugWrap)

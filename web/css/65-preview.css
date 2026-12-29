@@ -99,8 +99,8 @@ body.present-switch .pvPage { transition: none !important; }
 body.present :is(.pvInk, .pvGrip), body.present :is(.pvBar, .pvTip, #pvCard) { display: none; }
 .pvGrip { position: absolute; width: 44PX; height: 44PX; margin: -10PX 0 0 -22PX; z-index: 2; touch-action: none; } /* PX: a touch target on the printed page stays 44 real px at every interface size */
 .pvGrip::before { content: ''; position: absolute; left: 15PX; top: 10PX; width: 14PX; height: 14PX; border-radius: 50%; background: #2f7bf6; box-shadow: 0 0 0 2PX #fff, 0 1PX 4PX rgba(15, 17, 22, .4); }
-.pvBar { position: absolute; z-index: 16; display: flex; gap: 1px; padding: 2px; background: var(--card); border: 1px solid var(--line-2); border-radius: 9px; box-shadow: var(--sh-pop); }
-.pvTip { position: absolute; z-index: 16; width: max-content; max-width: calc(100% - 12px); pointer-events: none; background: var(--card); border: 1px solid var(--line-2); border-radius: var(--r-md); box-shadow: var(--sh-pop); }
+.pvBar { position: absolute; z-index: 16; display: flex; gap: 1px; padding: 2px; background: var(--card); border-radius: var(--r-md); box-shadow: var(--sh-pop); }
+.pvTip { position: absolute; z-index: 16; width: max-content; max-width: calc(100% - 12px); pointer-events: none; background: var(--card); border-radius: var(--r-pop); box-shadow: var(--sh-pop); }
 .pvBar[hidden], .pvTip[hidden], #pvCard[hidden], #srcCard[hidden] { display: none; }
 .pvBar button { display: inline-flex; align-items: center; gap: 5px; height: 25px; min-height: 0; padding: 0 7px; border: 0; border-radius: 7px; background: none; box-shadow: none; color: var(--text); font-size: 12px; font-weight: 500; white-space: nowrap; }
 .pvBar button:hover { background: var(--hover); }

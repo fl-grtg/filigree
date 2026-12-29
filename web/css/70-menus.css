@@ -4,7 +4,7 @@
 #menu, #submenu, #watchBox, #searchFilters, #pickPop, .panelMenu {
   position: fixed; z-index: var(--z-menu); padding: 4px;
   background: var(--card); color: var(--text); font-size: 13px;
-  border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--sh-pop);
+  border: 0; border-radius: var(--r-pop); box-shadow: var(--sh-pop);
 }
 #watchBox, #searchFilters {
   max-height: calc(var(--visible-height, 100dvh) - 16px); max-width: calc(100vw - 16px); overflow: auto; overscroll-behavior: contain;

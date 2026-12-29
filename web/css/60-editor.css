@@ -45,7 +45,7 @@
 #cmWrap .cm-foldGutter .foldMk:hover { background: var(--hover); color: var(--text); opacity: 1; }
 @media (hover: none) { #cmWrap .cm-foldGutter .foldMk { opacity: 1; } } /* touch: no hover-reveal, always show */
 #cmWrap .cm-foldPlaceholder { background: var(--hover); color: var(--sub); border: 1PX solid var(--line-2); border-radius: 4PX; padding: 0 6PX; margin: 0 4PX; font-size: 11PX; }
-:is(#cmWrap, .bibCm) .cm-tooltip { border: 1px solid var(--line-2); border-radius: var(--r-md); box-shadow: var(--sh-pop); overflow: hidden; background: var(--card); }
+:is(#cmWrap, .bibCm) .cm-tooltip { border: 0; border-radius: var(--r-pop); box-shadow: var(--sh-pop); overflow: hidden; background: var(--card); }
 #cmWrap.cardOpen .cm-tooltip-hover { display: none !important; } /* an open inline card wins: never two floating cards at once */
 #cmWrap:has(.cm-tooltip-autocomplete) .cm-tooltip-hover { display: none; }
 body:has(#cmWrap .cm-tooltip-hover) > .typ-hover.err { display: none; }
@@ -63,7 +63,7 @@ body:has(#split.drag, #sideSplit.drag, #wsSplit.drag, #vsplit.drag) :is(:is(#pop
 .citeOffer.busy { color: var(--sub); cursor: progress; }
 .citeOffer.busy kbd { display: none; }
 @media (hover: none) { #cmWrap .citeOffer { min-height: 38px; padding-inline: 12px; } .citeOffer kbd { display: none; } }
-:is(#cmWrap, .bibCm) .cm-tooltip-autocomplete { border-radius: var(--r-xs); box-shadow: 0 3px 12px #0002; }
+:is(#cmWrap, .bibCm) .cm-tooltip-autocomplete { border-radius: var(--r-sm); }
 :is(#cmWrap, .bibCm) .cm-tooltip-autocomplete > ul {
   min-width: min(166px, 90vw); max-width: min(370px, 90vw); max-height: min(244px, 40vh);
   padding: 2px; font: 400 12.5px/16px var(--mono); scrollbar-width: thin; overscroll-behavior: contain;

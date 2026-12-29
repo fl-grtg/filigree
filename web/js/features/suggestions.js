@@ -47,11 +47,14 @@ function suggestionCard(th, fresh, doc, epoch) {
   if (th.text) card.append(richText(th.text))
   if (conflict) card.append(conflictNote(th.suggestion_now))
   if (pending && th.suggestion_state === 'done') card.append(el('p', 'sugConflict', t('comments.suggestionDone')))
-  if (pending && !commentsReadOnly() && ['owner', 'editor'].includes(docRole) && (!conflict || th.suggestion_now != null)) {
+  if (pending && !commentsReadOnly() && ['owner', 'editor'].includes(docRole)) {
     const actions = el('div', 'sugActs')
     const button = el('button', 'sugAccept', t(conflict ? 'comments.suggestionUse' : 'comments.accept'))
     button.onclick = () => decideSuggestion(th, 'accept', doc, epoch)
-    actions.appendChild(button)
+    const reject = el('button', 'sugReject', t('comments.reject'))
+    reject.onclick = () => decideSuggestion(th, 'reject', doc, epoch)
+    if (!conflict || th.suggestion_now != null) actions.append(button)
+    actions.append(reject)
     card.appendChild(actions)
   }
   return card

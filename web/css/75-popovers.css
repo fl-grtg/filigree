@@ -5,7 +5,7 @@
   position: absolute; top: calc(100% + 6px); left: 8px; z-index: var(--z-pop);
   width: 340px; max-width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)); max-height: min(80vh, calc(var(--visible-height, 100dvh) - 64px)); overflow: auto; overscroll-behavior: contain;
   padding: 14px; font-size: 13px; line-height: 1.5;
-  background: var(--card); border-radius: var(--r-lg); box-shadow: var(--sh-pop); color: var(--text);
+  background: var(--card); border-radius: var(--r-pop); box-shadow: var(--sh-pop); color: var(--text);
 }
 #exportPop { width: 320px; padding: 12px; }
 #exportPop label { display: block; margin-top: 8px; font-size: 11.5px; font-weight: 600; color: var(--sub); }
@@ -43,7 +43,7 @@
 #projPop {
   position: fixed; z-index: var(--z-menu); width: min(230px, calc(100vw - 16px));
   display: flex; flex-direction: column; overflow: hidden; padding: 4px;
-  background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--sh-pop); color: var(--text); font-size: 13px;
+  background: var(--card); border-radius: var(--r-pop); box-shadow: var(--sh-pop); color: var(--text); font-size: 13px;
 }
 #projPop .ppSearch { position: relative; display: flex; align-items: center; margin: 2px 2px 4px; }
 #projPop .ppSearch .navIcon { position: absolute; left: 9px; color: var(--faint); pointer-events: none; }
@@ -250,10 +250,10 @@
 .mentionChip .mentionIco svg { display: inline-block; width: 1.05em; height: 1.05em; vertical-align: -0.22em; }
 
 /* Comments */
-:is(#pop, #pvCard, #srcCard) { position: absolute; left: 56px; z-index: var(--z-pop); width: 336px; max-width: min(calc(100vw - 32px), calc(100% - 16px)); max-height: min(80vh, calc(var(--visible-height, 100dvh) - 32px)); overflow: auto; overscroll-behavior: contain; background: var(--card); border: 1px solid var(--line-2); border-radius: var(--r-lg); box-shadow: var(--sh-pop); font-size: 13px; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+:is(#pop, #pvCard, #srcCard) { position: absolute; left: 56px; z-index: var(--z-pop); width: 336px; max-width: min(calc(100vw - 32px), calc(100% - 16px)); max-height: min(80vh, calc(var(--visible-height, 100dvh) - 32px)); overflow: auto; overscroll-behavior: contain; background: var(--card); border-radius: var(--r-pop); box-shadow: var(--sh-pop); font-size: 13px; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
 :is(#pop, #pvCard, #srcCard)::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
 :is(#pop, #pvCard, #srcCard)::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 6px; }
-:is(#pop, #pvCard, #srcCard) .bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 6px 14px; background: var(--card); border-bottom: 1px solid var(--line); font-size: 11.5px; font-weight: 600; color: var(--sub); }
+:is(#pop, #pvCard, #srcCard) .bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 2px 14px; background: var(--card); font-size: 11.5px; font-weight: 600; color: var(--sub); }
 :is(#pop, #pvCard, #srcCard) .barTitle { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 :is(#pop, #pvCard, #srcCard) .barActs { display: inline-flex; align-items: center; gap: 4px; flex: none; }
 :is(#pop, #pvCard, #srcCard) .popNav { display: inline-flex; align-items: center; padding: 0; overflow: hidden; border-radius: var(--r-sm); background: var(--hover); }
@@ -345,9 +345,10 @@
 :is(#reviewSide, .panelMenu) .reviewClear:hover { background: var(--press); }
 :is(#pop, #pvCard, #srcCard) .bar .ib:hover { background: var(--hover); color: var(--text); }
 :is(#pop, #pvCard, #srcCard) .th { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+:is(#pop, #pvCard, #srcCard) .bar:not(.corner) + .th { padding-top: 6px; }
 :is(#pop, #pvCard, #srcCard) .th:last-child { border-bottom: 0; }
 :is(#pop, #pvCard, #srcCard) .hd { display: flex; align-items: center; gap: 8px; }
-:is(#pop, #pvCard, #srcCard) .hd .av { width: 20px; height: 20px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-size: 10px; font-weight: 700; }
+:is(#pop, #pvCard, #srcCard) .hd .av { width: 22px; height: 22px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-size: 10px; font-weight: 700; }
 :is(#pop, #pvCard, #srcCard) .hd .av.agentAv { background: transparent; color: var(--ink); box-shadow: none; border-radius: 0; }
 .av.agentAv svg { width: 14px; height: 14px; }
 .av.agentAv svg.agentIco { width: 12px; height: 12px; }
@@ -369,16 +370,15 @@
 :is(#pop, #pvCard, #srcCard) .suggestionCard .thTag { margin-top: 7px; }
 :is(#pop, #pvCard, #srcCard) .thTag.sug-accepted { color: #1a7f37; background: rgba(46, 160, 67, .14); }
 :is(#pop, #pvCard, #srcCard) .thTag.sug-rejected { color: var(--danger); background: var(--danger-soft); }
-:is(#pop, #pvCard, #srcCard) .tx { margin: 6px 0 0; line-height: 1.5; color: var(--text); overflow-wrap: anywhere; }
-:is(#pop, #pvCard, #srcCard) .qt { display: block; width: 100%; margin: 7px 0 0; padding: 1px 0 1px 8px; text-align: left; font-size: 12px; line-height: 1.4; color: var(--faint); background: transparent; border: 0; border-left: 2px solid rgba(212, 160, 23, .7); border-radius: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; box-shadow: none; }
-:is(#pop, #pvCard, #srcCard) .qt:hover { color: var(--sub); border-left-color: #ffc400; }
-:is(#pop, #pvCard, #srcCard) .qt.is-detached { border-left-color: var(--line-2); }
+:is(#pop, #pvCard, #srcCard) .tx { margin: 4px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--text); overflow-wrap: anywhere; }
+:is(#pop, #pvCard, #srcCard) .qt { display: block; width: fit-content; max-width: 100%; margin: 6px 0 0; padding: 1px 4px; text-align: left; font-size: 12.5px; line-height: 1.45; color: var(--text); background: color-mix(in srgb, var(--mark, #ffc400) 24%, transparent); border: 0; border-radius: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; box-shadow: none; }
+:is(#pop, #pvCard, #srcCard) .qt:hover { background: color-mix(in srgb, var(--mark, #ffc400) 38%, transparent); color: var(--text); }
+:is(#pop, #pvCard, #srcCard) .qt.is-detached { --mark: #808691; }
 :is(#pop, #pvCard, #srcCard) .commentAnchorNote { display: block; margin-top: 5px; color: var(--sub); }
 :is(#pop, #pvCard, #srcCard) .bar .ib:focus-visible, :is(#pop, #pvCard, #srcCard) .acts .ib:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
-:is(#pop, #pvCard, #srcCard) .qt.nwQt { margin: 0 0 8px; cursor: default; font-style: italic; }
-:is(#pop, #pvCard, #srcCard) .qt.nwQt:hover { color: var(--faint); border-left-color: rgba(212, 160, 23, .7); }
-:is(#pop, #pvCard, #srcCard) .rp { margin: 10px 0 0; padding: 10px 0 0; background: transparent; border-top: 1px solid var(--line); }
-:is(#pop, #pvCard, #srcCard) .rp .hd .av { width: 18px; height: 18px; font-size: 9px; }
+:is(#pop, #pvCard, #srcCard) .qt.nwQt { margin: 0 0 6px; cursor: default; }
+:is(#pop, #pvCard, #srcCard) .qt.nwQt:hover { background: color-mix(in srgb, var(--mark, #ffc400) 24%, transparent); }
+:is(#pop, #pvCard, #srcCard) .rp { margin: 12px 0 0; }
 :is(#pop, #pvCard, #srcCard) .rp .hd .av.agentAv svg { width: 14px; height: 14px; }
 :is(#pop, #pvCard, #srcCard) .hd .av.agentAv svg.agentIco { width: 12px; height: 12px; }
 :is(#pop, #pvCard, #srcCard) .rr { display: flex; align-items: center; gap: 4px; margin-top: 10px; padding: 2px 3px 2px 10px; background: var(--hover); border: 1px solid transparent; border-radius: var(--r-md); transition: border-color .14s, background .14s; }
@@ -402,23 +402,40 @@
 :is(#pop, #pvCard, #srcCard) .ib:hover { background: var(--hover); color: var(--text); }
 :is(#pop, #pvCard, #srcCard) .nw { padding: 10px 14px 12px; }
 :is(#pop, #pvCard, #srcCard) .nw .rr { margin-top: 0; }
-:is(#pop, #pvCard, #srcCard) .sugDiff { margin-top: 8px; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; font: 12px/1.5 var(--mono); }
+:is(#pop, #pvCard, #srcCard) .sugDiff { margin-top: 4px; max-height: 180px; overflow: auto; font: 13.5px/1.55 var(--ui); white-space: pre-wrap; overflow-wrap: anywhere; }
 :is(#pop, #pvCard, #srcCard) .sugDiff.is-decided { opacity: .72; }
-:is(#pop, #pvCard, #srcCard) .sugDel, :is(#pop, #pvCard, #srcCard) .sugAdd { position: relative; padding: 5px 10px 5px 22px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 130px; overflow: auto; }
-:is(#pop, #pvCard, #srcCard) .sugDel::before, :is(#pop, #pvCard, #srcCard) .sugAdd::before { position: absolute; left: 8px; top: 5px; font-weight: 700; -webkit-user-select: none; user-select: none; }
-:is(#pop, #pvCard, #srcCard) .sugDel { background: var(--danger-soft); color: var(--sub); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--danger) 70%, transparent); border-bottom: 1px solid var(--line); }
-:is(#pop, #pvCard, #srcCard) .sugDel::before { content: '−'; color: var(--danger); }
-:is(#pop, #pvCard, #srcCard) .sugDel:last-child { border-bottom: 0; }
-:is(#pop, #pvCard, #srcCard) .sugAdd { background: color-mix(in srgb, var(--suggestion) 12%, transparent); color: var(--text); }
-:is(#pop, #pvCard, #srcCard) .sugAdd::before { content: '+'; color: var(--suggestion); }
-:is(#pop, #pvCard, #srcCard) .liveSuggestion .sugAdd { background: rgba(14, 148, 136, .12); }
-:is(#pop, #pvCard, #srcCard) .liveSuggestion .sugAdd::before { color: #0e9488; }
+:is(#pop, #pvCard, #srcCard) .sugDel { display: inline; margin-right: 4px; color: var(--faint); text-decoration: line-through; }
+:is(#pop, #pvCard, #srcCard) .sugAdd { display: inline; padding: 1px 3px; background: color-mix(in srgb, var(--suggestion) 18%, transparent); color: var(--text); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+:is(#pop, #pvCard, #srcCard) .liveSuggestion .sugAdd { background: rgba(14, 148, 136, .16); }
 :is(#pop, #pvCard, #srcCard) .sugConflict { margin: 7px 0 0; padding: 7px 10px; border-radius: var(--r-sm); background: var(--danger-soft); color: var(--danger); font-size: 12px; line-height: 1.45; }
 :is(#pop, #pvCard, #srcCard) .sugNow { margin-top: 5px; color: var(--ink); font-family: var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-:is(#pop, #pvCard, #srcCard) .sugActs { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+:is(#pop, #pvCard, #srcCard) .sugActs { display: flex; align-items: center; gap: 4px; margin-top: 10px; }
 :is(#pop, #pvCard, #srcCard) .sugAccept { min-height: 27px; padding: 4px 11px; border: 1px solid transparent; border-radius: var(--r-sm); background: var(--ink); color: var(--on-ink); font-size: 12px; font-weight: 600; box-shadow: none; }
 :is(#pop, #pvCard, #srcCard) .sugAccept:not(:disabled):hover { filter: opacity(.86); }
 :is(#pop, #pvCard, #srcCard) .sugAccept:disabled { opacity: .4; cursor: default; }
+:is(#pop, #pvCard, #srcCard) .th:not(.srcRef) :is(.sugAccept, .sugReject) { min-height: 28px; padding: 4px 12px; border: 0; border-radius: var(--r-sm); box-shadow: none; background: var(--hover); color: var(--text); font-size: 12.5px; font-weight: 600; }
+:is(#pop, #pvCard, #srcCard) .th:not(.srcRef) .sugReject { background: transparent; color: var(--sub); }
+:is(#pop, #pvCard, #srcCard) .th:not(.srcRef) .sugAccept:not(:disabled):is(:hover, :focus-visible) { filter: none; background: var(--ink); color: var(--on-ink); }
+:is(#pop, #pvCard, #srcCard) .th:not(.srcRef) .sugReject:is(:hover, :focus-visible) { background: var(--danger-soft); color: var(--danger); }
+/* One lone thread: no title row, the close button stands in the corner and stays in reach while a long thread scrolls */
+:is(#pop, #pvCard, #srcCard) .bar.corner { height: 0; padding: 0 9px; justify-content: flex-end; align-items: flex-start; background: none; }
+:is(#pop, #pvCard, #srcCard) .bar.corner .barTitle { display: none; }
+:is(#pop, #pvCard, #srcCard) .bar.corner .barActs { margin-top: 9px; background: var(--card); border-radius: var(--r-xs); }
+:is(#pop, #pvCard, #srcCard) .bar.corner + .th > .hd { padding-right: 28px; }
+:is(#pop, #pvCard, #srcCard) .bar.corner + .nw > .qt { max-width: calc(100% - 30px); }
+:is(#pop, #pvCard, #srcCard) .barAt::before { content: '· '; }
+/* What was said stands under the name, past the picture */
+:is(#pop, #pvCard, #srcCard) :is(.th, .rp) > :is(.tx, .qt, .suggestionCard, .commentAnchorNote) { margin-left: 30px; max-width: calc(100% - 30px); }
+:is(#pop, #pvCard, #srcCard) .hd .acts { transition: opacity .12s; }
+@media (hover: hover) {
+  :is(#pop, #pvCard, #srcCard) :is(.th, .rp) > .hd .acts:not(:focus-within) { opacity: 0; }
+  :is(#pop, #pvCard, #srcCard) .rp:hover > .hd .acts, :is(#pop, #pvCard, #srcCard) .th:hover:not(:has(:is(.rp, .changeTalk):hover)) > .hd .acts { opacity: 1; }
+}
+/* The reply is the last line of the box */
+:is(#pop, #pvCard) .th:has(.rr) { padding-bottom: 0; }
+:is(#pop, #pvCard) .th > .rr { margin: 12px -14px 0; padding: 6px 9px 6px 14px; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+:is(#pop, #pvCard) .th > .rr ~ .commentLimit { margin: 0 0 8px; }
+:is(#pop, #pvCard, #srcCard) .nw .rr, :is(#pop, #pvCard, #srcCard) .nw .rr:focus-within { padding: 0; background: none; border-color: transparent; }
 :is(#pop, #pvCard, #srcCard).errs { position: fixed !important; top: var(--eTop, 60px) !important; left: var(--eLeft, 12px) !important; right: auto !important; width: 380px; max-height: min(60vh, 420px, calc(var(--visible-height, 100dvh) - 72px)); padding: 0; }
 :is(#pop, #pvCard, #srcCard) .eh { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 14px; font-size: 13px; }
 :is(#pop, #pvCard, #srcCard) .eh .ib { background: none; width: 28px; height: 28px; padding: 0; color: var(--sub); }
@@ -868,7 +885,7 @@ body:has(:is(.chgOverlay, .paperFind)) #menu { z-index: calc(var(--z-modal) + 1)
 }
 
 /* Inbox: bell with count, list popover under it */
-#inboxPop { position: absolute; top: calc(100% + 6px); right: 8px; z-index: var(--z-pop); width: 360px; max-width: calc(100vw - 24px); max-height: min(80vh, calc(var(--visible-height, 100dvh) - 64px)); overflow: auto; overscroll-behavior: contain; padding: 8px; font-size: 12.5px; background: var(--card); border-radius: var(--r-lg); box-shadow: var(--sh-pop); color: var(--text); }
+#inboxPop { position: absolute; top: calc(100% + 6px); right: 8px; z-index: var(--z-pop); width: 360px; max-width: calc(100vw - 24px); max-height: min(80vh, calc(var(--visible-height, 100dvh) - 64px)); overflow: auto; overscroll-behavior: contain; padding: 8px; font-size: 12.5px; background: var(--card); border-radius: var(--r-pop); box-shadow: var(--sh-pop); color: var(--text); }
 #inboxPop .sTop button { min-height: 26px; padding: 2px 10px; font-size: 12px; }
 #inboxPop .histEmpty { padding: 8px; font-size: 12.5px; color: var(--sub); }
 .inDay { padding: 8px 8px 2px; font-size: 11px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--sub); }
