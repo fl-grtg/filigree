@@ -4,7 +4,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 work=${1:?usage: build.sh <work folder>}
-tag=v0.8.0-rc3 typst=0.15.0 rust=1.92.0 bindgen=0.2.118 binaryen=123
+tag=v0.8.0-rc4 typst=0.15.1 rust=1.92.0 bindgen=0.2.118 binaryen=123
 
 # Says why the build stopped, also as an annotation on GitHub.
 die() { echo "::error::$1" >&2; exit 1; }

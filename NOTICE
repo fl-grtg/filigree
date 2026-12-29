@@ -26,15 +26,15 @@ Third-party components:
    (BSD-2-Clause) and JBIG2 and fax code from PDFium (BSD-3-Clause);
    their licenses are in licenses/pdfjs/.
 
-6. @myriaddreamin/typst-all-in-one.ts 0.8.0-rc3 - Apache-2.0
+6. @myriaddreamin/typst-all-in-one.ts 0.8.0-rc4 - Apache-2.0
    Typst compiler and renderer (WASM), bundles Typst 0.15.1 (= CLI).
    A release candidate on purpose, for the CLI's Typst version.
 
-7. @myriaddreamin/typst-ts-web-compiler 0.8.0-rc3 - Apache-2.0
+7. @myriaddreamin/typst-ts-web-compiler 0.8.0-rc4 - Apache-2.0
    Typst compiler WASM with an added glyph map, self-hosted in vendor/.
    The changes are in compiler/.
 
-8. @myriaddreamin/typst-ts-renderer 0.8.0-rc3 - Apache-2.0
+8. @myriaddreamin/typst-ts-renderer 0.8.0-rc4 - Apache-2.0
    Typst renderer WASM, loaded from jsDelivr.
 
 9. Agent brand icons (Claude, Codex, etc.) - third-party logos

@@ -13,8 +13,8 @@ let paperMarkList = [], paperMarkKey = '', paperMarkT = 0, paperMarkOf = null, p
 let paperTipT = 0, paperTipKey = '' // the comment shown under the mouse
 let cmpWait = 0, lastInfra = false // compiler missing / last render infra error (watchdog heals)
 const typstReady = () => !!typstMod // The bundle sets window.$typst before fonts and local WASM URLs are configured.
-const PV_WORKER_URL = '/vendor/typst-all-in-one-0.8.0-rc3-89646b6f5523.js' // pinned, self-hosted (see vendor/); bundles Typst 0.15.1 (= CLI 0.15.1), RC chosen deliberately for compiler parity
-const PV_WORKER_WASM = '/vendor/typst-compiler-0.8.0-rc3-map-e06df3f70fe5.wasm' // patched to report letter origins (compiler/README.md); worker compiles only: no renderer WASM needed (pdf.js draws)
+const PV_WORKER_URL = '/vendor/typst-all-in-one-0.8.0-rc4-9ad40ce02c6c.js' // pinned, self-hosted (see vendor/); bundles Typst 0.15.1 (= CLI 0.15.1), RC chosen deliberately for compiler parity
+const PV_WORKER_WASM = '/vendor/typst-compiler-0.8.0-rc4-map-b8087313b5d9.wasm' // patched to report letter origins (compiler/README.md); worker compiles only: no renderer WASM needed (pdf.js draws)
 const pkgUrl = () => location.origin + '/api/packages/preview/' // @preview packages come through our server, which caches them (backend/services/packages.py)
 let pkgReadToken = '' // account-less read view: its token stands in for the session
 function pkgLoader(m, api, url, failed) { // the preview worker gets a copy of this source: use no outer names
@@ -355,8 +355,8 @@ function ensureTypst() {
     if (!window.$typst) window.$typst = m.$typst || m.default || m
     // bundle default points to missing WASM (404): pin explicitly (see docs example)
     const fontLoader = (m.preloadRemoteFonts || m.loadFonts)(mainBaseFonts, { assets: false }) // local fonts, no remote fetch
-    window.$typst.setCompilerInitOptions({ getModule: () => '/vendor/typst-compiler-0.8.0-rc3-map-e06df3f70fe5.wasm', beforeBuild: [fontLoader] })
-    window.$typst.setRendererInitOptions({ getModule: () => '/vendor/typst-renderer-0.8.0-rc3-b6947e0293db.wasm', beforeBuild: [fontLoader] })
+    window.$typst.setCompilerInitOptions({ getModule: () => '/vendor/typst-compiler-0.8.0-rc4-map-b8087313b5d9.wasm', beforeBuild: [fontLoader] })
+    window.$typst.setRendererInitOptions({ getModule: () => '/vendor/typst-renderer-0.8.0-rc4-5adc3495447c.wasm', beforeBuild: [fontLoader] })
     mainRenew = pkgLoader(m, window.$typst, file => pkgUrl() + file + (pkgReadToken && '?read=' + encodeURIComponent(pkgReadToken)),
       () => { mainPkgAt = Date.now(); if (pvWorkerFail) pkgRetryLater() })
     typstMod = m
