@@ -190,3 +190,31 @@ def test_lists_show_the_changed_words_and_a_reply_is_edited_in_its_card(page):
     page.keyboard.press('Escape')
     page.click('#reviewRail')
     expect(page.locator('#reviewSide .sugLine')).to_have_text(['shouldmust'])
+
+
+def test_the_first_comment_and_the_reply_line_stay_in_view(page):
+    did = _seed(page, 'long_thread', 'Long thread', 'one\n\nA tree grows here\n')
+    url = f'/api/docs/{did}'
+    note = page.request.post(url + '/comments', data={'anchor': 3, 'quote': 'tree', 'anchor_quote': 'tree', 'text': 'Which one?'}).json()['id']
+    for n in range(12):
+        assert page.request.post(url + '/comments', data={'anchor': 3, 'text': f'Reply {n}', 'parent_id': note}).ok
+    _open(page, 'Long thread')
+    page.locator(f'[data-comment-id="{note}"]').first.click()
+    card = page.locator('#pop')
+    first, field = card.locator('.thTop .tx'), card.locator(f'#r_{note}')
+    last = card.locator('.rp').last
+
+    def shown(item):
+        a, b = item.bounding_box(), card.bounding_box()
+        return a['y'] >= b['y'] - 1 and a['y'] + a['height'] <= b['y'] + b['height'] + 1
+
+    wait_until(page, lambda: shown(first) and shown(field), 'the first comment and the reply line')
+    assert not shown(last)
+    card.evaluate('box => { box.scrollTop = box.scrollHeight }')
+    wait_until(page, lambda: shown(last), 'the last reply')
+    assert shown(first) and shown(field)
+    card.evaluate('box => { box.scrollTop = 0 }')
+    field.fill('The newest one')
+    field.press('Enter')
+    expect(last).to_contain_text('The newest one')
+    wait_until(page, lambda: shown(last) and shown(first) and shown(field), 'the reply that was just sent')

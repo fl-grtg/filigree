@@ -158,13 +158,14 @@ function paperCardThreads(force) { // the threads under the clicked mark; closes
 }
 function paperPlaceCard() {
   if (!paperCard || paperBox.hidden) return
-  if (mobileLayout.matches) { paperBox.style.cssText = ''; return } // a sheet, placed by the stylesheet
+  if (mobileLayout.matches) { paperBox.style.cssText = ''; pinThread(paperBox); return } // a sheet, placed by the stylesheet
   const mark = paperCard.ids && paperMarkList.find(m => paperCard.ids.includes(m.id))
   const boxes = mark ? mark.boxes : paperCard.boxes || paperInk?.sel, a = boxes?.size && paperSpot(boxes, false), b = boxes?.size && paperSpot(boxes, true)
   if (!a || !b) return
   const col = $('rightCol').getBoundingClientRect(), pv = $('preview').getBoundingClientRect(), gap = 8
   const above = a.top - pv.top - gap * 2, below = pv.bottom - b.bottom - gap * 2
   paperBox.style.maxHeight = Math.max(uiPx(160), Math.min(uiPx(420), pv.height - 2 * gap)) + 'px'
+  pinThread(paperBox)
   const h = paperBox.offsetHeight, w = paperBox.offsetWidth
   let y = below >= h || below >= above ? b.bottom + gap : a.top - h - gap
   y = Math.max(pv.top + gap, Math.min(y, pv.bottom - h - gap))

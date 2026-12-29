@@ -14,6 +14,7 @@ function placement(top, bottom, height = 200, popUp = null, popup = null, dom = 
     uiPx: n => n, mobileLayout: { matches: false }, threads: [{ id: 'c', a: 10, b: 50 }], threadEditorRange: th => ({ from: th.a, to: th.b }),
     cm, $: id => id === 'pop' ? pop : { getBoundingClientRect: () => bounds }, requestAnimationFrame: () => {}, EditorView: { scrollIntoView: () => ({}) } })
   vm.runInContext(source.slice(source.indexOf('function connectedNode'), source.indexOf('function renderPop()')), c)
+  c.pinThread = () => {} // needs a real layout: covered in the browser tests
   c.movePop()
   return { pop, cm }
 }
@@ -540,13 +541,13 @@ test('a reviewer acts on the live comment under a proposal overlay', () => {
   vm.runInContext(source.slice(source.indexOf('function agentLabel'), source.indexOf('function invalidateCommentCache')), c)
   const th = { id: 'c', username: 'alice', created_at: '', replies: [], text: 'proposed', resolved: 1, _live: { text: 'live', resolved: false },
     _proposedEdit: true, _proposedResolve: true, _changeId: 'x', _changeUser: 'bob' }
-  const buttons = c.threadCard(th).children[0].children[2].children
+  const buttons = c.threadCard(th).children[0].children[0].children[2].children
   assert.deepEqual(buttons.map(b => b.title), ['comments.done', 'comments.edit', 'comments.withdraw', 'comments.delThread'])
   assert.equal(buttons[2].icon, 'reset') // withdraw never looks like reopen
   buttons[0].onclick()
   assert.deepEqual(JSON.parse(JSON.stringify(calls[0])), ['POST', '/api/docs/d/comments/c/resolve', { resolved: true }]) // live, from the live state
   c.window.changeSession.package.open = false
-  assert.deepEqual(c.threadCard(th).children[0].children[2].children, []) // a completed proposal is a record
+  assert.deepEqual(c.threadCard(th).children[0].children[0].children[2].children, []) // a completed proposal is a record
 })
 
 test('a proposal shows an edit and a done state of the same comment together', () => {
