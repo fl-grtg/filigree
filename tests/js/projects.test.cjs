@@ -522,7 +522,9 @@ test('outline chevrons collapse subsections without jumping and stay out of sear
     { level: 1, title: 'Methods', line: 10 },
     { level: 2, title: 'Overview', line: 12 },
     { level: 3, title: 'Setup', line: 14 },
+    { level: 1, title: 'Inhaltsverzeichnis', line: 20 }, // #heading(outlined: false, numbering: none): in the sidebar, but in no PDF bookmark
   ]
+  let pageLabels = ['i', 'ii', '1', '2', '3', '4'] // roman front matter, then arabic restarted at the third physical page
   const c = vm.createContext({
     $: id => id === 'ol' ? box : null,
     document: { createElement: tag => node(tag) },
@@ -537,8 +539,10 @@ test('outline chevrons collapse subsections without jumping and stay out of sear
     getT: () => '',
     docHeadings: () => ({ root: '', heads: headings.map(h => ({ ...h, path: '' })) }),
     syncShow: s => s,
-    pvOlMatch: (_t, at) => at,
-    pvOutline: headings.map((_, i) => ({ page: i })),
+    pvOlMatch: (t, at) => t === 'Inhaltsverzeichnis' ? -1 : at,
+    pvOlPrefix: (title, src) => title && title.endsWith(src) ? title.slice(0, title.length - src.length).trim() : null,
+    pvPageLabel: pi => pageLabels[pi] === undefined ? String(pi + 1) : pageLabels[pi],
+    pvOutline: headings.map((h, i) => ({ page: i, title: ['1 Intro', '1.1 Overview', '1.1.1 Detail', '2 Methods', '2.1 Overview', '2.1.1 Setup'][i] })),
     openHeading: h => jumps.push(h.line),
     cmJump: pos => jumps.push(pos),
   })
@@ -547,25 +551,31 @@ test('outline chevrons collapse subsections without jumping and stay out of sear
   const foldOf = i => box.children[i].children.find(x => x.className === 'olFold')
 
   c.paintOutline()
-  assert.deepEqual(titles(), ['Intro', 'Overview', 'Detail', 'Methods', 'Overview', 'Setup'])
+  assert.deepEqual(titles(), ['1 Intro', '1.1 Overview', '1.1.1 Detail', '2 Methods', '2.1 Overview', '2.1.1 Setup', 'Inhaltsverzeichnis']) // numbering from the last render, as Typst applied it
   assert.ok(foldOf(0) && foldOf(1) && !foldOf(2)) // only parents get chevrons
+  const pgOf = i => box.children[i].children.find(x => x.className === 'pg')?.textContent
+  assert.equal(pgOf(0), 'i'); assert.equal(pgOf(2), '1'); assert.equal(pgOf(3), '2') // printed labels, not counted pages
+  assert.equal(pgOf(6), undefined) // outlined: false has no bookmark and therefore no page to show
 
   let stopped = false
   foldOf(4).onclick({ stopPropagation() { stopped = true } }) // collapse Methods -> Overview
   assert.equal(stopped, true); assert.deepEqual(jumps, [])
-  assert.deepEqual(titles(), ['Intro', 'Overview', 'Detail', 'Methods', 'Overview'])
+  assert.deepEqual(titles(), ['1 Intro', '1.1 Overview', '1.1.1 Detail', '2 Methods', '2.1 Overview', 'Inhaltsverzeichnis'])
 
   foldOf(0).onclick({ stopPropagation() {} }) // collapse Intro; duplicate Overview under Methods stays collapsed
-  assert.deepEqual(titles(), ['Intro', 'Methods', 'Overview'])
+  assert.deepEqual(titles(), ['1 Intro', '2 Methods', '2.1 Overview', 'Inhaltsverzeichnis'])
   assert.equal(foldOf(0).attrs['aria-expanded'], 'false')
-  assert.equal(box.children[1].children.find(x => x.className === 'pg').textContent, '4') // page number preserved
+  assert.equal(box.children[1].children.find(x => x.className === 'pg').textContent, '2') // printed label preserved
 
   c.searching = true; c.paintOutline() // search still reveals hits inside collapsed sections
-  assert.deepEqual(titles(), ['Detail'])
+  assert.deepEqual(titles(), ['1.1.1 Detail'])
   assert.equal(foldOf(0), undefined)
 
   c.searching = false; c.docId = 'd2'; c.paintOutline() // switching documents resets collapsed state
-  assert.deepEqual(titles(), ['Intro', 'Overview', 'Detail', 'Methods', 'Overview', 'Setup'])
+  assert.deepEqual(titles(), ['1 Intro', '1.1 Overview', '1.1.1 Detail', '2 Methods', '2.1 Overview', '2.1.1 Setup', 'Inhaltsverzeichnis'])
+
+  pageLabels = ['', 'ii', '1', '2', '3', '4']; c.paintOutline() // a page without a number (page numbering: none) shows no badge
+  assert.equal(pgOf(0), undefined); assert.equal(pgOf(2), '1')
 })
 
 test('keepExt always preserves the extension across dotted names, subfolders and long stems', async () => {
