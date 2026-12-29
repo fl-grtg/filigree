@@ -236,7 +236,20 @@ def test_completion_takes_priority_over_compiler_feedback(page):
     expect(page.locator("#cm .cm-content")).to_have_text("#include")
 
 
+# The preview's worker answers late, as on a slow computer: the citation keys must not wait for it.
+_LATE_WORKER = """
+const Native = Worker
+window.Worker = function (...args) {
+  const worker = new Native(...args)
+  let open = new Promise(done => { window.__openWorker = done })
+  Object.defineProperty(worker, 'onmessage', { set(f) { worker.addEventListener('message', async e => { await open; f.call(worker, e) }) } })
+  return worker
+}
+"""
+
+
 def test_bibliography_keys_complete_refs_and_cites(page):
+    page.add_init_script(_LATE_WORKER)
     register(page, 'autocomplete_bib')
     create_doc(page, 'Citations')
     doc_id = page.locator('.doc.cur').get_attribute('data-package-key').split(':')[1]
@@ -244,7 +257,7 @@ def test_bibliography_keys_complete_refs_and_cites(page):
     assert response.ok, response.text()
     _wait_listed(page, 'bibliography.bib')
     type_source(page, '#bibliography("bibliography.bib")\n\n')
-    still(page)  # the compile collects the citation keys
+    still(page)  # the preview has read the files, it cannot compile yet
 
     item = page.locator('.cm-tooltip-autocomplete:not(.cm-tooltip-autocomplete-disabled) li').filter(
         has=page.locator('.cm-completionLabel', has_text=re.compile(r'^smith2020$')))
@@ -254,6 +267,7 @@ def test_bibliography_keys_complete_refs_and_cites(page):
         expect(item).to_have_count(1)
         item.click()
         expect(page.locator('#cm .cm-content')).to_contain_text(inserted)
+    page.evaluate('window.__openWorker()')
     page.keyboard.type(')')
     expect(page.locator('#preview .pvPage[data-done]').first).to_be_visible(timeout=60_000)
 
