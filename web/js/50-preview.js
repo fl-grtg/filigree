@@ -745,7 +745,7 @@ async function renderNow(id) {
   pvBar() // zoom pill extras once (needs consts from later files)
   if (pvWorkerFail || !pvEnsureWorker()) return renderDirect(id, preview) // no worker: main-thread compile
   if (!window.pdfjsLib) { $('cdnLine').style.display = 'block'; lastInfra = true; setTimeout(() => { if (docId) render() }, 3000); return } // lib blocked: retry later
-  if (!pvWorkerOk) { noteCompiler(preview); lastInfra = true; return } // worker boots: ready-handler re-renders
+  if (!pvWorkerOk) { noteCompiler(preview); lastInfra = true; await pvFiles().catch(() => {}); return } // worker boots: ready-handler re-renders; completions need the files (citation keys) before that
   cmpWait = 0; typstT0 = 0; $('cdnLine').style.display = 'none'
   const pNow = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now())
   const tStart = pNow()
