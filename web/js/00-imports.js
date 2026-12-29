@@ -6,8 +6,18 @@ const { EditorView, Compartment, EditorState, StateField, StateEffect, RangeSet,
 // TODO(modules/): split this inline script into modules/ (api.js, sidebar.js, comments.js, preview.js, dialogs.js)
 //   once the backend refactor lands — kept inline + unminified for reviewability in this run.
 
-if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdf-worker-3.11.174-feabdf309770.min.js' // pinned as above
-setTimeout(() => { try { if (window.pdfjsLib && !pdfjsLib.GlobalWorkerOptions.workerSrc) pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdf-worker-3.11.174-feabdf309770.min.js' } catch (e) {} }, 2000) // defer race: set worker late if needed
+if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdf-worker-6.5.438-b4c8353ded0d.min.js' // pinned as above
+setTimeout(() => { try { if (window.pdfjsLib && !pdfjsLib.GlobalWorkerOptions.workerSrc) pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdf-worker-6.5.438-b4c8353ded0d.min.js' } catch (e) {} }, 2000) // defer race: set worker late if needed
+const PDF_WASM = { 'openjpeg.wasm': '/vendor/pdf-openjpeg-6.5.438-7ea4b2b04613.wasm', 'jbig2.wasm': '/vendor/pdf-jbig2-6.5.438-466f45c2a61a.wasm' } // for scans: JPEG 2000, JBIG2 and fax images
+class PdfWasm { // pdf.js asks for these files by their plain names
+  async fetch({ filename }) {
+    const res = PDF_WASM[filename] && await fetch(PDF_WASM[filename])
+    if (!res?.ok) throw new Error('No ' + filename)
+    return new Uint8Array(await res.arrayBuffer())
+  }
+}
+const openPdf = source => pdfjsLib.getDocument({ BinaryDataFactory: PdfWasm, ...source })
+const closePdf = doc => { doc?.loadingTask.destroy().catch(() => {}) } // frees its memory, also in the worker
 const $ = id => document.getElementById(id) || window.pvWinDoc?.getElementById(id) || null // the preview column may live in its own window
 // Keep the phone workspace when a touch device rotates into landscape.
 const UI_MIN = 75, UI_MAX = 150, UI_STEP = 5, UI_DEF = 100 // interface size in %

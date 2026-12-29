@@ -125,7 +125,7 @@ function comparePdf(box, url, versions, documents) {
       try {
         const data = await comparisonRequest(`${url}/${version.value}/pdf/${key}`, job)
         if (data && !job.cancelled) {
-          job.task = pdfjsLib.getDocument({ data })
+          job.task = openPdf({ data })
           job.pdf = await job.task.promise
         }
       } catch (e) { job.error = e.message }

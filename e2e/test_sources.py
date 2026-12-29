@@ -22,6 +22,7 @@ TAB = "Green Roofs"  # of the paper of hill2019
 BIB = "@article{hill2019,\n  title = {Green {Roofs} at Work},\n  author = {Hill, Ann and Moor, Bo},\n  date = {2019},\n}\n"
 PDF = (Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "sources" / "paper.pdf").read_bytes()
 LINKED = (Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "sources" / "linked.pdf").read_bytes()
+SCAN = (Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "sources" / "scan.pdf").read_bytes()
 PDF_ROW = ".srcRow:has(.srcPdf)"
 SELECT = """([page, from, to]) => {
   const walk = document.createTreeWalker(document.querySelector(`.srcPage[data-page="${page}"] .textLayer`), NodeFilter.SHOW_TEXT), nodes = []
@@ -665,6 +666,16 @@ def test_a_paper_without_page_numbers_and_a_selection_over_many_pages(page, brow
     _select(page, 2, "Rain", "two")
     page.get_by_role("button", name="Quote", exact=True).click()
     expect(text).to_contain_text('seven of the walk Rain] "Rain on day two" @hill2019[p. 2]')  # behind the block quote, not in it
+
+
+def test_a_scanned_paper_shows_its_images(page):
+    """JPEG 2000, JBIG2 and fax images need decoders of their own; without them the page stays white."""
+    _, project = _open(page, "src_scan")
+    _attach(page, project, data=SCAN)
+    _open_paper(page)
+    colors = page.locator(".srcPage canvas").evaluate("""c => [1, 3, 5].map(row => [1, 3].map(col =>
+      [...c.getContext('2d').getImageData(c.width * col / 4, c.height * row / 6, 1, 1).data.slice(0, 3)].map(n => n > 128 ? 1 : 0).join('')))""")
+    assert colors == [["100", "111"], ["000", "111"], ["000", "111"]]
 
 
 def test_a_quote_stays_in_its_document(page):

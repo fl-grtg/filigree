@@ -792,11 +792,11 @@ async function renderNow(id) {
     }
     const tPdf = pNow()
     const pw = typeof pvEnsurePdfWorker === 'function' ? pvEnsurePdfWorker() : null
-    doc = await pdfjsLib.getDocument(pw ? { data: m.pdf, worker: pw } : { data: m.pdf }).promise
+    doc = await openPdf({ data: m.pdf, fontExtraProperties: true, ...pw && { worker: pw } }).promise
     const pdfLoadMs = pNow() - tPdf
-    if (pvStale(id, myDoc, myTplName)) { try { doc.destroy() } catch (e) {} return }
+    if (pvStale(id, myDoc, myTplName)) { closePdf(doc); return }
     const n = doc.numPages
-    if (!pvMetaClaim(id)) { try { doc.destroy() } catch (e) {} return } // a newer result already owns the page state
+    if (!pvMetaClaim(id)) { closePdf(doc); return } // a newer result already owns the page state
     pvScale = 2 // anchor coordinate scale; canvas backing follows zoom * dpr in pvDraw
     const tLayout = pNow()
     const a0 = pvAnchorRead(preview) // rough anchor: which pages will be in view after the swap
@@ -806,7 +806,7 @@ async function renderNow(id) {
       sizes = await Promise.all(Array.from({ length: n }, (_, k) => doc.getPage(k + 1).then(pg => pg.getViewport({ scale: 1 }))))
     } else { // large doc: fetch page 1 + visible window in parallel, reconcile any non-uniform pages after swap
       const pg1 = await doc.getPage(1)
-      if (pvStale(id, myDoc, myTplName) || id !== pvMetaGen) { try { doc.destroy() } catch (e) {} return }
+      if (pvStale(id, myDoc, myTplName) || id !== pvMetaGen) { closePdf(doc); return }
       const v1 = pg1.getViewport({ scale: 1 })
       pvPageSize = v1
       pvModeApply()
@@ -822,7 +822,7 @@ async function renderNow(id) {
       }
       needsReconcile = true
     }
-    if (pvStale(id, myDoc, myTplName) || id !== pvMetaGen) { try { doc.destroy() } catch (e) {} return }
+    if (pvStale(id, myDoc, myTplName) || id !== pvMetaGen) { closePdf(doc); return }
     pvPageSize = sizes[0]
     pvModeApply() // width/page zoom follows current layout
     const nextTexts = Array.from({ length: n }, () => []) // dense: sync math indexes by page; built off-screen so live sync stays valid during pre-draw
@@ -850,7 +850,7 @@ async function renderNow(id) {
     for (let k = first; k < preEnd; k++) preBatch.push(pvDraw(nextSlots[k], doc, id, true, false, meta).catch(() => {})) // parallel pre-draw: visible pages ready before swap
     await Promise.all(preBatch)
     const preDrawMs = pNow() - tPreDraw
-    if (pvStale(id, myDoc, myTplName) || id !== pvMetaGen) { try { doc.destroy() } catch (e) {} return } // template/closed view or newer page state: never swap a stale render in
+    if (pvStale(id, myDoc, myTplName) || id !== pvMetaGen) { closePdf(doc); return } // template/closed view or newer page state: never swap a stale render in
     const tSwap = pNow()
     const anchor = pvAnchorRead(preview) // at swap time: the awaits above take seconds, an early anchor goes stale
     shownN = id // a compiled result newer than the screen wins, even when another render is still queued
@@ -858,7 +858,7 @@ async function renderNow(id) {
     paperShown(job.id, new Map([['', main], ...pvSourceTexts(pf.inputs)]))
     pvSlots = nextSlots; pvTexts = nextTexts; pvTextDone = nextTextDone; pvLinks = nextLinks; pvImgs = nextImgs
     preview.replaceChildren(...pvSlots)
-    try { oldPdf?.destroy() } catch (e) {} // only the document that was really on screen may be released here
+    closePdf(oldPdf) // only the document that was really on screen may be released here
     oldPdf = doc
     pvAnchorBack(preview, anchor)
     if (settled) { scrollApplyPreview(); pvReadyDoc = myDoc } // first render of a reopened doc: back to its saved page + offset
@@ -881,7 +881,7 @@ async function renderNow(id) {
     })
     return true
   } catch (e) {
-    if (doc && doc !== oldPdf) { try { doc.destroy() } catch (e2) {} } // failed before the swap: never leave an unshown document alive
+    if (doc && doc !== oldPdf) closePdf(doc) // failed before the swap: never leave an unshown document alive
     if (!doc && typeof pvPdfWorker !== 'undefined' && pvPdfWorker && pvPdfWorker.destroyed) pvPdfWorker = null
     if (!pvStale(id, myDoc, myTplName) && id >= pvMetaGen) { // error: keep last render, red lines, never wrong empty text
       if (id !== renderN || window.__pvQueued) return
@@ -1076,7 +1076,7 @@ function pvFontsMissing(tc, page) { // an undrawn page whose fonts are unknown y
   }
   return false
 }
-function pvFontName(page, fn) { // embedded base font name: the only honest way to tell math from body text (NewCMMath, STIXTwoMath, …)
+function pvFontName(page, fn) { // embedded base font name (needs fontExtraProperties): the only honest way to tell math from body text (NewCMMath, STIXTwoMath, …)
   if (!fn) return ''
   try { const f = page.commonObjs.get(fn); return String((f && f.name) || '') } catch (e) { return '' }
 }
@@ -1102,11 +1102,18 @@ function pvImgSig(page, id) { // decoded pixels sampled into a short identity: a
   for (let i = 0; i < d.length; i += step) h = Math.imul(h ^ d[i], 16777619)
   return head + ':' + d.length + ':' + (h >>> 0).toString(36)
 }
+function pvImgReady(page, id) { // pdf.js may send an image after the operator list that names it
+  return new Promise(done => {
+    const late = setTimeout(done, 3000), ready = () => { clearTimeout(late); done() } // never sent: the box counts without its fingerprint
+    try { (id.startsWith('g_') ? page.commonObjs : page.objs).get(id, ready, ready) } catch (e) { ready() }
+  })
+}
 async function pvPageImgs(page, v) { // image boxes from the content stream: images have no text and no annotation to guess from
   const OPS = window.pdfjsLib && pdfjsLib.OPS
   if (!OPS) return []
   let list
   try { list = await page.getOperatorList() } catch (e) { return [] } // broken content stream: no anchors, never throw into the render
+  await Promise.all(list.fnArray.map((op, i) => { const id = op === OPS.paintImageXObject && list.argsArray[i][0]; return typeof id === 'string' && pvImgReady(page, id) }))
   const out = [], stack = []
   let ctm = [1, 0, 0, 1, 0, 0]
   const box = m => { // unit square under the current matrix -> viewport box (rotation and scale included)
@@ -1126,10 +1133,10 @@ async function pvPageImgs(page, v) { // image boxes from the content stream: ima
     const op = list.fnArray[i], a = list.argsArray[i]
     if (op === OPS.save) stack.push(ctm)
     else if (op === OPS.restore) { if (stack.length) ctm = stack.pop() }
-    else if (op === OPS.transform) { if (Array.isArray(a) && a.length >= 6) ctm = pvMat(ctm, a) }
-    else if (op === OPS.paintFormXObjectBegin) { stack.push(ctm); if (a && Array.isArray(a[0]) && a[0].length >= 6) ctm = pvMat(ctm, a[0]) }
+    else if (op === OPS.transform) { if (a?.length >= 6) ctm = pvMat(ctm, a) }
+    else if (op === OPS.paintFormXObjectBegin) { stack.push(ctm); if (a?.[0]?.length >= 6) ctm = pvMat(ctm, a[0]) }
     else if (op === OPS.paintFormXObjectEnd) { if (stack.length) ctm = stack.pop() }
-    else if (op === OPS.paintImageXObject || op === OPS.paintJpegXObject || op === OPS.paintInlineImageXObject || op === OPS.paintImageMaskXObject) add(a && a[0], ctm)
+    else if (op === OPS.paintImageXObject || op === OPS.paintInlineImageXObject || op === OPS.paintImageMaskXObject) add(a && a[0], ctm)
   }
   return out
 }
@@ -1178,7 +1185,7 @@ async function pvPageLinks(doc, page, v) { // annotation layer: external URLs an
   const pending = []
   for (const a of anns) {
     if (!a || a.subtype !== 'Link' || !a.rect) continue
-    const r = v.convertToViewportRectangle(a.rect)
+    const r = [...v.convertToViewportPoint(a.rect[0], a.rect[1]), ...v.convertToViewportPoint(a.rect[2], a.rect[3])]
     const box = { x0: Math.min(r[0], r[2]), y0: Math.min(r[1], r[3]), x1: Math.max(r[0], r[2]), y1: Math.max(r[1], r[3]), vw: v.width, vh: v.height }
     if (box.x1 - box.x0 < 1 || box.y1 - box.y0 < 1) continue // invisible/degenerate: never a click target
     const url = a.url || a.unsafeUrl || ''
@@ -1814,8 +1821,8 @@ async function renderDirect(id, preview) { // fallback: no worker (exotic browse
     } finally { release() }
     if (pvStale(id, myDoc, myTplName)) return // stale: skip wasted pdfjs work
     const pw = typeof pvEnsurePdfWorker === 'function' ? pvEnsurePdfWorker() : null
-    doc = await pdfjsLib.getDocument(pw ? { data: cmp.result, worker: pw } : { data: cmp.result }).promise
-    if (pvStale(id, myDoc, myTplName)) { doc.destroy(); return }
+    doc = await openPdf({ data: cmp.result, fontExtraProperties: true, ...pw && { worker: pw } }).promise
+    if (pvStale(id, myDoc, myTplName)) { closePdf(doc); return }
     const pages = [], texts = [], imgs = [] // double buffer: old pages stay visible until all new ones are ready (no flicker/scroll jump)
     pvImgNeed = pvHasImages() ? 1 : 0
     for (let p = 1; p <= doc.numPages; p++) {
@@ -1827,20 +1834,20 @@ async function renderDirect(id, preview) { // fallback: no worker (exotic browse
       await page.render({ canvasContext: c.getContext('2d'), viewport: v }).promise
       sizeCanvas(c) // CSS width only, not canvas.width
       const tc = await page.getTextContent() // click anchors: each visible word knows its spot
-      if (pvStale(id, myDoc, myTplName)) { try { doc.destroy() } catch (e) {} return }
+      if (pvStale(id, myDoc, myTplName)) { closePdf(doc); return }
       texts.push(pvBoxes(tc, v, page))
       imgs.push(pvImgNeed ? await pvPageImgs(page, v) : [])
       pages.push(c)
     }
-    if (pvStale(id, myDoc, myTplName)) { try { doc.destroy() } catch (e) {} return }
+    if (pvStale(id, myDoc, myTplName)) { closePdf(doc); return }
     pvModeApply() // width/page zoom follows the fallback layout too
     for (const c of pages) sizeCanvas(c) // pvZoom just changed above: resize the new pages, not the old ones in the DOM
-    if (pvStale(id, myDoc, myTplName)) { try { doc.destroy() } catch (e) {} return } // template/closed view: never swap a stale render in
+    if (pvStale(id, myDoc, myTplName)) { closePdf(doc); return } // template/closed view: never swap a stale render in
     const st = preview.scrollTop // read at swap time: follow-scroll during render is kept
-    if (!pvMetaClaim(id)) { try { doc.destroy() } catch (e) {} return } // an older fallback run that finishes late must never take the page state back from a newer one
+    if (!pvMetaClaim(id)) { closePdf(doc); return } // an older fallback run that finishes late must never take the page state back from a newer one
     shownN = id
     preview.replaceChildren(...pages)
-    try { oldPdf?.destroy() } catch (e) {} // only the document that was really on screen may be released here
+    closePdf(oldPdf) // only the document that was really on screen may be released here
     oldPdf = doc
     pvTexts = texts
     pvLinks = texts.map(() => []) // fallback: no annotation overlay (bare canvases)
@@ -1855,7 +1862,7 @@ async function renderDirect(id, preview) { // fallback: no worker (exotic browse
     lastInfra = false
     return true
   } catch (e) {
-    if (doc && doc !== oldPdf) { try { doc.destroy() } catch (e2) {} } // failed before the swap: never leave an unshown document alive
+    if (doc && doc !== oldPdf) closePdf(doc) // failed before the swap: never leave an unshown document alive
     if (!pvStale(id, myDoc, myTplName) && id >= pvMetaGen) { // error: keep last render, red lines, never wrong empty text
       const diags = cmp?.diagnostics || e.diags || await errDiags()
       if (pvStale(id, myDoc, myTplName) || id < pvMetaGen || id !== renderN || window.__pvQueued) return

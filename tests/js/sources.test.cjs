@@ -44,7 +44,7 @@ function setupText() {
   vm.runInContext(slice(read('paste-table.js'), 'function typstCellText', '\n}') + '\n}\n' + slice(read('cite-lookup.js'), 'const citeArxiv', 'async function citeProjectTexts') +
     slice(read('source-cite.js'), 'const srcPlainKey', 'const srcTouched') + slice(read('source-cite.js'), 'function srcCiteAt', 'function openCitedSource') +
     slice(read('source-select.js'), 'const SRC_HYPHEN_FIRST', 'function srcPicked') + slice(read('source-pdf.js'), 'function srcPageLabels', 'function layoutSourcePages') +
-    slice(read('source-files.js'), 'function srcGroups', 'const srcFacts') + slice(read('source-files.js'), 'function srcIdOfText', 'const srcPdfOptions') + slice(read('source-files.js'), 'function srcPdfTitle', 'async function newSourceEntry') + slice(read('source-marks.js'), 'function srcLocate', '// --- On the page') +
+    slice(read('source-files.js'), 'function srcGroups', 'const srcFacts') + slice(read('source-files.js'), 'function srcIdOfText', 'async function readPdfStart') + slice(read('source-files.js'), 'function srcPdfTitle', 'async function newSourceEntry') + slice(read('source-marks.js'), 'function srcLocate', '// --- On the page') +
     ';Object.assign(globalThis, { srcQuoteClean, srcTextLang, srcCountedLabels })', c)
   return c
 }
