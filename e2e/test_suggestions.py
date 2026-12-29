@@ -225,3 +225,14 @@ def test_the_first_comment_and_the_reply_line_stay_in_view(page):
     field.press('Enter')
     expect(last).to_contain_text('The newest one')
     wait_until(page, lambda: shown(last) and shown(first) and shown(field), 'the reply that was just sent')
+
+    def between(item):  # neither behind the first comment nor behind the reply line
+        a, top, end = item.bounding_box(), card.locator('.thTop').bounding_box(), card.locator('.rr').bounding_box()
+        return a['y'] >= top['y'] + top['height'] - 1 and a['y'] + a['height'] <= end['y'] + 1
+
+    edit = card.locator('.commentEdit')
+    for n in (12, 4):  # the last one, which opens towards the reply line, and one further up
+        card.locator('.rp').nth(n).locator('button[title="Edit"]').evaluate('b => b.click()')
+        wait_until(page, lambda: between(edit), 'the whole field with its buttons')
+    edit.locator('#commentEdit').fill('A much longer text. ' * 12)
+    wait_until(page, lambda: between(edit), 'the grown field with its buttons')

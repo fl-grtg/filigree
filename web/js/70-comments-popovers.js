@@ -701,6 +701,7 @@ function pinThread(box) { // what everybody answers stays in view above the repl
   const barH = bar && !bar.classList.contains('corner') ? bar.offsetHeight : 0, reply = th?.querySelector(':scope > .rr')?.offsetHeight || 0
   box.style.setProperty('--bar-h', barH + 'px')
   box.classList.toggle('pinTop', !!top && barH + top.offsetHeight + reply <= box.clientHeight * .7)
+  box.style.scrollPadding = `${barH + (box.classList.contains('pinTop') ? top.offsetHeight : 0) + 8}px 0 ${reply + 8}px`
   for (const list of [box, top && top.querySelector(':scope > .tx')]) if (list) { // a fade says that there is more to scroll to
     list.onscroll = () => {
       list.classList.toggle('moreAbove', list.scrollTop > 1)
@@ -1009,6 +1010,9 @@ function editInPlace(body, value, save) { // the words turn into a field where t
   body.replaceWith(box)
   if (popAnchor != null) movePop()
   inp.focus(); getSelection().selectAllChildren(inp); getSelection().collapseToEnd()
+  const reveal = () => { if (!box.closest('.pinTop > .th > .thTop')) box.scrollIntoView({ block: 'nearest' }) } // with Save and Cancel, between the parts that stay in view
+  inp.addEventListener('input', reveal) // it grows with the text
+  reveal()
 }
 function commentProposal() { // the session that collects comment changes: a draft, or the author's own open proposal
   const s = window.changeSession
