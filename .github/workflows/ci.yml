@@ -25,9 +25,10 @@ jobs:
           cache-dependency-glob: "requirements*.txt"
       - run: uv pip install --system -r requirements.txt -r requirements-dev.txt
       - run: uv pip check --system
-      - name: Install Typst 0.15.1
+      - name: Install the Typst version of the Dockerfile
         run: |
-          curl -fsSL --retry 3 -o /tmp/typst.tar.xz https://github.com/typst/typst/releases/download/v0.15.1/typst-x86_64-unknown-linux-musl.tar.xz
+          v=$(sed -n 's/^ENV TYPST_VERSION=\([^ ]*\).*/\1/p' Dockerfile)
+          curl -fsSL --retry 3 -o /tmp/typst.tar.xz https://github.com/typst/typst/releases/download/v$v/typst-x86_64-unknown-linux-musl.tar.xz
           tar -xJf /tmp/typst.tar.xz -C /tmp
           sudo install /tmp/typst-x86_64-unknown-linux-musl/typst /usr/local/bin/typst
           typst --version
@@ -178,10 +179,11 @@ jobs:
           enable-cache: true
           cache-dependency-glob: "requirements*.txt"
       - run: uv pip install --system -r requirements.txt -r requirements-e2e.txt
-      - name: Install Typst 0.15.1, build the page and install Chromium
+      - name: Install Typst, build the page and install Chromium
         run: |
+          v=$(sed -n 's/^ENV TYPST_VERSION=\([^ ]*\).*/\1/p' Dockerfile)
           (
-            curl -fsSL --retry 3 -o /tmp/typst.tar.xz https://github.com/typst/typst/releases/download/v0.15.1/typst-x86_64-unknown-linux-musl.tar.xz
+            curl -fsSL --retry 3 -o /tmp/typst.tar.xz https://github.com/typst/typst/releases/download/v$v/typst-x86_64-unknown-linux-musl.tar.xz
             tar -xJf /tmp/typst.tar.xz -C /tmp
             sudo install /tmp/typst-x86_64-unknown-linux-musl/typst /usr/local/bin/typst
           ) & typst=$!

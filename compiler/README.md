@@ -26,4 +26,18 @@ Letters without any source (list markers, numbers) have file number `0xffffffff`
 
 ## Updating Typst
 
-Raise the versions in `build.sh` and in `scripts/vendor.py` together, run `build.sh`, then `pytest e2e/test_paper.py`. `install.py` stops with an error if the bundle's glue no longer fits.
+The workflow `typst-compiler` does it: weekly for a new typst.ts release, or by hand with a version. It opens a draft
+pull request, or fails and says why. It never merges. Close and reopen that pull request to start the CI checks, which
+GitHub does not do for pull requests opened by a workflow.
+
+By hand, in this order:
+
+```bash
+python scripts/bump_typst.py bump <typst.ts version>  # every pinned version, Typst CLI included
+python scripts/vendor.py --typst                      # the published bundle and renderer
+compiler/build.sh <work folder>                       # this compiler
+pytest tests/test_typst_pins.py tests/test_compiler.py e2e/test_paper.py
+```
+
+The preview compiler and the Typst CLI must have the same Typst version; `tests/test_typst_pins.py` checks that and
+every other pin. Only `0.8.0-rc3` is let through: it has Typst 0.15.0 next to the 0.15.1 CLI.

@@ -18,9 +18,7 @@ index a672ab1..18558e3 100644
              _ => return Err(error_once!("Unsupported fmt", fmt: fmt).into()),
          };
          w.get_artifact(fmt, diagnostics_format)
-@@ -424,6 +426,10 @@ impl TypstCompileWorld {
-             #[cfg(feature = "pdf")]
-             1 => PdfExport::run(&self.graph, &doc, &ExportPdfTask::default())?,
+@@ -426,3 +428,7 @@
              2 => Bytes::new([]),
 +            3 => Bytes::new(glyph_map::glyph_map(
 +                &self.graph.snap.world,
@@ -28,4 +26,3 @@ index a672ab1..18558e3 100644
 +            )),
              _ => {
                  let _ = doc;
-                 return Err(error_once!("Unsupported fmt", format: fmt).into());

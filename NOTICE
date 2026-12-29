@@ -28,7 +28,7 @@ Third-party components:
 
 6. @myriaddreamin/typst-all-in-one.ts 0.8.0-rc3 - Apache-2.0
    Typst compiler and renderer (WASM), bundles Typst 0.15.1 (= CLI).
-   RC chosen deliberately: latest stable (0.7.0) still bundles Typst 0.14.2.
+   A release candidate on purpose, for the CLI's Typst version.
 
 7. @myriaddreamin/typst-ts-web-compiler 0.8.0-rc3 - Apache-2.0
    Typst compiler WASM with an added glyph map, self-hosted in vendor/.
