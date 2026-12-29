@@ -1,72 +1,71 @@
 ---
 name: typst-editor
-description: Work on the user's self-hosted Typst projects through MCP (ls, read, write, edit, move, delete, search, render, export, upload, comment, propose, inbox, capabilities, diff, history, snapshot, restore, review, merge, suggestion, fonts, library, git, share, zotero, sources, source_edit). Use for any document or project file in the typst-editor server.
+description: Writes, edits and reviews documents in the user's self-hosted Typst editor through its MCP server. Covers theses, papers, reports, slides and .typ files; chapters, figures, citations, bibliographies, source PDFs and Zotero; proofreading, comments and proposals; versions; PDF, Word and LaTeX export; Word, LaTeX and Markdown import. Use when the user mentions their thesis, paper, report, bibliography or a Typst project, asks to proofread, cite, restructure or export it, or names the typst-editor server.
 ---
 
 # Typst Editor (MCP)
 
-The server describes its tools itself; this file only holds the workflow and the rules.
-Tool errors are JSON `{code, message, hint, ...}`; a 200 does not mean success.
+The tools of the `typst-editor` server describe their own parameters. This file holds what they do not say: the order of work and the rules.
 
-## Setup
+Not connected? Ask the user for the server address and an API key (Settings → API keys), register `<server>/mcp` as a Streamable HTTP MCP server with the header `Authorization: Bearer tpe_...`, and check with `ls("/")`. Keep the key out of committed files.
 
-If the server is not connected yet: ask the user for the server address (as reachable from where you run) and an API key (Settings → API keys), then register `<server>/mcp` as a Streamable HTTP MCP server in your own client with the header `Authorization: Bearer tpe_...`. Find out how your client does that; keep the key out of committed files. Check with `ls("/")`.
+## Writing rules
 
-## Model
+- Keep the author's voice, language and terms. Change only what was asked; mention other problems instead of fixing them.
+- Never invent a source, quote, page or number. Cite only entries of the project, and quote only what you read in the PDF.
+- Write Typst, not LaTeX or Markdown: `= Heading`, `*bold*`, `_italic_`, `$x^2$`, `@key`, `<label>`.
+- Report what you changed, and where you were unsure.
 
-- Each project is **one file tree** of folders, documents and files. A document is `/{Project}/{folder}/{Title}` and **is its title** (a trailing `.typ` is accepted when no file has that name); there is no main.typ. Everything else is a file at its path: `/P/Chapters/part.typ`, `/P/img/logo.png`, `/P/refs.bib`. A new path with a suffix creates a file, without one a document.
-- Quoted paths in Typst are **relative to the folder** of the document or `.typ` file that contains them: a document in `Chapters/` reads `#include "part.typ"` from `/P/Chapters/part.typ` and `#image("../img/logo.png")` from `/P/img/logo.png`; `"/img/logo.png"` starts at the project root. Documents cannot be included; `outline` shows what each import resolves to.
-- Proposals sit under `/P/.proposals/`, private templates under `/.templates/`, deleted things under `/.trash/`. Other people's projects are `Title@owner`.
-- Copy paths from `ls`/`search`, never guess. `version` (from `read`) is a content hash of the live text.
+## Paths
+
+- A document is `/Project/Folder/Title` and has no suffix; everything else is a file with one (`/P/refs.bib`, `/P/Chapters/one.typ`). Copy paths from `ls` or `search`, never guess.
+- Quoted paths in Typst start at the folder of the text that contains them, `"/img/a.png"` at the project root.
+- Only `.typ` files can be included, documents cannot. `move` changes one into the other and rewrites references.
 
 ## Loop
 
-`ls` → `read(outline=true)` → `edit` / `write` → `render` (errors) → `render(pages="1-3")` to look → `export`.
+1. `capabilities(project)`: may you write live, or only propose?
+2. `read(path, outline="only")`, then only the part you need with `offset` and `limit`. In a long document, `search(query, path)` lists every matching line.
+3. `edit` with exact text, all changes of one text in one call, and `check=<document>` to compile it. `write` is for new texts; replacing one needs `base_version`.
+4. Fix every error (`render` shows them again), then look at the changed pages: `render(pages="3-4")`.
+5. `export` gives a link for curl. `upload` takes local files; with `convert` it imports Word, LaTeX or Markdown as a new project.
 
-- `read` shows open comments (id, line, quote). Answer with `comment(reply_to=…)`, close with `comment(id, resolved=true)`.
-- `edit`: `old` is exact text with 2-3 lines of context; all edits of one call apply atomically. Prefer `edit` over `write`.
-- `write` over an existing text needs `base_version` (or `force=true`). Binary files: `content_base64`, or `upload` (one-time curl link) above ~100 KB. `copy_from` copies server-side.
-- `move` renames/moves documents, files, folders (paths end with `/`), projects; quoted references keep reaching their files (also for moved folders and documents moved to another folder; `updated_references` counts the texts changed). A `.typ` file moved to a document path becomes a document (`broken_references` lists texts that still include it); a document moved to a `.typ` path becomes a file.
-- `render` without `pages` is the cheap check; fix every error before looking at images.
-- `export` returns a `url` valid for 5 minutes (curl it) and, when small, `content_base64`; `upload` links work once. Roughly 40 calls per 16 s are allowed.
+## Recipes
 
-## Sources (literature and PDFs)
+**Proofread:** read chapter by chapter → collect the corrections → hand them in as one `propose(project, ops, title)`, also with direct rights, so the author can decide on each. Use `comment` with a `quote` for questions of content.
 
-The `.bib` files hold the entries; PDFs and notes hang on them. Everything goes by citation key (or PDF id).
+**Work through comments:** `read` returns the open ones with line and quote → `edit` → `comment(reply_to=…)` says what changed → `comment(id, resolved=true)` only if it is settled.
 
-- Find: `sources(action="find", query=…, filters={…})` → `source_edit(project, action="add", query=<id or DOI>)` writes the entry and fetches the free PDF. Cite with the returned `cite`.
-- Read: `sources(project)` lists; `action="text"` with `query` finds a passage and its page, with `pages="3-5"` reads; `action="pages"` shows figures, tables and scans; `action="download"` gives a link.
-- PDFs: `source_edit(action="upload_pdf")` returns a one-time curl link, without `source` it makes a new source; also `get_pdf`, `assign_pdf`, `remove_pdf`.
-- Notes: `source_edit(action="note", source, quote, note)` marks a passage of one page, quoted exactly as `text` shows it.
-- Without direct rights `add`, `rename` and `remove` become a proposal by themselves. `package=<id>` puts them and `note` into your open proposal; `sources(project, package=<id>)` shows its entries and notes. A reviewer takes one note with `action="accept_note"`, or all with `merge`. PDFs, `move` and `copy` need direct rights.
-- `comment` works on `.bib` and `.typ` files too, for example at the line of an entry.
-- `source_edit(action="rename", source, to="newkey")` changes the citation key and every citation of it; with `title` it changes the title. Do not rename keys by hand.
-- `source_edit(action="move" or "copy", source, to="other.bib" or "/Other project")`; `copy` without `to` duplicates under a new key. Another project gets its own copy of the PDF with your notes.
-- A `.bib` you write or edit must be valid for Typst, else `bib_invalid` names the line; a file that is broken already may be repaired step by step.
-- `remove` returns a `trash_id` for `restore`. Quote only what you read in the PDF, with its page: `@key[p. 4]` (use `label`, the printed page number).
+**Back a claim with a source:** `sources(project, action="text", query=…)` searches the project's PDFs → if nothing fits, `sources(action="find")` and `source_edit(action="add")` → read the passage (`action="text"` with `source` and `pages`) → cite as `@key[p. 4]` with the printed page number (`label`). No PDF? Say that you did not read it.
 
-## Proposals
+**Restructure:** `snapshot` first → `move` chapters, never delete and rewrite them → check that all labels and citations still resolve.
 
-Check `capabilities(project)` first. Direct editors write live, including in shared projects. Reviewer keys and legacy proposal modes submit changes instead. Use `propose` explicitly for review even with direct rights.
+## Sources
 
-- Send related changes as **one package**: `propose(project, ops=[…], title)`, or pass `package=<id>` to every following call. Never one package per line.
-- Correct a package by adding to it, or remove it: `delete("/P/.proposals/<id>")`. Your own comments go with `comment(id, delete=true)`.
-- Use the returned `package` ID with `ls`, `read`, `search`, `render`, `export` and subsequent edits. `render(package=[...])` previews compatibility. Fork with `propose(from_package=..., base_revision=..., ops=...)`.
-- Inspect `diff(path, after="package:...")`, then `review` a revision. Only when asked to accept it: `merge(dry_run=true, render_path=...)`, check the preview, then `merge` the same revision and selection. Use `suggestion` for standalone inline suggestions.
-- `history` lists versions. Use `snapshot` to save, `snapshot=<project version>` to inspect, `restore` for a recovery proposal. Document versions use `read(version=...)`.
-- `fonts` lists installed families. `library` previews a dependency copy before applying. `zotero` can retrieve bibliography data for proposals; cite/link/sync write live. `git` manages the project mirror and `share` manages membership and invites. Never push, invite or sync as a side effect of a preview.
+- Entries live in `.bib` files; PDFs, notes and reading status hang on them. `sources` reads, `source_edit` changes; a source is named by its citation key or PDF id.
+- Change a citation key with `source_edit(action="rename", to=…)`, never by hand: every citation follows.
+- Look at figures, tables and scans with `action="pages"`.
+- `zotero` works on the user's own libraries; its link, cite and sync write live.
+
+## Proposals and versions
+
+- One task is one proposal. Pass its id as `package` to every further call; `ls`, `read`, `search`, `render` and `export` then show the project as proposed. Withdraw your own with `delete("/P/.proposals/<id>")`.
+- Review with `diff(path, after="package:<id>")` and `review`. Accept only when asked: `merge(dry_run=true, render_path=…)`, look, then `merge` the same revision. `suggestion` decides single inline suggestions.
+- `history` lists versions, `restore` brings one back as a proposal.
+- `share`, `git` push and Zotero sync reach other people: only on request. `fonts` lists what is installed, `library` copies a module with its dependencies.
+- `inbox(wait=25)` waits for mentions and review results; `ack` only what is done.
 
 ## Errors
 
+Errors are JSON `{code, message, hint, …}`; follow `hint`.
+
 | code | do |
 | --- | --- |
+| `anchor_gone` | compare with `closest`, or `read` again |
 | `anchor_ambiguous` | add context from `candidates`, or `all=true` |
-| `anchor_gone` | `read` again; `closest` points at the likely line |
-| `bib_invalid` | nothing was saved; fix the named line of your BibTeX and send it again |
-| `stale_version` | `read` again, redo the change |
-| `compile_error` | fix `diagnostics` (path, line, col), `render` again |
-| `forbidden` | ask the human for a stronger key or a project share |
-| `rate_limited` / `busy` | wait `retry_after`, retry once |
-| `too_large` | text ≤ 1 MB, files ≤ 10 MB; use `upload` |
-
-`inbox(wait=25)` waits for mentions, replies and review results. Use `@[Agent name](owner)` for unambiguous mentions. Only `ack` handled items.
+| `stale_version` | `read` again and redo the change; do not use `force` |
+| `compile_error` | fix `diagnostics`, `render` again |
+| `bib_invalid` | nothing was saved; fix the named line |
+| `forbidden` | ask the user for a stronger key or a share |
+| `rate_limited`, `busy` | wait `retry_after` seconds, retry once |
+| `too_large` | text up to 1 MB, files up to 10 MB with `upload` |

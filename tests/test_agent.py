@@ -7,7 +7,7 @@ import shutil
 import pytest
 from conftest import login, register_user
 
-from backend import mcp_fs, sync
+from backend import convert, mcp_fs, pandoc, render, sync
 from backend.services import file_rooms, project_files
 
 
@@ -234,7 +234,8 @@ def test_export_and_upload_links(solo):
     c, pid, a = solo
     doc(c, pid, "Notes", "text\n")
     a("write", path="/Report/data.bin", content_base64=base64.b64encode(b"\x00\x01\x02").decode())
-    exp = a("export", path="/Report/data.bin")
+    assert "content_base64" not in a("export", path="/Report/data.bin")
+    exp = a("export", path="/Report/data.bin", inline=True)
     assert base64.b64decode(exp["content_base64"]) == b"\x00\x01\x02"
     got = c.get(exp["url"].replace("http://testserver", ""))
     assert got.status_code == 200 and got.content == b"\x00\x01\x02"
@@ -377,3 +378,78 @@ def test_a_file_edit_leaves_the_event_loop_free_and_survives_a_save_in_between(c
         assert project_files.read(pid, "a.typ") == b"ganz neu\n"
     finally:
         sync._unpin(r)
+
+
+def test_outline_alone_for_documents_and_typ_files(solo):
+    c, pid, a = solo
+    text = "= Start <start>\n#let x = 1\nLong text\n== Part\n"
+    doc(c, pid, "Main", text)
+    a("write", path="/Report/Chapters/one.typ", content=text + '#image("a.png")\n')
+    for path in ("/Report/Main", "/Report/Chapters/one.typ"):
+        got = a("read", path=path, outline="only")
+        assert "content" not in got and got["version"] and got["total_lines"] >= 4
+        assert [(h["line"], h["level"], h["text"]) for h in got["outline"]["headings"]] == [(1, 1, "Start"), (4, 2, "Part")]
+        assert got["outline"]["labels"] == [{"line": 1, "label": "start"}]
+        assert a("read", path=path, outline=True, offset=3, limit=1)["content"] == "Long text"
+
+
+def test_search_lists_every_matching_line(solo):
+    c, pid, a = solo
+    doc(c, pid, "Main", "one needle\n\nother\nTwo Needles needle\n" + "x" * 500 + " needle end\n")
+    a("write", path="/Report/many.typ", content="needle\n" * 300)
+    hits = {h["path"]: h for h in a("search", query="needle")["hits"]}
+    main = hits["/Report/Main"]
+    assert (main["line"], main["snippet"]) == (1, "one needle")
+    assert [m["line"] for m in main["more"]] == [4, 5]
+    assert "needle end" in main["more"][1]["snippet"] and len(main["more"][1]["snippet"]) < 170  # the part of a long line that matches
+    assert len(hits["/Report/many.typ"]["more"]) == mcp_fs.LINES_PER_FILE
+    assert len(a("search", query="needle", path="/Report/many.typ")["hits"][0]["more"]) == mcp_fs.LINES_MAX
+
+
+def test_failed_edits_name_the_line_in_a_short_answer(solo):
+    c, pid, a = solo
+    long = "The first sentence of a paragraph is here. " * 40 + "The harvest was poor in that year, as the letters show. " + "More text follows after it. " * 40
+    doc(c, pid, "Main", f"= Title\n\n{long}\n\nEnd\n{long}\n")
+    typo = a.fail("edit", path="/Report/Main", edits=[{"old": "The harvest was por in that year, as the leters show.", "new": "x"}])
+    assert typo["closest"]["line"] == 3 and "The harvest was poor in that year, as the letters show." in typo["closest"]["text"]
+    second = a.fail("edit", path="/Report/Main", edits=[{"old": "= Title\n\nEnde", "new": "x"}])
+    assert second["closest"] == {"line": 5, "text": "End"}  # the quoted line that is wrong, not the first one
+    twice = a.fail("edit", path="/Report/Main", edits=[{"old": "The harvest was poor", "new": "x"}])
+    assert [m["line"] for m in twice["candidates"]] == [3, 6] and all("The harvest was poor" in m["context"] for m in twice["candidates"])
+    assert len(json.dumps(twice)) < 2000
+
+
+@pytest.mark.skipif(not shutil.which("typst"), reason="needs the Typst CLI")
+def test_edit_can_compile_a_document_afterwards(solo):
+    c, pid, a = solo
+    doc(c, pid, "Main", '#include "part.typ"\n')
+    a("write", path="/Report/part.typ", content="Hello\n")
+    ok = a("edit", path="/Report/part.typ", edits=[{"old": "Hello", "new": "Hi"}], check="/Report/Main")
+    assert ok["replaced"] == 1 and ok["check"]["ok"] and ok["check"]["pages"] == 1
+    bad = a("edit", path="/Report/part.typ", edits=[{"old": "Hi", "new": "#nope"}], check="/Report/Main")
+    assert bad["replaced"] == 1 and not bad["check"]["ok"] and bad["check"]["diagnostics"][0]["file"] == "/Report/part.typ"
+    assert a("edit", path="/Report/part.typ", edits=[{"old": "#nope", "new": "Hi"}], check="/Report/Gone")["check"]["code"] == "not_found"
+    rev = make_agent(c, role="reviewer", name="rev")
+    proposed = rev("edit", path="/Report/part.typ", edits=[{"old": "Hi", "new": "#nope"}], check="/Report/Main")
+    assert proposed["proposal"] and not proposed["check"]["ok"]  # compiled as the proposal has it
+    assert a("render", path="/Report/Main")["ok"]
+
+
+def test_import_makes_a_project_from_a_local_file(solo, monkeypatch):
+    c, pid, a = solo
+    asked = []
+
+    def convert_file(kind, data, info):
+        asked.append((kind, data))
+        return {"text": "= Thesis", "images": [], "bibliography": "", "issues": {"comment": 2}}
+    monkeypatch.setattr(pandoc, "command", lambda: ["pandoc"])
+    monkeypatch.setattr(convert, "convert", convert_file)
+    monkeypatch.setattr(render, "TYPST_SOCKET", None)
+    monkeypatch.setattr(render, "check_source", lambda text, files: {"pages": 1})
+    url = a("upload", path="/Thesis", convert="docx")["url"].replace("http://testserver", "")
+    done = c.put(url, content=b"PK word").json()
+    assert asked == [("docx", b"PK word")] and done["project"] == "/Thesis" and done["issues"] == [{"code": "comment", "count": 2}]
+    assert a("read", path=done["document"])["content"] == "= Thesis"
+    assert c.put(url, content=b"PK word").status_code == 404
+    assert a.fail("upload", path="/Report", convert="docx")["code"] == "bad_path"
+    assert make_agent(c, role="reviewer", name="rev").fail("upload", path="/New", convert="docx")["code"] == "forbidden"

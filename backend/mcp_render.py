@@ -7,7 +7,8 @@ import mimetypes
 
 from fastapi import HTTPException
 
-from backend import render
+from backend import pandoc, render
+from backend.constants import MAX_REQUEST_BYTES
 from backend.mcp_fs import Ctx, err, fake_request, need_write, read_bytes, resolve, version
 from backend.mcp_view import View
 from backend.routers import projects, transfer
@@ -97,7 +98,18 @@ def _link(req_base: str, token: str) -> str:
     return f"{req_base}/api/transfer/{token}"
 
 
-async def export(ctx: Ctx, path: str, base: str, format: str = "pdf", pdf_standard: str = "none", pages: str = "", ppi: int = 0, view=None) -> dict:
+async def check(ctx: Ctx, path: str, package: str = "") -> dict:
+    """The outcome of a compile after an edit. The edit is saved already, so nothing here fails the call."""
+    try:
+        view = await asyncio.to_thread(View, ctx, path, package) if package else None
+        done = await render_doc(ctx, path, view=view)
+        return {k: done[k] for k in ("path", "ok", "pages", "warnings")}
+    except HTTPException as e:
+        d = e.detail if isinstance(e.detail, dict) else {"message": str(e.detail)}
+        return {"path": path, "ok": False, **({"diagnostics": d["diagnostics"]} if d.get("diagnostics") else {k: d[k] for k in ("code", "message", "hint") if k in d})}
+
+
+async def export(ctx: Ctx, path: str, base: str, format: str = "pdf", pdf_standard: str = "none", pages: str = "", ppi: int = 0, view=None, inline: bool = False) -> dict:
     node = view.resolve(path) if view else resolve(ctx, path)
     issues: list[dict] = []
     if node["kind"] == "doc":
@@ -131,13 +143,21 @@ async def export(ctx: Ctx, path: str, base: str, format: str = "pdf", pdf_standa
            "expires_in": int(transfer.TTL), "hint": f"curl -sS -o '{name}' '<url>'"}
     if issues:
         out["issues"] = issues
-    if len(data) <= INLINE_MAX:
+    if inline and len(data) <= INLINE_MAX:
         out["content_base64"] = base64.b64encode(data).decode()
     return out
 
 
-async def upload(ctx: Ctx, path: str, base: str, package: str = "") -> dict:
+async def upload(ctx: Ctx, path: str, base: str, package: str = "", convert: str = "", main: str = "") -> dict:
     node = resolve(ctx, path, create=True)
+    if convert:
+        if node["kind"] != "new_project" or package:
+            raise err(400, "bad_path", "convert makes a new project: path is /NewTitle", hint="copy its document and pictures into another project afterwards with write(copy_from)")
+        need_write({"role": ctx.cap})
+        pandoc.command()  # refuses now rather than after the upload
+        url = _link(base, transfer.offer_import(ctx, node["title"], convert, main))
+        return {"path": node["path"], "url": url, "expires_in": int(transfer.TTL), "max_bytes": MAX_REQUEST_BYTES,
+                "hint": f"curl -sS -T <local-file> '{url}'  (one use; answers with the document's path and issues, what to check)"}
     if node["kind"] not in ("doc", "new_doc", "file", "new_file", "template", "new_template"):
         raise err(400, "bad_path", "Upload to a document, file or template path")
     if node.get("fenced"):

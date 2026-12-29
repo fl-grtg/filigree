@@ -5,6 +5,8 @@ Downloads hold the already rendered bytes, uploads are one-shot writes to a path
 """
 from __future__ import annotations
 
+import asyncio
+import io
 import secrets
 import time
 from dataclasses import dataclass
@@ -13,8 +15,8 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request, Response
 
-from backend import deps
-from backend.constants import UPLOAD_MAX
+from backend import db, deps
+from backend.constants import MAX_REQUEST_BYTES, UPLOAD_MAX
 from backend.mcp_fs import Ctx
 
 router = APIRouter()
@@ -34,6 +36,8 @@ class Link:
     mime: str = ""
     data: bytes = b""
     source: dict[str, Any] | None = None  # upload of a source's PDF: what mcp_sources.receive needs
+    convert: str = ""  # upload of a Word, Markdown, LaTeX or ZIP file that becomes the project `name`
+    main: str = ""
 
 
 _links: dict[str, Link] = {}
@@ -66,6 +70,10 @@ def offer_source(ctx: Ctx, source: dict[str, Any]) -> str:
     return _add(Link(ctx, time.monotonic() + TTL, source=source))
 
 
+def offer_import(ctx: Ctx, title: str, kind: str, main: str) -> str:
+    return _add(Link(ctx, time.monotonic() + TTL, path="/" + title, convert=kind, main=main))
+
+
 @router.get("/api/transfer/{token}")
 def download(token: str, req: Request) -> Response:
     deps.limited(req, "file_read")
@@ -89,7 +97,22 @@ async def upload(token: str, req: Request) -> dict:
         return await mcp_sources.receive(link.ctx, link.source, req.stream())
     if not link or not link.path:
         raise HTTPException(404, "Link expired or unknown")
+    if link.convert:
+        return await _import(link, req)
     body = await deps.read_capped_body(req, UPLOAD_MAX)
     import base64
 
     return await mcp_fs.write(link.ctx, link.path, content_base64=base64.b64encode(body).decode(), force=True, package=link.package)
+
+
+async def _import(link: Link, req: Request) -> dict[str, Any]:
+    from backend.services import doc_import
+
+    title = link.path.strip("/")
+    with doc_import.coded():
+        deps.limited(req, "import", key=link.ctx.user)
+        body = await deps.read_capped_body(req, MAX_REQUEST_BYTES)
+        done = await asyncio.to_thread(doc_import.import_file, link.ctx.user, f"{title}.{link.convert}", io.BytesIO(body), title, link.main)
+    with db.tx() as con:
+        d = con.execute("SELECT folder,title FROM docs WHERE id=?", (done["id"],)).fetchone()
+    return {"project": link.path, "document": "/".join(x for x in (link.path, d["folder"], d["title"]) if x), "files": done["files"], "issues": done["issues"]}
