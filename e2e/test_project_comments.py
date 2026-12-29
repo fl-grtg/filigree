@@ -204,3 +204,31 @@ def test_combined_review_filters(page, browser, base_url):
     rows.first.click()
     expect(page.locator("#pop")).to_be_visible()
     expect(page.locator("#scrim")).to_be_hidden()
+
+
+def test_open_card_stands_alone(page):
+    register_api(page, "review_card")
+    api = page.request
+    content = '#table(\n  [#image("a.png")],\n)\n\n== Heading\n'
+    doc = api.post("/api/docs/create", data={"title": "Card", "content": content}).json()["id"]
+    for anchor, quote in ((2, '#image("a.png")'), (5, "Heading")):
+        body = {"anchor": anchor, "text": f"About line {anchor}", "quote": quote, "anchor_quote": quote}
+        assert api.post(f"/api/docs/{doc}/comments", data=body).ok
+    page.goto("/")
+    open_project(page, "Card")
+    page.click("#reviewRail")
+    page.locator("#reviewList .cRow", has_text="About line 5").click()
+    expect(page.locator("#pop")).to_contain_text("About line 5")
+    # The caret goes to the comment without selecting its words: the next key would replace them.
+    page.keyboard.press("Escape")
+    expect(page.locator("#pop")).to_be_hidden()
+    page.keyboard.type("My ")
+    expect(page.locator("#cm .cm-content")).to_contain_text("== My Heading")
+    # A held click paints the signature help before the release opens the card.
+    box = page.locator("#cm .cm-hl", has_text="a.png").last.bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.down()
+    expect(page.locator(".typ-sigHelp")).to_be_visible()
+    page.mouse.up()
+    expect(page.locator("#pop")).to_contain_text("About line 2")
+    expect(page.locator(".typ-sigHelp")).to_have_count(0)
