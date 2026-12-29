@@ -147,6 +147,33 @@ test('outline matching tolerates template numbering and inline markup', () => {
   c.pvOutlineGen = 0 // outline of an older render: no pages it could honestly give
   assert.equal(c.pvOlMatch('Einleitung', 0), -1)
 })
+test('outline numbering comes from the bookmark, whatever pattern Typst applied', () => {
+  const c = outlineCtx({ pvOutline: [{ title: '1.1.1  Gamma', page: 0 }, { title: 'C.A. Zeta', page: 0 }, { title: 'α.1 One', page: 1 }, { title: 'Chapter 2 Methods', page: 2 }, { title: 'A Brief History', page: 2 }] })
+  assert.equal(c.pvOlPrefix(c.pvOutline[0].title, 'Gamma'), '1.1.1')
+  assert.equal(c.pvOlPrefix(c.pvOutline[1].title, 'Zeta'), 'C.A.')
+  assert.equal(c.pvOlPrefix(c.pvOutline[2].title, 'One'), 'α.1')
+  assert.equal(c.pvOlPrefix(c.pvOutline[3].title, 'Methods'), 'Chapter 2')
+  assert.equal(c.pvOlPrefix(c.pvOutline[4].title, 'A Brief History'), '') // a title's own leading word is not numbering
+  assert.equal(c.pvOlPrefix('1 2024 Results', '2024 Results'), '1')
+  assert.equal(c.pvOlPrefix('2 Preliminary Results', 'Results'), null) // another heading that only ends the same
+  assert.equal(c.pvOlPrefix('A Brief History', 'History'), null)
+  assert.equal(c.pvOlPrefix('Appendix B Data', 'Data'), 'Appendix B')
+  assert.equal(c.pvOlPrefix('(iv) Data', 'Data'), '(iv)')
+  assert.equal(c.pvOlPrefix('Plain', 'Other'), null)
+  assert.equal(c.pvOlMatch('One', 2), 2) // Greek numbering matches only by the title suffix
+  assert.equal(c.pvOlMatch('Methods', 3), 3)
+  assert.equal(c.pvOlMatch('Zeta', 1), 1)
+})
+test('the sidebar page follows the printed labels, and stays empty where a page has none', () => {
+  const c = outlineCtx({ pvPageLabels: ['', 'ii', '1', '2'] }) // cover without a number, roman preface, then arabic from 1
+  assert.equal(c.pvPageLabel(0), '')
+  assert.equal(c.pvPageLabel(1), 'ii')
+  assert.equal(c.pvPageLabel(2), '1')
+  const d = outlineCtx({ pvPageLabels: ['1', '5', '6'] }) // #counter(page).update(5)
+  assert.equal(d.pvPageLabel(1), '5')
+  const e = outlineCtx({ pvPageLabels: null }) // no page numbering in the PDF at all: counted pages stay
+  assert.equal(e.pvPageLabel(2), '3')
+})
 test('section interpolation reaches the next heading at the last page', () => {
   const c = vm.createContext({})
   vm.runInContext(code.slice(code.indexOf('function pvPageHint'), code.indexOf('function pvCanvasList')), c)

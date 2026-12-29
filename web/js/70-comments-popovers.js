@@ -422,10 +422,12 @@ function paintOutline() { // collect = lines, click jumps to line; page badge fr
     const text = syncShow(h.title) || h.title.trim() // labels stay in the source, never in the sidebar
     const hit = pvOlMatch(h.title, olAt, true) // badges keep the last outline during a re-render (no flicker)
     if (hit >= 0) olAt = hit + 1
+    const num = hit >= 0 && typeof pvOlPrefix === 'function' ? pvOlPrefix(pvOutline[hit].title, h.title) : null // Typst's own numbering, from the bookmark of the last render
+    const shown = num ? num + ' ' + text : text
     const base = h.level + ':' + text, n = (seen.get(base) || 0) + 1
     seen.set(base, n)
     const key = n > 1 ? base + '#' + n : base
-    if (searching) { if (!searchMatch(text)) continue }
+    if (searching) { if (!searchMatch(shown)) continue }
     else {
       if (h.level <= cut) cut = Infinity
       else continue
@@ -433,9 +435,9 @@ function paintOutline() { // collect = lines, click jumps to line; page badge fr
     const hasKids = !searching && i + 1 < hs.length && hs[i + 1].level > h.level
     const shut = hasKids && olShut.has(key)
     if (shut) cut = h.level
-    const page = hit >= 0 ? pvOutline[hit].page + 1 : 0
-    sigParts.push(`${h.path}:${line}:${h.level}:${hasKids ? 1 : 0}:${shut ? 1 : 0}:${page}:${text}`)
-    rows.push({ h, line, text, key, hasKids, shut, page })
+    const page = hit >= 0 ? (typeof pvPageLabel === 'function' ? pvPageLabel(pvOutline[hit].page) : String(pvOutline[hit].page + 1)) : '' // printed label; '' stays badgeless (no number/numbering: none, or no bookmark at all like outlined: false)
+    sigParts.push(`${h.path}:${line}:${h.level}:${hasKids ? 1 : 0}:${shut ? 1 : 0}:${page}:${shown}`)
+    rows.push({ h, line, text: shown, key, hasKids, shut, page })
   }
   const sig = sigParts.join('\u0001')
   if (sig === olLastSig && box.hasChildNodes()) return // headings unchanged: skip full DOM rebuild on every keystroke

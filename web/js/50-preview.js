@@ -1,6 +1,6 @@
 // --- Typst preview: main file + uploads as shadow files in compiler ---
 let renderN = 0, shownN = 0, pvMetaGen = 0, renderT = 0, oldPdf = null, pvTexts = [] // renderN: newest request, shownN: newest result on screen, pvMetaGen: render that owns the page state (text anchors below)
-let pvLinks = [], pvOutline = [], pvOutlineGen = -1 // PDF layer: link boxes per page (viewport units) + outline with resolved pages + render generation it belongs to
+let pvLinks = [], pvOutline = [], pvOutlineGen = -1, pvPageLabels = null // PDF layer: link boxes per page (viewport units) + outline with resolved pages + printed page labels (null: the PDF carries none)
 let pvImgs = [], pvImgNeed = 0 // image boxes per page (operator list), only filled when the document actually draws images
 // Printed text on the preview (js/features/paper*.js). Declared here because opening a document needs it before those files ran.
 let paperJob = null, paperOld = null // { id, sources, main, P } on screen; the model the selection was made on
@@ -1422,9 +1422,9 @@ function pvGotoTarget(target) { // internal jump: destination page, refined by i
 }
 async function pvLoadOutline(doc, id) { // bookmarks with pages: parallel batched destination resolution
   const t0 = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now()
-  let root = []
+  let root = [], labels = null
   const gone = () => id < shownN || (id !== pvMetaGen && id !== shownN) // a newer render that claimed the page state but never reached the screen must not cancel the outline of the one that is shown
-  try { root = await doc.getOutline() || [] } catch (e) { return }
+  try { [root, labels] = await Promise.all([doc.getOutline() || [], typeof doc.getPageLabels === 'function' ? doc.getPageLabels().catch(() => null) : null]) } catch (e) { return }
   if (gone()) return // page state was replaced while the outline loaded
   const flat = []
   const collect = (list, depth) => {
@@ -1459,6 +1459,7 @@ async function pvLoadOutline(doc, id) { // bookmarks with pages: parallel batche
   }
   if (gone()) return
   pvOutline = out
+  pvPageLabels = Array.isArray(labels) && labels.length === doc.numPages ? labels.map(l => String(l ?? '')) : null // printed labels (#set page(numbering: ..), #counter(page).update(..)), always paired with this outline
   pvOutlineGen = id // sync only trusts the outline of the render that is on screen
   const ms = (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now()) - t0
   window.__pvPerf?.patch(id, { outlineMs: ms })
@@ -1534,6 +1535,21 @@ function srcHeadings(t) { // source headings outside raw blocks/comments (line, 
 }
 function pvOlNorm(s) { return syncPlain(String(s)).replace(/^\d+(?:\s+\d+)*\s+/, '') } // heading text: no labels/markup, no "1.2 "
 function pvOlBare(s) { return pvOlNorm(s).replace(/^(?:\d+(?:\s+\d+)*|[a-z]|[ivxlcdm]+)\s+/, '') } // also letters/roman: template numbering
+function pvOlPrefix(pdfTitle, srcTitle) { // numbering Typst put in front of a bookmark ("1.1.1", "C.A.", "α.1", "Chapter 2"): '' when unnumbered, null when the titles differ
+  const want = syncText(syncPlain(String(srcTitle))).split(' ').filter(Boolean)
+  if (!want.length) return null
+  const pdf = String(pdfTitle || ''), words = []
+  for (const m of pdf.matchAll(/[\p{L}\p{N}]+/gu)) for (const w of syncText(m[0]).split(' ')) if (w) words.push({ w, at: m.index })
+  if (words.length < want.length) return null
+  const at = words.length - want.length
+  for (let i = 0; i < want.length; i++) if (words[at + i].w !== want[i]) return null
+  const num = at ? pdf.slice(0, words[at].at).replace(/\s+/g, ' ').trim() : ''
+  const last = num.split(' ').pop() // must end like a counter ("2", "C.A.", "(b)", "Appendix A"), else "Preliminary Results" would pass for a numbered "Results"
+  return !num || /\p{N}|^[([]?(?:\p{L}|[ivxlcdm]+|(?:\p{L}\.)+\p{L}?)[.):\]、]*$/iu.test(last) ? num : null
+}
+function pvPageLabel(pi) { // printed label of a physical page (0-based): '' when Typst gave the page no number, the counted page when the PDF carries no labels at all
+  return Array.isArray(pvPageLabels) ? pvPageLabels[pi] || '' : String(pi + 1)
+}
 function pvOlMatch(text, from, anyGen) { // PDF bookmark index for a source heading, in document order; -1: not in the outline
   if (!pvOutline.length || (!anyGen && pvOutlineGen !== shownN)) return -1
   const want = pvOlNorm(text)
@@ -1541,6 +1557,7 @@ function pvOlMatch(text, from, anyGen) { // PDF bookmark index for a source head
   for (let k = from; k < pvOutline.length; k++) if (pvOlNorm(pvOutline[k].title) === want) return k
   const bare = pvOlBare(text)
   for (let k = from; k < pvOutline.length; k++) if (bare && pvOlBare(pvOutline[k].title) === bare) return k
+  for (let k = from; k < pvOutline.length; k++) if (pvOlPrefix(pvOutline[k].title, text) !== null) return k // any other numbering (Greek, words, brackets, a function): Typst already applied it to the bookmark
   return -1
 }
 let pvSecMemo = null // { doc, outline, gen, out }
