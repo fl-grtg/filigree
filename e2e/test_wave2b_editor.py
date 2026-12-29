@@ -175,7 +175,7 @@ def test_11_shortcut_settings_conflict_reset(page):
         "find": "Edit", "findNext": "Edit", "findPrev": "Edit", "bold": "Edit", "italic": "Edit", "underline": "Edit", "format": "Edit",
         "findEnterNext": "Edit", "findEnterPrev": "Edit",
         "complete": "Editor", "toggleComment": "Editor", "moveLineUp": "Editor", "moveLineDown": "Editor", "copyLineUp": "Editor", "copyLineDown": "Editor",
-        "deleteLine": "Editor", "toggleFold": "Editor", "foldAll": "Editor", "unfoldAll": "Editor", "accept": "Editor", "dedent": "Editor", "undo": "Editor", "redo": "Editor",
+        "deleteLine": "Editor", "toggleFold": "Editor", "foldAll": "Editor", "unfoldAll": "Editor", "accept": "Editor", "acceptEnter": "Editor", "dedent": "Editor", "undo": "Editor", "redo": "Editor",
         "zoomIn": "Preview", "zoomOut": "Preview", "zoomReset": "Preview", "fitPage": "Preview", "follow": "Preview",
     }  # six categories, editable actions plus the fixed rows in their scope
     reset_all = pop.locator("[data-shortcut-reset-all]")

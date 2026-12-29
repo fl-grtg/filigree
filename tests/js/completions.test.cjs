@@ -195,3 +195,34 @@ test('font completion supports fallback arrays and dictionary forms, deduplicati
   assert.equal(completionContext([], { parse: () => tree('LineComment') }, SAMPLE_FONTS).typstComplete(editor('// #set text(font: "')), null)
   assert.equal(completionContext([], { parse: () => tree('Raw') }, SAMPLE_FONTS).typstComplete(editor('`#set text(font: "`')), null)
 })
+
+const keysSource = fs.readFileSync('web/js/features/completion-keys.js', 'utf8')
+
+test('the list stays closed after a closed group and in plain text', () => {
+  const c = vm.createContext({ CMV })
+  vm.runInContext(keysSource, c)
+  for (const [source, quiet] of [
+    ['#lorem(50)|', true], ['#text(red)[abc]|', true], ['#emph[some te|]', true], ['some te|', true],
+    ['#rect(wid|)', false], ['#emph[#te|]', false], ['#{ let y = tru| }', false], ['$x + be|$', false], ['see @int|', false],
+  ]) {
+    const { state, pos } = editor(source.replace('|', ''), source.indexOf('|'))
+    assert.equal(c.completionQuiet(state, pos), quiet, source)
+  }
+})
+
+test('Enter takes an entry only when it is clearly wanted', () => {
+  for (const [text, labels, takes] of [
+    ['#pageb', ['pagebreak'], true], ['see @', ['intro'], true], ['see @in', ['intro'], true], ['#image("', ['a.png'], true],
+    ['#pagebreak', ['pagebreak'], false], ['see @intro', ['intro', 'introduction'], false], ['#ref(<intro', ['<intro>'], false],
+    ['#sym.arrow', ['arrow', 'arrowhead'], false], ['#calc.', ['abs'], false], ['#t', ['text'], false], ['$x + be', ['beta'], false],
+    ['#pageb', [], false],
+  ]) {
+    const options = labels.map(label => ({ label }))
+    const c = vm.createContext({ CMV: { ...CMV, completionStatus: () => 'active' }, currentCompletions: () => options, moveCompletionSelection: () => () => true })
+    vm.runInContext(keysSource, c)
+    const state = CMV.EditorState.create({ doc: text, selection: { anchor: text.length }, extensions: CMV.typst_lezer() })
+    assert.equal(c.completionTakesEnter(state), takes, text)
+    c.completionMove(true)({ state }) // an entry chosen with the arrow keys is always taken
+    assert.equal(c.completionTakesEnter(state), options.length > 0, text)
+  }
+})

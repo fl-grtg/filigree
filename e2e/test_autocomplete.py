@@ -276,3 +276,61 @@ def test_package_import_offers_names_then_versions(page):
     page.keyboard.press("Tab")
     page.keyboard.type(": canvas")
     expect(page.locator("#cm .cm-content")).to_have_text('#import "@preview/cetz:0.5.2": canvas')
+
+
+def test_enter_accepts_a_started_word_and_ends_a_finished_one(page):
+    register(page, "complete_enter")
+    create_doc(page, "Enter")
+    labels = page.locator(".cm-tooltip-autocomplete:not(.cm-tooltip-autocomplete-disabled) .cm-completionLabel")
+    lines = page.locator("#cm .cm-line")
+    type_source(page, "#pageb")
+    expect(labels).to_have_text(["pagebreak"])
+    page.keyboard.press("Enter")
+    expect(lines).to_have_text(["#pagebreak()"])
+    type_source(page, "#pagebreak")
+    expect(labels).to_have_text(["pagebreak"])
+    page.keyboard.press("Enter")
+    expect(lines).to_have_text(["#pagebreak", ""])
+
+
+def test_insert_menu_writes_table_figure_footnote_and_reference(page):
+    register(page, "insert_items")
+    create_doc(page, "Insert")
+    content = page.locator("#cm .cm-content")
+
+    def insert(name):
+        page.locator("#insertMore").click()
+        page.locator("#menu").get_by_role("menuitem", name=name, exact=True).click()
+
+    type_source(page, "Hello")
+    insert("Insert cross-reference")
+    expect(page.locator("#toast")).to_contain_text("nothing to refer to")
+    expect(content).to_have_text("Hello")
+    insert("Insert footnote")
+    expect(content).to_have_text("Hello#footnote[]")  # a menu command runs right after the click
+    page.keyboard.type("Note")
+    expect(content).to_have_text("Hello#footnote[Note]")
+    insert("Insert table")
+    expect(content).to_contain_text("<tab-1>")
+    page.keyboard.type("Year")  # the first field is the first cell of the header
+    page.keyboard.press("Tab")
+    page.keyboard.type("Count")
+    expect(content).to_contain_text("table.header[Year][Count]")
+    page.keyboard.press("Control+End")
+    insert("Insert figure")
+    expect(content).to_contain_text("<fig-1>")
+    page.keyboard.press("Control+End")
+    page.keyboard.press("Enter")
+    page.keyboard.type("See")
+
+    page.keyboard.press("Control+K")  # the same commands are in quick search
+    page.keyboard.type("cross-ref")
+    expect(page.locator(".quickOpen .navRow.selected")).to_contain_text("Insert cross-reference")
+    page.keyboard.press("Enter")
+    options = page.locator(".cm-tooltip-autocomplete:not(.cm-tooltip-autocomplete-disabled) .cm-completionLabel")
+    expect(options).to_have_text(["fig-1", "tab-1"])
+    page.keyboard.press("Enter")
+    expect(content).to_contain_text("See @fig-1")
+    still(page)
+    expect(page.locator("#cm .cm-errLine")).to_have_count(0)
+    expect(page.locator("#preview .pvPage[data-done]").first).to_be_visible(timeout=60_000)

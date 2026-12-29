@@ -31,7 +31,7 @@
   "csvPasteLarge": "Trop de cellules à coller. Collez-les par blocs plus petits.",
   "tablePasteLarge": "Trop de cellules pour un tableau. Collées en texte.",
   "citeLibrary": "Citer depuis la bibliothèque",
-  "citation": "Citation",
+  "citation": "Citation", "noLabels": "Il n’y a encore rien à quoi renvoyer. Placez une étiquette après un titre ou une figure, par exemple <intro>.",
   "source": "Source",
   "entries": "Entrées",
   "newEntry": "Nouvelle entrée",

@@ -56,6 +56,9 @@
   function insertItems() {
     return [
       it(t('menu.addPic'), function () { click('imgBtn') }, { on: shown('imgBtn') }),
+      ...[['figure', 'menu.addFigure'], ['table', 'menu.addTable'], ['footnote', 'menu.addFootnote'], ['reference', 'menu.addReference']].map(function (e) {
+        return it(t(e[1]), function () { window.insertItem(e[0]) }, { on: fmtOn('link') })
+      }),
       it(t('menu.addTpl'), function () { click('tplBtn') }, { on: shown('tplBtn') }),
       it(t('menu.addSym'), function () { click('symBtn') }, { on: shown('symBtn') })
     ]

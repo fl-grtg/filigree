@@ -1,6 +1,6 @@
 {
   "actionTrash": "Mover a la papelera",
-  "addPic": "Insertar imagen o archivo",
+  "addPic": "Insertar imagen o archivo", "addFigure": "Insertar figura", "addTable": "Insertar tabla", "addFootnote": "Insertar nota al pie", "addReference": "Insertar referencia cruzada",
   "addSym": "Insertar símbolo",
   "addTpl": "Insertar módulo",
   "agent": "Conectar agente de IA",

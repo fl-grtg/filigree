@@ -31,7 +31,7 @@
   "csvPasteLarge": "Demasiadas celdas para pegar. Divídelas en bloques más pequeños.",
   "tablePasteLarge": "Demasiadas celdas para una tabla. Se han pegado como texto.",
   "citeLibrary": "Citar desde la biblioteca",
-  "citation": "Cita",
+  "citation": "Cita", "noLabels": "Todavía no hay nada a lo que hacer referencia. Pon una etiqueta después de un título o una figura, por ejemplo <intro>.",
   "source": "Fuente",
   "entries": "Entradas",
   "newEntry": "Nueva entrada",

@@ -31,7 +31,7 @@
   "csvPasteLarge": "Za dużo komórek do wklejenia. Podziel je na mniejsze bloki.",
   "tablePasteLarge": "Za dużo komórek na tabelę. Wklejono jako tekst.",
   "citeLibrary": "Cytuj z biblioteki",
-  "citation": "Cytowanie",
+  "citation": "Cytowanie", "noLabels": "Nie ma jeszcze do czego się odwołać. Umieść etykietę po nagłówku lub rysunku, na przykład <intro>.",
   "source": "Źródło",
   "entries": "Wpisy",
   "newEntry": "Nowy wpis",

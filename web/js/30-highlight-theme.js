@@ -59,12 +59,12 @@ const CM_REGISTRY_KEYS = new Set(['Mod-/', 'Alt-ArrowUp', 'Alt-ArrowDown', 'Shif
 const cmDefaultKeymap = defaultKeymap.filter(b => !CM_REGISTRY_KEYS.has(b.key) && !CM_REGISTRY_KEYS.has(b.mac)) // the registry owns these: rebinding or clearing must really win
 const cmBaseSetup = [highlightSpecialChars(), cmHistory(), drawSelection(), syntaxHighlighting(defaultHighlightStyle, { fallback: true }), keymap.of([...cmDefaultKeymap, ...historyKeymap])]
 const cmExtensions = [keymap.of([ // first: highest priority before the base defaults
-      { key: 'Enter', run: () => pasteOfferTake() }, // the offer at a pasted DOI
+      { key: 'Enter', run: v => pasteOfferTake() || completionEnter(v) }, // the offer at a pasted DOI, then the completion list
       { key: 'Escape', run: () => pasteOfferEnd() },
-      { key: 'ArrowDown', run: v => { if (currentCompletions(v.state).length) return moveCompletionSelection(true)(v); return false } }, // creator call: (forward)(view), else cursor moves along
-      { key: 'ArrowUp', run: v => { if (currentCompletions(v.state).length) return moveCompletionSelection(false)(v); return false } },
-      { key: 'PageDown', run: moveCompletionSelection(true, 'page') },
-      { key: 'PageUp', run: moveCompletionSelection(false, 'page') },
+      { key: 'ArrowDown', run: completionMove(true) },
+      { key: 'ArrowUp', run: completionMove(false) },
+      { key: 'PageDown', run: completionMove(true, 'page') },
+      { key: 'PageUp', run: completionMove(false, 'page') },
       { key: 'Escape', run: v => {
         const hadComp = closeCompletion(v)
         if (typeof sigHelpHide === 'function' && sigHelpEl) { sigHelpHide(); if (!hadComp) return true }
