@@ -1,4 +1,6 @@
 """Agent proposals, comments and inbox: packages the server assembles and humans accept hunk by hunk."""
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 from conftest import login, register_user
 from test_agent import doc, make_agent, project
@@ -130,6 +132,50 @@ def test_key_modes_decide_between_direct_and_proposal(shared):
     auto = make_agent(c, name="auto")
     auto("edit", path="/Alone/Solo", edits=[{"old": "text", "new": "T"}])  # solo project: direct
     assert auto("read", path="/Alone/Solo")["content"] == "T\n"
+
+
+def test_changes_without_a_package_join_the_agents_open_proposal(shared):
+    c, pid = shared
+    doc(c, pid, "Intro", "one\ntwo\nthree\n")
+    doc(c, pid, "Other", "text\n")
+    a, other = make_agent(c), make_agent(c, name="other")
+    live = a("read", path="/Report/Intro")["version"]
+    first = a("edit", path="/Report/Intro", edits=[{"old": "one", "new": "ONE"}], base_version=live)
+    assert "joined" not in first
+    second = a("edit", path="/Report/Intro", edits=[{"old": "three", "new": "THREE"}], base_version=live)  # the live text it read
+    assert second["joined"] and second["proposal"] == first["proposal"] and second["changes"] == 2
+    assert a("write", path="/Report/new.typ", content="new")["proposal"] == first["proposal"]
+    assert a("delete", path="/Report/Other")["proposal"] == first["proposal"]
+    assert a("read", path="/Report/Intro", package=first["proposal"])["content"] == "ONE\ntwo\nTHREE\n"
+    assert a.fail("edit", path="/Report/Intro", edits=[{"old": "two", "new": "two"}])["code"] == "bad_request"
+    assert other("edit", path="/Report/Intro", edits=[{"old": "two", "new": "2"}])["proposal"] != first["proposal"]
+    assert a("propose", project="/Report", ops=[{"op": "edit", "path": "/Report/Intro", "edits": [{"old": "two", "new": "2"}]}])["proposal"] != first["proposal"]
+
+
+def test_a_change_that_does_not_fit_or_comes_late_gets_its_own_proposal(shared):
+    c, pid = shared
+    doc(c, pid, "Intro", "one\ntwo\n")
+    a = make_agent(c)
+    first = a("edit", path="/Report/Intro", edits=[{"old": "one", "new": "ONE"}])["proposal"]
+    whole = a("write", path="/Report/Intro", content="all new\n")  # would wipe the pending edit
+    assert whole["proposal"] != first and a("read", path="/Report/Intro", package=first)["content"] == "ONE\ntwo\n"
+    a("delete", path="/Report/.proposals/" + whole["proposal"])
+    assert a("edit", path="/Report/Intro", edits=[{"old": "one", "new": "1"}])["proposal"] != first  # gone in the proposal, still live
+    con = db.connect()
+    con.execute("UPDATE suggestion_packages SET updated_at='2020-01-01T00:00:00+00:00'")
+    con.commit()
+    con.close()
+    assert "joined" not in a("edit", path="/Report/Intro", edits=[{"old": "two", "new": "2"}])
+
+
+def test_edits_sent_at_once_end_in_one_proposal(shared):
+    c, pid = shared
+    doc(c, pid, "Intro", "".join(f"line {i}.\n" for i in range(8)))
+    a = make_agent(c)
+    with ThreadPoolExecutor(8) as pool:
+        sent = list(pool.map(lambda i: a("edit", path="/Report/Intro", edits=[{"old": f"line {i}.", "new": f"LINE {i}."}]), range(8)))
+    assert len({r["proposal"] for r in sent}) == 1
+    assert a("read", path="/Report/Intro", package=sent[0]["proposal"])["content"] == "".join(f"LINE {i}.\n" for i in range(8))
 
 
 def test_propose_tool_packs_ops_and_corrects_the_package(shared):

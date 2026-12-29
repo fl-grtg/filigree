@@ -13,6 +13,7 @@ import posixpath
 import time
 from bisect import bisect_right
 from collections import Counter, OrderedDict
+from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
 
@@ -32,10 +33,12 @@ from backend.mcp_fs import (
 from backend.mcp_view import View
 from backend.services import change_packages as cp
 from backend.services import project_files, projects
+from backend.services.locks import _named_lock
 
 CLIP = 300  # characters of a change shown when reading a package
 INBOX_MAX = 50
 WAIT_MAX = 25.0
+JOIN_WITHIN = timedelta(hours=1)  # an older proposal is probably another task
 
 
 def hunks(base: str, new: str) -> list[dict]:
@@ -311,11 +314,43 @@ def _write_op(con, pid: str, op: dict, node: dict, files: dict) -> None:
 
 
 async def propose(ctx: Ctx, project_id: str, ops: list[dict], title: str = "", package: str = "", base_revision: int = 0,
-                  from_package: str = "") -> dict:
+                  from_package: str = "", join: bool = False) -> dict:
+    if join:
+        return await asyncio.to_thread(_join_or_propose, ctx, project_id, ops)
     return await asyncio.to_thread(_propose, ctx, project_id, ops, title, package, base_revision, from_package)
 
 
-def _propose(ctx: Ctx, project_id: str, ops: list[dict], title: str, package: str, base_revision: int, from_package: str) -> dict:
+def _join_or_propose(ctx: Ctx, project_id: str, ops: list[dict]) -> dict:
+    """A change without a package belongs to the proposal this agent is working on. If it does not fit there, it gets its own."""
+    with _named_lock(f"join:{project_id}:{ctx.user}:{ctx.author}"):  # agents send several edits at once
+        con = db.connect()
+        try:
+            row = con.execute(f"SELECT s.id FROM suggestion_packages s WHERE project_id=? AND author=? AND author_name=? AND created_at>=? "
+                              f"AND updated_at>=? AND {cp.OPEN_SQL} ORDER BY updated_at DESC LIMIT 1",
+                              (project_id, ctx.user, ctx.author, ctx.key_created, (datetime.now(UTC) - JOIN_WITHIN).isoformat())).fetchone()
+        finally:
+            con.close()
+        if row:
+            try:
+                return {**_propose(ctx, project_id, ops, "", row["id"], 0, "", joining=True), "joined": True}
+            except HTTPException:
+                pass
+        return _propose(ctx, project_id, ops, "", "", 0, "")
+
+
+def _joining_op(con, ctx: Ctx, pid: str, op: dict, files: dict) -> dict:
+    """The agent knows only the live text, so base_version is checked against that, and pending work is never overwritten."""
+    op = {k: v for k, v in op.items() if k != "node"}
+    node = _working_node(ctx, op["path"], files, create=op["op"] == "write")
+    if op["op"] == "write" and not op.get("base_version") and not node["kind"].startswith("new_") and cp.key(_stub(node)) in files:
+        raise err(409, "conflict", "The proposal already changes this text")
+    if op["op"] == "edit" and op.get("base_version") and op["base_version"] == version(_original(con, pid, _stub(node), False) or ""):
+        op["base_version"] = ""
+    return op
+
+
+def _propose(ctx: Ctx, project_id: str, ops: list[dict], title: str, package: str, base_revision: int, from_package: str,
+             joining: bool = False) -> dict:
     con = db.connect()
     try:
         try:
@@ -336,6 +371,10 @@ def _propose(ctx: Ctx, project_id: str, ops: list[dict], title: str, package: st
                     f["doc_id"] = db.new_id("d_")
         files = OrderedDict((cp.key(f), f) for f in (prev["files"] if prev else []))
         before = {k: f.get("content") for k, f in files.items()}
+
+        def state() -> dict:
+            return {k: [f.get(x) for x in ("action", "content", "target", "folder")] for k, f in files.items()}
+        pending = state()
         for f in files.values():
             if f["kind"] == "document" and f["action"] == "rename" and f.get("folder") is None:
                 row = con.execute("SELECT folder FROM docs WHERE id=? AND project_id=?", (f["doc_id"], project_id)).fetchone()
@@ -343,7 +382,9 @@ def _propose(ctx: Ctx, project_id: str, ops: list[dict], title: str, package: st
                     raise err(409, "conflict", "Original document gone")
                 f["folder"] = row["folder"]
         for op in ops:
-            _apply_op(con, ctx, project_id, op, files)
+            _apply_op(con, ctx, project_id, _joining_op(con, ctx, project_id, op, files) if joining else op, files)
+        if joining and state() == pending:
+            raise err(400, "bad_request", "Nothing to propose: the change equals the current text")
     finally:
         con.close()
     for k, f in files.items():

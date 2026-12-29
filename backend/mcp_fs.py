@@ -708,7 +708,7 @@ def _proposing(ctx: Ctx, node: dict) -> bool:
 async def propose(ctx: Ctx, node: dict, op: dict, package: str = "") -> dict:
     from backend import mcp_review
 
-    return await mcp_review.propose(ctx, node["project_id"], [op], package=package)
+    return await mcp_review.propose(ctx, node["project_id"], [op], package=package, join=not package)
 
 
 def source(ctx: Ctx, content: str | None, content_base64: str, from_path: str) -> tuple[bytes | None, bool]:
