@@ -132,7 +132,7 @@ const SC_ACTIONS = [
   { id: 'moveLineDown', cat: 'editor', label: 'shortcuts.moveLineDown', def: 'alt+arrowdown', typing: true, when: () => cm.hasFocus && !cm.state.readOnly, run: () => moveLineDown(cm) },
   { id: 'copyLineUp', cat: 'editor', label: 'shortcuts.copyLineUp', def: 'alt+shift+arrowup', typing: true, when: () => cm.hasFocus && !cm.state.readOnly, run: () => copyLineUp(cm) },
   { id: 'copyLineDown', cat: 'editor', label: 'shortcuts.copyLineDown', def: 'alt+shift+arrowdown', typing: true, when: () => cm.hasFocus && !cm.state.readOnly, run: () => copyLineDown(cm) },
-  { id: 'deleteLine', cat: 'editor', label: 'shortcuts.deleteLine', def: 'mod+shift+k', typing: true, when: () => cm.hasFocus && !cm.state.readOnly, run: () => deleteLine(cm) },
+  { id: 'deleteLine', cat: 'editor', label: 'shortcuts.deleteLine', def: 'mod+shift+k', typing: true, when: () => cm.hasFocus && !cm.state.readOnly, run: () => { if (!deleteLine(cm)) return false; const m = cm.state.selection.main, from = cm.state.doc.lineAt(m.head).from; if (from !== m.head) cm.dispatch({ selection: { anchor: from } }); return true } },
   { id: 'toggleFold', cat: 'editor', label: 'shortcuts.toggleFold', def: 'mod+.', typing: true, when: () => cm.hasFocus, run: () => toggleFold(cm) },
   { id: 'foldAll', cat: 'editor', label: 'shortcuts.foldAll', def: '', typing: true, when: () => cm.hasFocus, run: () => foldAll(cm) },
   { id: 'unfoldAll', cat: 'editor', label: 'shortcuts.unfoldAll', def: '', typing: true, when: () => cm.hasFocus, run: () => unfoldAll(cm) },
