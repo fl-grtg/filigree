@@ -157,7 +157,7 @@ test('a draft batch that would be ambiguous refuses to send instead of a 409 sto
   const c = vm.createContext({
     window: { suggestionDraft: { base, changed: true, busy: false, changes: cs, view: { state: { doc: { toString: () => cs.apply(state.doc).toString() } } } } },
     shadow: base, t: key => key, toast: key => toasts.push(key), api: () => { throw Error('must not hit the network') } })
-  vm.runInContext(code.slice(code.indexOf('function suggestionChanges'), code.indexOf('function draftStashKey')), c)
+  c.suggestionChanges = () => [{ old_string: 'Erster Satz\n', new_string: 'XErster Satz\n' }] // stands twice in the text
   vm.runInContext(code.slice(code.indexOf('async function sendSuggestionDraft'), code.indexOf('async function leaveSuggestionDraft')), c)
   assert.equal(await c.sendSuggestionDraft(), false)
   assert.deepEqual(toasts, ['comments.suggestionConflict'])
@@ -409,4 +409,16 @@ test('deleted commented text leaves no gutter marker and a deleted suggestion ba
   vm.runInContext(highlights.slice(highlights.indexOf('function threadHighlights'), highlights.indexOf('function refreshHl')), h)
   h.threadHighlights()
   assert.deepEqual(widgets, [])
+})
+
+test('text added on the empty last line keeps a passage the server can find once', async () => {
+  for (const base of ['= Title\nWe asked 25 people.\n', 'a\n\n', 'x\nx\n', '\n']) {
+    const [change, ...rest] = await propose(base, { from: base.length, insert: 'New.' })
+    assert.equal(rest.length, 0)
+    assert.ok(change.old_string, JSON.stringify(base))
+    assert.equal(base.split(change.old_string).length, 2, JSON.stringify(base))
+    assert.equal(base.replace(change.old_string, () => change.new_string), base + 'New.')
+  }
+  assert.deepEqual(await propose('', { from: 0, insert: 'New.' }), [{ old_string: '', new_string: 'New.' }])
+  assert.equal((await propose('one\ntwo\nthree\n', [{ from: 0, to: 3, insert: 'ONE' }, { from: 14, insert: 'End.' }])).length, 2)
 })
