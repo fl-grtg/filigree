@@ -444,7 +444,13 @@
 :is(#pop, #pvCard).pinTop > .th > .thTop { position: sticky; top: var(--bar-h, 0px); z-index: 1; margin: -12px -14px 0; padding: 12px 14px 6px; background: var(--card); }
 :is(#pop, #pvCard).pinTop > .bar:not(.corner) + .th > .thTop { margin-top: -6px; padding-top: 6px; }
 :is(#pop, #pvCard).pinTop > .th > .thTop + .rp { margin-top: 6px; }
-:is(#pop, #pvCard).pinTop.scrolled > .th > .thTop { box-shadow: 0 1px 0 var(--line); }
+:is(#pop, #pvCard).pinTop > .th > .thTop::after, :is(#pop, #pvCard) > .th > .rr::before { content: ''; position: absolute; left: 0; right: 0; height: 22px; pointer-events: none; opacity: 0; transition: opacity .12s; }
+:is(#pop, #pvCard).pinTop > .th > .thTop::after { top: 100%; background: linear-gradient(var(--card), transparent); }
+:is(#pop, #pvCard) > .th > .rr::before { bottom: calc(100% + 1px); background: linear-gradient(transparent, var(--card)); }
+:is(#pop, #pvCard).pinTop.moreAbove > .th > .thTop::after, :is(#pop, #pvCard).moreBelow > .th > .rr::before { opacity: 1; }
+:is(#pop, #pvCard) .thTop > .tx.moreAbove { --fadeTop: 16px; } :is(#pop, #pvCard) .thTop > .tx.moreBelow { --fadeBottom: 22px; }
+:is(#pop, #pvCard) .thTop > .tx:is(.moreAbove, .moreBelow) { mask-image: linear-gradient(transparent, #000 var(--fadeTop, 0px), #000 calc(100% - var(--fadeBottom, 0px)), transparent); }
+@media (prefers-reduced-transparency: reduce) { :is(#pop, #pvCard) .thTop > .tx:is(.moreAbove, .moreBelow) { mask-image: none; } }
 /* The reply is the last line of the box */
 :is(#pop, #pvCard) .th:has(.rr) { padding-bottom: 0; }
 :is(#pop, #pvCard) .th > .rr { margin: 12px -14px 0; padding: 6px 9px 6px 14px; position: sticky; bottom: 0; z-index: 1; background: var(--card); border: 0; border-top: 1px solid var(--line); border-radius: 0; }

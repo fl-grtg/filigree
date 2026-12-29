@@ -701,8 +701,13 @@ function pinThread(box) { // what everybody answers stays in view above the repl
   const barH = bar && !bar.classList.contains('corner') ? bar.offsetHeight : 0, reply = th?.querySelector(':scope > .rr')?.offsetHeight || 0
   box.style.setProperty('--bar-h', barH + 'px')
   box.classList.toggle('pinTop', !!top && barH + top.offsetHeight + reply <= box.clientHeight * .7)
-  box.onscroll = () => box.classList.toggle('scrolled', box.scrollTop > 1)
-  box.onscroll()
+  for (const list of [box, top && top.querySelector(':scope > .tx')]) if (list) { // a fade says that there is more to scroll to
+    list.onscroll = () => {
+      list.classList.toggle('moreAbove', list.scrollTop > 1)
+      list.classList.toggle('moreBelow', list.scrollHeight - list.clientHeight - list.scrollTop > 1)
+    }
+    list.onscroll()
+  }
 }
 function paintPopItems(items) {
   if (!items.length) return
