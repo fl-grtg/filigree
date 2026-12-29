@@ -411,12 +411,12 @@ function paintOutline() { // collect = lines, click jumps to line; page badge fr
     if (searching) box.appendChild(el('div', 'empty', t('docs.noHits')))
     return
   }
-  const at = docId + '/' + (activeFile || '')
+  const { root, heads: hs } = docHeadings(), seen = new Map() // raw blocks/comments never contribute headings
+  const at = docId + '/' + root // a document stays folded as it is while its files are open
   if (at !== olShutAt) { olShut.clear(); olShutAt = at; olLastSig = '' }
-  const hs = srcHeadings(getT()), seen = new Map() // raw blocks/comments never contribute headings
   const rows = []
   let olAt = 0, cut = Infinity
-  const sigParts = [at, searching ? '1' : '0', [...olShut].sort().join(',')]
+  const sigParts = [at, activeFile, searching ? '1' : '0', [...olShut].sort().join(',')]
   for (let i = 0; i < hs.length; i++) {
     const h = hs[i], line = h.line
     const text = syncShow(h.title) || h.title.trim() // labels stay in the source, never in the sidebar
@@ -434,7 +434,7 @@ function paintOutline() { // collect = lines, click jumps to line; page badge fr
     const shut = hasKids && olShut.has(key)
     if (shut) cut = h.level
     const page = hit >= 0 ? pvOutline[hit].page + 1 : 0
-    sigParts.push(`${line}:${h.level}:${hasKids ? 1 : 0}:${shut ? 1 : 0}:${page}:${text}`)
+    sigParts.push(`${h.path}:${line}:${h.level}:${hasKids ? 1 : 0}:${shut ? 1 : 0}:${page}:${text}`)
     rows.push({ h, line, text, key, hasKids, shut, page })
   }
   const sig = sigParts.join('\u0001')
@@ -455,16 +455,13 @@ function paintOutline() { // collect = lines, click jumps to line; page badge fr
       d.appendChild(b)
     }
     d.appendChild(searchTextEl('t', text.slice(0, 60)))
-    d.title = t('docs.olLineTitle', { n: line })
+    d.title = [h.path !== activeFile && (h.path || docTitle), t('docs.olLineTitle', { n: line })].filter(Boolean).join(' · ')
     if (page) { // real page from the last render: proves the heading made it onto paper
       d.appendChild(el('span', 'pg', String(page)))
       d.title += ' · ' + t('docs.olPage', { n: page })
     }
     d.setAttribute('aria-label', t('docs.olGoTo', { line, text: text.slice(0, 60) }))
-    const goL = () => {
-      revealDrawerFile()
-      cmJump(posOfLine(getT(), line), false, true) // preview follows even with follow off
-    }
+    const goL = () => openHeading(h)
     d.onclick = goL
     kb(d, goL)
     frag.appendChild(d)

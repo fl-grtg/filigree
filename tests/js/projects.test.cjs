@@ -535,11 +535,11 @@ test('outline chevrons collapse subsections without jumping and stay out of sear
     searchFilters: { outline: true },
     searchMatch: text => text.includes('Detail'),
     getT: () => '',
-    srcHeadings: () => headings,
+    docHeadings: () => ({ root: '', heads: headings.map(h => ({ ...h, path: '' })) }),
     syncShow: s => s,
     pvOlMatch: (_t, at) => at,
     pvOutline: headings.map((_, i) => ({ page: i })),
-    posOfLine: (_t, line) => line,
+    openHeading: h => jumps.push(h.line),
     cmJump: pos => jumps.push(pos),
   })
   vm.runInContext(code + '; globalThis.paintOutline = paintOutline', c)

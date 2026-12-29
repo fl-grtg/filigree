@@ -103,13 +103,13 @@ def _word(text, col):
     return text[start:end]
 
 
-def _ready(page, pages=PAGES, headings=2):
+def _ready(page, pages=PAGES, headings=3):
     expect(page.locator('#preview .pvPage[data-done] canvas').first).to_be_visible(timeout=PREVIEW_TIMEOUT)
     expect(page.locator('#preview .pvPage')).to_have_count(pages, timeout=PREVIEW_TIMEOUT)
     expect(page.locator('#ol .pg')).to_have_count(headings, timeout=PREVIEW_TIMEOUT)
 
 
-def _setup(page, slug, title, source, pages=PAGES, headings=2, resources=True, extra_typ=None):
+def _setup(page, slug, title, source, pages=PAGES, headings=3, resources=True, extra_typ=None):
     register(page, slug)
     create_doc(page, title)
     doc = _project(page, title)
@@ -165,7 +165,7 @@ def test_text_and_image_clicks_hit_the_exact_source_line_and_letter(page):
     assert _line(page) == 5 and _col(page) == 0
 
 def test_a_click_in_blank_space_reaches_the_section_start(page):
-    _setup(page, 'e2e_sync_section', 'Section fallback doc', BLANK_PAGE, pages=3, extra_typ='extra.typ')
+    _setup(page, 'e2e_sync_section', 'Section fallback doc', BLANK_PAGE, pages=3, headings=2, extra_typ='extra.typ')
 
     page.click('#cm .cm-content')
     page.keyboard.press('ControlOrMeta+Home')

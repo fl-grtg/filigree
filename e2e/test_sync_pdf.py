@@ -9,7 +9,7 @@ test_6: a manual preview scroll moves the editor view, never the cursor.
 test_8: the sidebar outline shows the real page numbers and the headings without
     Typst labels such as `<second>`; a click glides editor and preview to the section.
 """
-from helpers import create_doc, put_source, register, still
+from helpers import create_doc, open_project, put_file, put_source, register, still
 from playwright.sync_api import expect
 
 PREVIEW_TIMEOUT = 60_000
@@ -165,3 +165,32 @@ def test_8_outline_shows_pages_and_headings_and_moves_editor_and_preview_togethe
     page.locator("#ol .doc").nth(1).click()
     page.wait_for_function("() => /^Line 9,/.test(document.getElementById('pos').textContent)", timeout=LINK_TIMEOUT)
     page.wait_for_function(PAGE_TWO_IN_VIEW, timeout=LINK_TIMEOUT)
+
+
+def test_9_outline_holds_the_chapters_of_included_files(page):
+    register(page, "e2e_outline_files")
+    api = page.request
+    pid = api.post("/api/projects", data={"title": "Book"}).json()["id"]
+    main = '= Preface\n#include "ch/one.typ"\n#pagebreak()\n#include "ch/two.typ"\n'
+    assert api.post(f"/api/projects/{pid}/docs", data={"title": "Book", "content": main}).ok
+    for path, text in {"ch/one.typ": "= One\n#broken()\n", "ch/two.typ": "Text\n\n= Two <two>\nMore\n", "lib.typ": "= Alone\n"}.items():
+        assert put_file(api, pid, path, text).ok
+    page.reload()
+    open_project(page, "Book")
+    titles, tab = page.locator("#ol .t"), page.locator("#tabs button.tab[aria-selected=true]")
+    expect(titles).to_have_text(["Preface", "One", "Two"])  # also while an error keeps the pages away
+
+    page.locator("#ol .doc", has_text="Two").click()
+    expect(tab).to_have_attribute("title", "/ch/two.typ")
+    page.wait_for_function("() => /^Line 3,/.test(document.getElementById('pos').textContent)")
+    expect(titles).to_have_text(["Preface", "One", "Two"])
+
+    page.locator("#ol .doc", has_text="One").click()
+    expect(tab).to_have_attribute("title", "/ch/one.typ")
+    page.wait_for_function("() => /^Line 1,/.test(document.getElementById('pos').textContent)")
+    put_source(page, "= One\n== Part\nFixed\n")
+    expect(titles).to_have_text(["Preface", "One", "Part", "Two"])
+    expect(page.locator("#ol .pg")).to_have_text(["1", "1", "1", "2"], timeout=PREVIEW_TIMEOUT)
+
+    page.locator('#wsFiles [data-package-key="file::lib.typ"]').click()
+    expect(titles).to_have_text(["Alone"])  # not part of the document

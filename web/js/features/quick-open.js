@@ -90,14 +90,7 @@ function quickFileItems() {
 function quickHeadings(path, text, detail) {
   return srcHeadings(text).map(h => quickItem('headings', syncShow(h.title) || h.title.trim(), {
     icon: navIcons.heading, detail: [detail, t('docs.olLineTitle', { n: h.line })].filter(Boolean).join(' · '), boost: detail ? -4 : 0,
-    async run() {
-      if (path !== activeFile && !await switchTab(path)) return
-      if (!path && !await waitForDocumentText()) return
-      const now = srcHeadings(getT()).filter(x => x.title === h.title).sort((a, b) => Math.abs(a.line - h.line) - Math.abs(b.line - h.line))[0] // the text may have moved on
-      if (!now) return toast(t('nav.stale'))
-      revealDrawerFile()
-      cmJump(posOfLine(getT(), now.line), false, true)
-    },
+    run: () => openHeading({ ...h, path }),
   }))
 }
 function quickOtherHeadings() { // the document and the files the editor has already read and parsed; nothing is loaded for this
