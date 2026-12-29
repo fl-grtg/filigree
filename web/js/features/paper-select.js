@@ -143,8 +143,8 @@ function paperSelect(from, to, more) {
 function paperClear() { paperBarOn = false; if (paperSel) { paperSel = null; paperInk = null; paperLive() } paperPaint() }
 function paperSelectAll() { const P = paperNow(); if (!P?.n) return false; paperSelect(0, P.n, { all: true }); paperBarOn = true; return true }
 const paperSelText = () => { const P = paperNow(); return P && paperSel ? paperText(P, paperSel.from, paperSel.to, paperSel.all) : '' }
-async function paperCopySel() {
-  const text = paperSelText(), doc = $('preview').ownerDocument
+const paperCopySel = () => copyPlain(paperSelText(), $('preview').ownerDocument)
+async function copyPlain(text, doc = document) {
   if (!text) return
   try { await doc.defaultView.navigator.clipboard.writeText(text) } catch (e) { // plain http on the local network has no clipboard API
     const was = doc.activeElement, box = doc.createElement('textarea')

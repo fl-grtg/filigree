@@ -9,15 +9,21 @@
 #tools { container: toolbar / inline-size; overflow-x: auto; scrollbar-width: none; padding: 3px 8px; }
 #tools[hidden] { display: none; }
 #tools > :not(.tsp) { flex-shrink: 0; }
-@container toolbar (width < 510px) {
-  #tools .fmt:has([data-fmt="heading"]) { display: none; }
+/* The common ones only: the rest is in Edit > Formatting. A phone shows its own choice. */
+@media (min-width: 721px) and (not ((pointer: coarse) and (max-width: 1000px) and (max-height: 540px))) {
+  #tools :is([data-fmt="underline"], [data-fmt="bullets"], [data-fmt="numbers"], [data-fmt="code"]) { display: none; }
 }
+@container toolbar (width < 380px) { #tools .fmt:has([data-fmt="heading"]) { display: none; } }
 #tools button { min-width: 28px; height: 30px; padding: 0 5px; font-size: 13px; }
 #tools button:disabled { opacity: .35; }
 #tools button > svg { flex: none; display: block; }
-#tools .fmt { display: inline-flex; gap: 1px; padding-right: 4px; margin-right: 4px; border-right: 1px solid var(--line); }
-#tools :is(.fmt button, #cNew) { color: var(--sub); }
-#tools :is(.fmt button, #cNew):hover:not(:disabled) { color: var(--text); }
+#tools .fmt { display: inline-flex; align-items: center; gap: 1px; }
+#tools > .fmt:not([hidden], .type-hidden) ~ .fmt::before { content: ''; flex: none; width: 1px; height: 18px; margin: 0 5px; background: var(--line-2); } /* only between groups */
+#reviewGroup:not(:has(> button:not([hidden], .type-hidden, [style*="none"]), > .package-tools:not([hidden]))) { display: none !important; }
+#tools .package-tools { display: inline-flex; gap: 1px; }
+#tools .fmt button { color: var(--sub); }
+#tools .fmt button:hover:not(:disabled) { color: var(--text); }
+#tools .fmt button:is([data-fmt].on, [aria-expanded="true"]) { background: var(--active-bg); color: var(--active-fg); }
 #tools .fmt .glyph { font: 700 13px/1 var(--ui); }
 #tools .tsp { flex: 1; }
 #tools .grp { display: inline-flex; align-items: center; gap: 2px; margin-left: 6px; }

@@ -958,7 +958,7 @@ async function sessionReplaceFile(name, file) { // swap an existing file's conte
   if (activeFile === name) await sessionActivate()
   return name
 }
-const reviewTools = el('span', 'fmt package-tools')
+const reviewTools = el('span', 'package-tools')
 const reviewButton = icoBtn('ib', '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 1.75H4.25a1.5 1.5 0 0 0-1.5 1.5v9.5a1.5 1.5 0 0 0 1.5 1.5h7.5a1.5 1.5 0 0 0 1.5-1.5V5.5zM9.5 1.75V5.5h3.75M5.5 9.5l1.75 1.75 3.25-3.25"/></svg>')
 const originalButton = icoBtn('ib', svgI('<path d="M1 8s2-4 7-4 7 4 7 4-2 4-7 4-7-4-7-4z"/><circle cx="8" cy="8" r="2"/>'))
 const acceptFileButton = icoBtn('ib', svgI('<path d="M3 1h7l3 3v10H3zM5 9l2 2 4-4"/>'))
@@ -975,7 +975,7 @@ packageActions.onclick = async () => {
   const choice = await pickPop(s.package?.title || t('packages.draft'), actions.map(button => [button.title, '']), packageActions)
   if (choice != null && window.changeSession === s && !s.busy) actions[choice]?.click()
 }
-$('tools').insertBefore(reviewTools, $('tools').querySelector('.tsp'))
+$('reviewGroup').append(reviewTools)
 reviewButton.onclick = choosePackage
 originalButton.onclick = async () => { const s = window.changeSession; if (s && !s.busy) { closePop(true); s.original = !s.original; await sessionActivate() } }
 acceptFileButton.onclick = () => { const f = window.changeSession?.files.get(sessionKey(sessionCurrent())); if (f) acceptSessionSelection(f.id) }

@@ -892,12 +892,12 @@ bibZoteroAdd.hidden = true
 bibSync.onclick = () => { if (docProject && activeFile) window.syncZoteroFile?.(docProject, activeFile) }
 bibZoteroMenu.onclick = e => { e.stopPropagation(); if (docProject && activeFile) window.showMenuAt(bibZoteroMenu, window.zoteroMenuItems?.(docProject, activeFile) || [], 'left') }
 bibSync.hidden = bibZoteroMenu.hidden = true
-bibTools.append(bibSwitch, bibNew, bibLookup, bibZoteroAdd, bibSync, bibZoteroMenu); $('tools').insertBefore(bibTools, $('suggestionToggle'))
+bibTools.append(bibSwitch, bibNew, bibLookup, bibZoteroAdd, bibSync, bibZoteroMenu); $('tools').insertBefore(bibTools, $('reviewGroup'))
 const gridTools = el('span', 'fmt fileTools gridTools'), gridSwitch = el('button'), gridClear = el('button')
 gridSwitch.onclick = () => { csvRaw = !csvRaw; csvSource = null; paintCsv(); if (!csvRaw) { csvWindow = ''; csvRender() } syncFileToolbar((tplName || tabName(activeFile)).split('.').pop()) }
 gridClear.onmousedown = e => e.preventDefault()
 gridClear.onclick = () => { if (!cm.state.facet(EditorView.editable)) return; csvClearSelection() }
-gridTools.append(gridSwitch, gridClear); $('tools').insertBefore(gridTools, $('suggestionToggle'))
+gridTools.append(gridSwitch, gridClear); $('tools').insertBefore(gridTools, $('reviewGroup'))
 let zoteroCutN = 0
 const zoteroIcon = d => { // the plain glyph with a small red Z laid over its corner: Zotero asks third-party tools not to use its logo alone
   const id = 'zoteroCut' + ++zoteroCutN, z = 'M11,11h4l-4,4h4'
@@ -959,7 +959,7 @@ function syncFileToolbar(ext) {
   } else {
     bibSync.classList.remove('spinning', 'warn')
   }
-  const last = $('tools').querySelector('.fmt.last'); last.classList.toggle('type-hidden', ![...last.children].some(b => !b.hidden && !b.classList.contains('type-hidden') && b.style.display !== 'none'))
+  const last = $('tools').querySelector('.fmt.last'); last.classList.toggle('type-hidden', ![...last.children].some(b => b.id !== 'fmtDoc' && !b.hidden && !b.classList.contains('type-hidden') && b.style.display !== 'none'))
 }
 window.paintFileExtras = paintFileExtras
 window.syncZoteroToolbarState = () => syncFileToolbar((tplName || tabName(activeFile)).split('.').pop().toLowerCase())

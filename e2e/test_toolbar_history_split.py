@@ -24,8 +24,8 @@ TOOLBAR = """() => {
   const items = [...tools.children].filter(node => node.getClientRects().length)
   const before = items[items.indexOf(group) - 1]
   return {
-    width: document.getElementById('leftCol').getBoundingClientRect().width,
     height: tools.getBoundingClientRect().height,
+    fits: tools.scrollWidth <= tools.clientWidth,
     gap: group.getBoundingClientRect().left - before.getBoundingClientRect().right,
   }
 }"""
@@ -118,7 +118,7 @@ def test_split_limits_keep_toolbar_and_zoom_pill_on_one_row(page):
 
     drag_split(page, 0)
     left = page.evaluate(TOOLBAR)
-    assert left['width'] > 500, 'editor may shrink until its toolbar wraps'
+    assert left['fits'], 'editor may shrink until its toolbar is cut off'
     assert left['height'] < 60, 'editor toolbar wraps into two rows'
     assert left['gap'] >= 8, 'font-size button lost its left gap'
 
@@ -148,3 +148,50 @@ def test_split_limits_keep_toolbar_and_zoom_pill_on_one_row(page):
     assert page.evaluate("document.getElementById('leftCol').style.width") == width
     drag_split(page, 999, snap=True)
     expect(page.locator('body')).to_have_class(re.compile(r'\beditonly\b'))
+
+
+def test_format_buttons_light_up_at_the_cursor(page):
+    register(page, 'toolbar_formats')
+    create_doc(page, 'Formats')
+    type_source(page, 'Plain *bold*')
+    page.keyboard.press('ArrowLeft')
+    bold = page.locator('#tools [data-fmt="bold"]')
+    expect(bold).to_have_attribute('aria-pressed', 'true')
+    page.keyboard.press('Home')
+    expect(bold).to_have_attribute('aria-pressed', 'false')
+    page.locator('#tools [data-fmt="heading"]').click()
+    expect(page.locator('#cm .cm-line').first).to_have_text('= Plain *bold*')
+    expect(page.locator('#tools [data-fmt="heading"]')).to_have_attribute('aria-pressed', 'true')
+    expect(page.locator('#cm .cm-content')).to_be_focused()
+
+
+def test_selected_text_gets_a_bar_to_copy_and_comment(page):
+    page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
+    register(page, 'select_bar')
+    create_doc(page, 'Select bar')
+    type_source(page, 'First line\n\nSome words to pick\n\nLast line')
+    bar = page.locator('#selBar')
+    word = page.locator('#cm .cm-line', has_text='Some words')
+    word.dblclick(position={'x': 10, 'y': 8})
+    expect(bar).to_be_visible()
+    box, line = bar.bounding_box(), word.bounding_box()
+    assert box['y'] + box['height'] <= line['y'] + 2, 'the bar covers the selected text'
+    page.click('#selCopy')
+    page.wait_for_function("async () => await navigator.clipboard.readText() === 'Some'")
+    expect(bar).to_be_visible()
+    page.keyboard.type('Any')  # the editor kept focus and selection
+    expect(word).to_have_count(0)
+    expect(bar).to_be_hidden()
+
+    page.keyboard.press('Shift+Home')
+    expect(bar).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(bar).to_be_hidden()
+    page.locator('#cm .cm-line', has_text='Last line').dblclick(position={'x': 10, 'y': 8})
+    expect(bar).to_be_visible()
+    page.click('#selComment')
+    expect(bar).to_be_hidden()
+    expect(page.locator('#pop')).to_be_visible()
+    page.locator('#pop [data-comment-input]').fill('Which words?')
+    page.keyboard.press('Enter')
+    expect(page.locator('#cm .cm-hl')).to_have_text('Last')
