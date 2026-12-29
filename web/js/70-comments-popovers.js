@@ -572,7 +572,11 @@ function gutter() { // refresh markers: CM paints numbers itself (wrap-safe), on
 }
 let popFresh = false, popT = 0, popLayoutTries = 0, popThreadId = null, popHomeId = null, popUp = null // popHomeId/popUp: where the card opened; paging never moves it
 const popDrafts = new Map()
-function paintCardView() { $('cmWrap').classList.toggle('cardOpen', $('pop').style.display !== 'none') } // open card suppresses hover previews (CSS hides .cm-tooltip-hover)
+function paintCardView() { // an open card suppresses hover previews (CSS hides .cm-tooltip-hover) and the signature help a held click already painted
+  const open = $('pop').style.display !== 'none'
+  $('cmWrap').classList.toggle('cardOpen', open)
+  if (open) sigHelpHide()
+}
 function openPop(anchor, fresh, suggestion = null, focusId = null) {
   closePop(true)
   window.suggestionPopup = suggestion
@@ -1401,7 +1405,7 @@ async function jumpThread(t) {
   if (b < a) b = a
   b = Math.min(doc.length, b)
   if (window.bibShowAt && bibShown() && !bibShowAt(a, b)) bibSwitch.click() // between the sources: only the text has this line
-  cm.dispatch({ selection: { anchor: a, head: b },
+  cm.dispatch({ selection: { anchor: a }, // only the caret, like a click on the mark: selected words would be typed over once the card closes
     effects: EditorView.scrollIntoView(b, { y: 'center' }) })
   cm.focus()
   openThreadCard(cm.state.doc.lineAt(a).number, t)

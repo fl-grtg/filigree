@@ -272,7 +272,7 @@ test('comment navigation uses mapped draft positions', async () => {
     EditorView: { scrollIntoView() {} }, openPop: line => opened = line, $: () => ({ focus() {} }) })
   vm.runInContext(source.slice(source.indexOf('async function jumpThread'), source.indexOf('async function refresh(')), c)
   await c.jumpThread({ a: 1000, b: 2000 })
-  assert.deepEqual(plain(dispatched.selection), { anchor: 2, head: 6 })
+  assert.deepEqual(plain(dispatched.selection), { anchor: 2 })
   assert.equal(opened, 1)
 })
 
