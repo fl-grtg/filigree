@@ -34,7 +34,7 @@ from urllib.parse import urljoin, urlsplit
 ROOT = Path(__file__).resolve().parent.parent
 VENDOR = ROOT / "vendor"
 MANIFEST = VENDOR / "manifest.json"
-TYPST_TS = "0.8.0-rc3"  # raise with scripts/bump_typst.py
+TYPST_TS = "0.8.0-rc4"  # raise with scripts/bump_typst.py
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
 # (manifest key, source URL, kind, filename stem, extension)

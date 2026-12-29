@@ -1,6 +1,6 @@
 # Patched Typst compiler
 
-The preview runs `typst-ts-web-compiler` 0.8.0-rc3 with one addition: after a compile it can also say, for every
+The preview runs `typst-ts-web-compiler` 0.8.0-rc4 with one addition: after a compile it can also say, for every
 printed letter, where it sits on the page, which characters of which source file produced it, and which paragraph,
 cell or heading it belongs to. Typst knows all of this while laying out a page, but the PDF no longer contains it.
 Selecting, copying and commenting on text in the preview are built on it (`web/js/features/paper*.js`).
