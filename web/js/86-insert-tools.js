@@ -51,6 +51,10 @@ function memberByName(name) {
 function plainMentionText(text) {
   return String(text || '').replace(/@\[([^\]\n]{1,40})\]\(([\w.-]+)\)/g, '@$1')
 }
+function paintMentionIcon(ico) { // the text of a mention knows only name and owner: the icon picked for that agent is in the list of agents
+  const { name, owner } = ico.dataset
+  ico.innerHTML = agentIconHtml(mentionAgents.find(a => a.name === name && a.owner === owner)?.icon, name, owner)
+}
 function makeMentionChip(item, editable = false) {
   const chip = el('span', 'mentionChip ' + (item.kind === 'agent' ? 'is-agent' : 'is-user'))
   if (editable) chip.contentEditable = 'false'
@@ -58,7 +62,8 @@ function makeMentionChip(item, editable = false) {
     chip.dataset.mention = `@[${item.name}](${item.owner})`
     chip.title = agentLabel(item.name, item.owner)
     const ico = el('span', 'mentionIco')
-    ico.innerHTML = agentIconHtml(item.icon, item.name, item.owner)
+    ico.dataset.name = item.name; ico.dataset.owner = item.owner
+    paintMentionIcon(ico)
     chip.append(ico, el('span', 'mentionName', item.name))
   } else {
     chip.dataset.mention = '@' + item.name
@@ -155,6 +160,7 @@ async function loadMembers() {
   if (doc !== docId || epoch !== openN) return
   members = next.members || []
   mentionAgents = next.agents || []
+  document.querySelectorAll('.mentionIco').forEach(paintMentionIcon) // painted before the list was there, or the icon was changed since
   if (popAnchor != null && !$('pop').contains(document.activeElement)
       && ![...$('pop').querySelectorAll('input,[data-comment-input]')].some(i => i.value.trim())) renderPop() // refresh @-colors, keep drafts untouched
 }
