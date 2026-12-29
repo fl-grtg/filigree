@@ -11,7 +11,8 @@ web/js/50-preview.js. esm.sh entries are mirrored recursively: their
 absolute /pkg@ver/... imports are rewritten to relative ./<file> so the
 whole closure is self-hosted with one shared copy per module (a single
 Yjs instance for yjs + y-websocket matters for sync). Single-file assets
-(pdf.js, Typst bundle, WASM) are stored byte-identical. The Typst compiler
+(pdf.js, WASM) are stored byte-identical, only the Typst bundle loses its
+embedded copies of the compiler and renderer. The Typst compiler
 is built by compiler/build.sh and only carried over, under its old name until
 the build replaces it.
 
@@ -55,7 +56,7 @@ ENTRIES: tuple[tuple[str, str, str, str, str], ...] = (
     ("yjs", "https://esm.sh/yjs@13.6.27", "esm", "yjs-13.6.27", ".js"),
     ("y-websocket", "https://esm.sh/y-websocket@1.5.0?deps=yjs@13.6.27", "esm", "y-websocket-1.5.0", ".js"),
     ("typst", f"https://cdn.jsdelivr.net/npm/@myriaddreamin/typst-all-in-one.ts@{TYPST_TS}/dist/esm/index.js",
-     "file", f"typst-all-in-one-{TYPST_TS}", ".js"),
+     "typst", f"typst-all-in-one-{TYPST_TS}", ".js"),
     ("typst-compiler-wasm",
      "",  # our own build, see compiler/README.md: kept as it is
      "local", "typst-compiler", ".wasm"),
@@ -88,6 +89,7 @@ _STATIC_IMPORT = re.compile(
 _SIDE_IMPORT = re.compile(r"(?P<head>import\s*)(?P<q>['\"])(?P<spec>[^'\"]+)(?P=q)")
 _DYNAMIC_IMPORT = re.compile(r"(?P<head>import\(\s*)(?P<q>['\"])(?P<spec>[^'\"]+)(?P=q)")
 _SOURCEMAP = re.compile(r"^//# sourceMappingURL=\S+\s*$", re.M)
+_EMBEDDED_WASM = re.compile(rb'"data:application/wasm;base64,[A-Za-z0-9+/=]+"')
 _NON_ALNUM = re.compile(r"[^A-Za-z0-9._-]+")
 
 
@@ -95,6 +97,17 @@ def _get(url: str) -> tuple[bytes, str]:
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     with urllib.request.urlopen(req, timeout=120) as r:
         return r.read(), r.url
+
+
+def _file(url: str, kind: str) -> bytes:
+    """A single-file asset. The page loads compiler and renderer from their own files, so the bundle needs no copies."""
+    data, _ = _get(url)
+    if kind != "typst":
+        return data
+    data, found = _EMBEDDED_WASM.subn(b'""', data)
+    if found != 2 or b"application/wasm;base64" in data:
+        raise SystemExit(f"expected an embedded compiler and renderer in {url}, removed {found}")
+    return b"// Changed for typst-editor: embedded compiler and renderer WASM removed (scripts/vendor.py).\n" + data
 
 
 def _stem_for_origin(url: str) -> str:
@@ -167,8 +180,7 @@ def build() -> dict[str, object]:
             entry[key] = built.name
             mirror.blobs[built.name] = built.read_bytes()
         else:
-            data, _ = _get(url)
-            entry[key] = mirror.store(stem, ext, data)
+            entry[key] = mirror.store(stem, ext, _file(url, kind))
         print(f"{key} -> {entry[key]}")
     VENDOR.mkdir(exist_ok=True)
     for name, blob in mirror.blobs.items():
@@ -190,7 +202,7 @@ def update_typst() -> None:
     """Replace only what a typst.ts release brings. The rest stays: esm.sh resolves their dependencies anew."""
     manifest = json.loads(MANIFEST.read_text("utf-8"))
     # Fetch everything first: a failed download changes nothing.
-    fetched = [(key, _get(url)[0], stem, ext) for key, url, _, stem, ext in ENTRIES
+    fetched = [(key, _file(url, kind), stem, ext) for key, url, kind, stem, ext in ENTRIES
                if key in ("typst", "typst-renderer-wasm")]
     for key, data, stem, ext in fetched:
         old, name = manifest["entry"][key], Mirror().store(stem, ext, data)

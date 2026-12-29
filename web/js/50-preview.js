@@ -13,7 +13,7 @@ let paperMarkList = [], paperMarkKey = '', paperMarkT = 0, paperMarkOf = null, p
 let paperTipT = 0, paperTipKey = '' // the comment shown under the mouse
 let cmpWait = 0, lastInfra = false // compiler missing / last render infra error (watchdog heals)
 const typstReady = () => !!typstMod // The bundle sets window.$typst before fonts and local WASM URLs are configured.
-const PV_WORKER_URL = '/vendor/typst-all-in-one-0.8.0-rc4-9ad40ce02c6c.js' // pinned, self-hosted (see vendor/); bundles Typst 0.15.1 (= CLI 0.15.1), RC chosen deliberately for compiler parity
+const PV_WORKER_URL = '/vendor/typst-all-in-one-0.8.0-rc4-d5e93a689b26.js' // pinned, self-hosted (see vendor/); bundles Typst 0.15.1 (= CLI 0.15.1), RC chosen deliberately for compiler parity
 const PV_WORKER_WASM = '/vendor/typst-compiler-0.8.0-rc4-map-b8087313b5d9.wasm' // patched to report letter origins (compiler/README.md); worker compiles only: no renderer WASM needed (pdf.js draws)
 const pkgUrl = () => location.origin + '/api/packages/preview/' // @preview packages come through our server, which caches them (backend/services/packages.py)
 let pkgReadToken = '' // account-less read view: its token stands in for the session

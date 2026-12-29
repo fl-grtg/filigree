@@ -453,7 +453,7 @@ if (readTok) {
     } else if (!docId && !openingDoc && !tplName && !hadJoin && !joined && bootDoc?.user === user && [...lastOwn, ...lastShared].some(x => x.id === bootDoc.id)) bootOpen = openDoc(bootDoc.id, { keepMenu: true })
   }).catch(e => { console.warn('session restore failed', e); return loadAuthConfig(hadOidcErr, hadInvite, undefined, tokenInvalid).then(() => { if (tokenInvalid) $('err').textContent = t('login.linkInvalid') }) })
     .finally(async () => { try { await bootOpen } finally { window.__ready = true } }) // test hook: login form usable, or sidebar painted and the last document open again
-  try { (window.requestIdleCallback || (fn => setTimeout(fn, 1500)))(() => { if (!window.__noWarm && (typeof matchMedia !== 'function' || matchMedia('(pointer:fine)').matches)) ensureTypst().catch(() => {}) }) } catch (e) {} // warm compiler when idle on desktop: iPad avoids duplicate 42 MB bundle + WASM alongside the worker; browser tests skip it with __noWarm
+  try { (window.requestIdleCallback || (fn => setTimeout(fn, 1500)))(() => { if (!window.__noWarm && (typeof matchMedia !== 'function' || matchMedia('(pointer:fine)').matches)) ensureTypst().catch(() => {}) }) } catch (e) {} // warm compiler when idle on desktop: iPad avoids a second 30 MB compiler alongside the worker; browser tests skip it with __noWarm
 }
 window.__booted = true // module alive: login guard in classic script stands down
 document.getElementById('booterr')?.remove() // module running: remove boot error box

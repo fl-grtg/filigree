@@ -83,17 +83,22 @@ def test_a_typst_update_leaves_the_other_vendored_files(tmp_path, monkeypatch):
         monkeypatch.setattr(vendor, attr, value)
     vendor.MANIFEST.write_text(vendor.json.dumps(before), encoding="utf-8")
 
+    embedded = b'A = "data:application/wasm;base64,AGFzbQE=";'
+
+    def fetched(url):
+        return (embedded * 2 if "all-in-one" in url else url.encode()), url
+
     def broken(url):
         if "renderer" in url:
             raise OSError
-        return url.encode(), url
+        return fetched(url)
 
     monkeypatch.setattr(vendor, "_get", broken)
     with pytest.raises(OSError):
         vendor.update_typst()
     assert sorted(p.name for p in vendor.VENDOR.iterdir() if p.name != "manifest.json") == before["files"]
 
-    monkeypatch.setattr(vendor, "_get", lambda url: (url.encode(), url))
+    monkeypatch.setattr(vendor, "_get", fetched)
     vendor.update_typst()
     after = vendor.json.loads(vendor.MANIFEST.read_text("utf-8"))
     changed = {key for key, name in after["entry"].items() if before["entry"][key] != name}
@@ -102,6 +107,12 @@ def test_a_typst_update_leaves_the_other_vendored_files(tmp_path, monkeypatch):
     page = (tmp_path / "web/js/50-preview.js").read_text("utf-8")
     for key in changed:
         assert after["entry"][key] in page and before["entry"][key] not in page
+    assert (vendor.VENDOR / after["entry"]["typst"]).read_text("utf-8").endswith('\nA = "";A = "";')
+
+    # A bundle that changed its shape must not slip through with its copies.
+    monkeypatch.setattr(vendor, "_get", lambda url: (embedded, url))
+    with pytest.raises(SystemExit):
+        vendor.update_typst()
 
 
 def test_the_helpers_get_the_numbers_of_the_published_glue():

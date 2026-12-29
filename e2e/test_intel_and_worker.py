@@ -222,3 +222,18 @@ def test_real_worker_delta_shadow_error_recovery_and_doc_switch(page):
     expect(page.locator("#title")).to_have_text("Second")
     wait_doc_sync(page)
     page.wait_for_function("() => (window.__pvText && window.__pvText()).includes('Unique second body')", timeout=30_000)
+
+
+def test_without_workers_the_page_compiles_and_exports_svg(page):
+    page.add_init_script("window.Worker = class { constructor() { throw new Error('no workers') } }")
+    register(page, "no_workers")
+    create_doc(page, "Main")
+    type_source(page, "= Compiled here")
+    page.wait_for_function("() => window.__pvText?.().includes('Compiled here')", timeout=60_000)
+    expect(page.locator("#dlSvg")).to_be_enabled(timeout=60_000)
+    page.click("#exportBtn")
+    page.locator("#menu").get_by_role("menuitem", name="SVG").click()
+    with page.expect_download() as download:
+        page.locator("#exportPop button.primary").click()
+    svg = download.value.path().read_text("utf-8")
+    assert svg.startswith("<svg") and "typst-text" in svg
