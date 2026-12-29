@@ -214,8 +214,11 @@ def test_open_card_stands_alone(page):
     for anchor, quote in ((2, '#image("a.png")'), (5, "Heading")):
         body = {"anchor": anchor, "text": f"About line {anchor}", "quote": quote, "anchor_quote": quote}
         assert api.post(f"/api/docs/{doc}/comments", data=body).ok
-    page.goto("/")
-    open_project(page, "Card")
+    compiler = []
+    page.context.route("**/vendor/typst-compiler-*", lambda route: compiler.append(route))
+    with page.context.expect_event("request", lambda r: "/vendor/typst-compiler-" in r.url):
+        page.goto("/")
+        open_project(page, "Card")
     page.click("#reviewRail")
     page.locator("#reviewList .cRow", has_text="About line 5").click()
     expect(page.locator("#pop")).to_contain_text("About line 5")
@@ -229,6 +232,10 @@ def test_open_card_stands_alone(page):
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.mouse.down()
     expect(page.locator(".typ-sigHelp")).to_be_visible()
+    # The first compile error redraws the pressed words. The click still counts.
+    for route in compiler:
+        route.continue_()
+    expect(page.locator("#cm .cm-hl .cm-lintRange-error, #cm .cm-lintRange-error .cm-hl").first).to_be_visible(timeout=60_000)
     page.mouse.up()
     expect(page.locator("#pop")).to_contain_text("About line 2")
     expect(page.locator(".typ-sigHelp")).to_have_count(0)

@@ -27,7 +27,8 @@ Third-party components:
    their licenses are in licenses/pdfjs/.
 
 6. @myriaddreamin/typst-all-in-one.ts 0.8.0-rc4 - Apache-2.0
-   Typst compiler and renderer (WASM), bundles Typst 0.15.1 (= CLI).
+   JavaScript side of the Typst compiler and renderer, bundles Typst 0.15.1 (= CLI).
+   Changed: the embedded WASM copies are removed, items 7 and 8 replace them.
    A release candidate on purpose, for the CLI's Typst version.
 
 7. @myriaddreamin/typst-ts-web-compiler 0.8.0-rc4 - Apache-2.0

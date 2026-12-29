@@ -138,12 +138,19 @@ cm.scrollDOM.addEventListener('scroll', () => {
 $('cm').addEventListener('pointermove', e => { if (e.pointerType !== 'touch') errTipMove(e) }) // full-line error tooltip: any spot on a red line, no aim needed
 $('cm').addEventListener('mouseleave', errTipLeave)
 $('cm').addEventListener('pointerdown', e => { if (e.pointerType === 'touch') { errTipHide(); clearClaim(); hideLinkTip() } }, { passive: true })
+let pressNode = null // text under the last mouse press, until its click
 $('cm').addEventListener('mousedown', e => {
+  pressNode = e.button ? null : e.target
   if (findOpen && findI >= 0) { findI = -1; paintFind(false) } // manual click drops the current hit: all blue, typing stays where clicked
   const g = e.target.closest('.cm-lineNumbers .cm-gutterElement')
   if (g && marks.has(+g.textContent)) openLinePop(+g.textContent)
 })
+$('cm').addEventListener('mouseup', e => { // text redrawn during the press (an error arrived) gets no click from the browser: send it
+  const node = pressNode, { target, clientX, clientY } = e
+  if (node && !node.isConnected) setTimeout(() => { if (pressNode === node) target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX, clientY })) })
+})
 $('cm').addEventListener('click', e => {
+  pressNode = null
   if (!cm.state.selection.main.empty) return
   const packageHit = e.target.closest('[data-package-change]')
   const clash = window.changeSession && e.target.closest('[data-package-conflict]')
