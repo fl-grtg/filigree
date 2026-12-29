@@ -168,7 +168,7 @@ def test_11_shortcut_settings_conflict_reset(page):
         "quick": "Navigation", "commands": "Navigation", "files": "Navigation", "replace": "Navigation", "definition": "Navigation", "rename": "Navigation", "citations": "Navigation",
         "docSymbols": "Navigation", "projectSymbols": "Navigation", "references": "Navigation", "renderPerf": "Preview",
         "home": "Navigation", "allProjects": "Navigation", "currentProject": "Navigation", "projectComments": "Navigation", "sources": "Navigation", "modules": "Navigation", "trash": "Navigation",
-        "search": "Navigation", "nextTab": "Navigation", "prevTab": "Navigation", "settings": "Navigation", "openHelp": "Navigation", "closeLayer": "Navigation",
+        "search": "Navigation", "lastTab": "Navigation", "nextTab": "Navigation", "prevTab": "Navigation", "settings": "Navigation", "openHelp": "Navigation", "closeLayer": "Navigation",
         "toggleSidebar": "View", "toggleTheme": "View", "cycleView": "View", "viewEditor": "View", "viewSplit": "View", "viewPreview": "View", "viewWindow": "View",
         "presentation": "View", "toggleWrap": "View",
         "save": "Document", "newProject": "Document", "comment": "Document", "history": "Document", "share": "Document", "exportPdf": "Document",
@@ -453,6 +453,9 @@ def test_11_shortcut_settings_conflict_reset(page):
     search.fill("Bild ↓")  # search matches the localized key names
     expect(pop.locator('[data-shortcut-row="nextTab"]')).to_be_visible()
     expect(pop.locator('[data-shortcut-row="save"]')).to_be_hidden()
+    search.fill("tab")  # a word that is also a key name still finds every action named after it
+    for row_id in ("lastTab", "nextTab", "prevTab", "accept"):
+        expect(pop.locator(f'[data-shortcut-row="{row_id}"]')).to_be_visible()
     search.fill("Eingabe")  # spelled-out key names still find glyph bindings
     expect(pop.locator('[data-shortcut-row="findEnterNext"]')).to_be_visible()
     expect(pop.locator('[data-shortcut-row="nextTab"]')).to_be_hidden()

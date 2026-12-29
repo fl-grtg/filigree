@@ -254,6 +254,29 @@ test('closing a tab hides it and activates the left neighbour; the last tab clos
   assert.equal(closed, 1)
 })
 
+test('the last-tab shortcut toggles, goes on along the bar while held, and skips tabs passed during a slow switch', async () => {
+  const switched = [], waiting = []
+  const c = tabsCtx({ projects: [{ id: 'p', entries: { documents: [{ id: 'd' }], files: ['a.typ', 'b.typ', 'c.typ'].map(path => ({ path })) } }],
+    bibShut: () => false, bibFace: () => null, tplName: '', openedTrashed: false, mobileLayout: { matches: true }, addEventListener() {} })
+  vm.runInContext(files.slice(files.indexOf('function tabRow('), files.indexOf("addEventListener('keyup'")), c)
+  const show = k => { c.activeFile = k; c.tabEnsureOpen() }
+  c.switchTab = async k => { switched.push(k); show(k); return true }
+  for (const k of ['', 'a.typ', 'b.typ', 'c.typ']) show(k)
+  await c.recentTab(true); c.endTabWalk()
+  await c.recentTab(true); c.endTabWalk()
+  assert.deepEqual(switched, ['b.typ', 'c.typ']) // two tabs back and forth, whatever else is open
+  await c.recentTab(true); await c.recentTab(true); await c.recentTab(true); c.endTabWalk() // b.typ, c.typ, and round to the first
+  assert.equal(c.activeFile, '')
+  await c.recentTab()
+  assert.equal(c.activeFile, 'c.typ') // where one came from, not the tab passed on the way
+  switched.length = 0
+  c.switchTab = k => new Promise(done => waiting.push(() => { switched.push(k); show(k); done(true) }))
+  const slow = c.recentTab(true); c.recentTab(true); c.recentTab(true); c.endTabWalk()
+  waiting.shift()(); await new Promise(setImmediate); waiting.shift()(); await slow
+  assert.deepEqual(switched, ['', 'b.typ']) // only the tab one stopped at, not every one in between
+  assert.equal(vm.runInContext('tabRecent[1]', c), 'f:c.typ') // the passed tab did not become the last one
+})
+
 test('renaming a folder keeps its tabs, in memory and in storage', () => {
   const c = tabsCtx()
   vm.runInContext("openTabs = ['d:d', 'f:lib/a.typ', 'f:libx/b.typ', 'f:lib/pic.png']; openTabsScope = 'p'", c)

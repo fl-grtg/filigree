@@ -37,7 +37,6 @@ def test_sidebar_tree_and_tabs_only_list_opened_files(page):
     expect(page.locator("#tabs button.tab", has_text="other.typ")).to_have_count(0)
     # the document preview stays visible next to the file
     expect(page.locator("#rightCol")).to_be_visible()
-    expect(page.locator("#pvFor")).to_have_text("Preview: Main.typ")
     expect(page.locator("#preview .pvPage").first).to_be_visible()
     # closing hides the tab only
     page.locator("#tabs .tabw", has_text="style.typ").hover()
@@ -158,7 +157,6 @@ def test_open_tabs_survive_reload_and_module_edit_updates_preview(page):
     expect(page.locator("#title")).to_have_text("Main")
     expect(page.locator("#tabs button.tab")).to_have_count(2)
     page.locator("#tabs button.tab", has_text="style.typ").click()
-    expect(page.locator("#pvFor")).to_be_visible()
     expect(page.locator("#cm .cm-content")).to_have_text("#let accent = red")  # the module text is in before it is replaced
     type_source(page, "#let accent = blue")
     expect(page.locator("#preview .pvPage").first).to_be_visible()
@@ -187,7 +185,6 @@ def test_create_folder_module_in_folder_and_rename_folder_through_the_ui(page):
     page.keyboard.press("Enter")
     expect(page.locator("#tabs button.tab", has_text="intro.typ")).to_have_count(1)
     assert file_paths(page.request, pid) == ["chapters/intro.typ"]
-    expect(page.locator("#pvFor")).to_have_text("Preview: Main.typ")
     # rename the folder: the open tab follows
     hover_click(folder, folder.locator("button[data-side-menu]"))
     page.locator("#menu [role=menuitem]", has_text="Rename").click()
@@ -258,3 +255,40 @@ def test_a_tab_keeps_its_width_when_it_is_picked(page):
     page.locator("#tabs button.tab", has_text="style.typ").click()
     expect(page.locator("#tabs .on .tn")).to_contain_text("style.typ")
     assert page.evaluate(widths) == before
+
+
+def test_last_tab_shortcut_switches_without_a_jump(page):
+    did, pid = _setup(page, "last_tab")
+    assert page.request.post(f"/api/projects/{pid}/docs", data={"title": "Second", "content": "Second text"}).ok
+    page.reload()
+    expand_project(page, "Main")
+    on = page.locator("#tabs .on .tn")
+    for name in ("Second", "other.typ", "Main"):
+        page.locator("aside .doc.sub", has_text=name).first.click()
+        expect(on).to_contain_text(name)
+    text = page.locator("#cm .cm-content")
+    expect(text).to_contain_text("accent")
+    page.wait_for_function("window.__pvIdle()")
+    text.click()
+    page.keyboard.press("Control+End")
+    height = page.locator("#preview").evaluate("pv => pv.clientHeight")
+    page.keyboard.press("Alt+q")
+    expect(on).to_contain_text("other.typ")
+    expect(text).to_be_focused()  # one goes on typing, no focus ring on the tab
+    assert page.locator("#preview").evaluate("pv => pv.clientHeight") == height  # nothing resizes the page
+    page.keyboard.press("Alt+q")
+    expect(on).to_contain_text("Main")
+    page.keyboard.down("Alt")
+    page.keyboard.press("q")
+    page.keyboard.press("q")
+    page.keyboard.press("q")  # from other.typ along the bar: Main, then round to Second
+    page.keyboard.up("Alt")
+    expect(on).to_contain_text("Second")
+    expect(text).to_have_text("Second text")
+    expect(page.locator(".screenHold")).to_have_count(0)
+    expect(page.locator("#preview .pvPage[data-done]")).to_have_count(1)
+    page.keyboard.press("Alt+q")
+    expect(text).to_contain_text("accent")
+    expect(page.locator(".screenHold")).to_have_count(0)
+    page.keyboard.type("!")
+    expect(text).to_contain_text("[Hello]!")  # the cursor is back where it was

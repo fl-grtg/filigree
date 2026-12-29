@@ -7,7 +7,6 @@
   "errBadgeStatic": "Mostra errori",
   "errRow": "Riga {line}{col}",
   "fileLoadFailed": "Impossibile caricare il file {name} (HTTP {status}).",
-  "forDoc": "Anteprima: {title}",
   "lineRef": "riga {line}{col}",
   "lineSuffix": " · riga {line}{col}",
   "linkPage": "Vai a pagina {n}",

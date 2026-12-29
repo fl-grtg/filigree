@@ -861,7 +861,7 @@ async function renderNow(id) {
     try { oldPdf?.destroy() } catch (e) {} // only the document that was really on screen may be released here
     oldPdf = doc
     pvAnchorBack(preview, anchor)
-    if (settled) scrollApplyPreview() // first render of a reopened doc: back to its saved page + offset
+    if (settled) { scrollApplyPreview(); pvReadyDoc = myDoc } // first render of a reopened doc: back to its saved page + offset
     const swapMs = pNow() - tSwap
     pvWatch(doc, id, myDoc, myTplName) // visible pages (+ buffer) rasterize, far ones evict
     if (needsReconcile) pvReconcileSizes(doc, id, myDoc, myTplName, sizes)
@@ -894,7 +894,7 @@ async function renderNow(id) {
         const btn = el('button', null, t('preview.tryAgain')); btn.onclick = () => render(); p.appendChild(btn)
         if (pvObs) pvObs.disconnect()
         pvSlots = []; pvPageSize = null; pvShownKey = ''; pvShownDoc = ''
-        $('preview').replaceChildren(p)
+        $('preview').replaceChildren(p); pvReadyDoc = myDoc
         if (firstMsg) { if (navigator.onLine !== false && id !== pkgAuto) toast(t('preview.typstError', { msg: firstMsg.slice(0, 140) })) } // offline: inline message suffices, no toast spam (worker path)
         else if (navigator.onLine !== false) toast(t('preview.loadFailed'), () => render())
       } else if (errLines.length && !lined && errKey !== lastErrToast && navigator.onLine !== false) { lastErrToast = errKey; toast(t('preview.typstError', { msg: firstMsg.slice(0, 140) })) } // line errors: red marks + badge suffice, no toast per keystroke
@@ -1758,6 +1758,9 @@ function scrollApplyEditor() { // after Yjs sync: line + offset survive edits ab
   if (!r || r.doc !== docId || r.epoch !== openN || r.ed || activeFile || window.suggestionDraft || window.changeSession || (!synced && !openedTrashed)) return
   if (!cm.scrollDOM.clientHeight) return // read-only view: setView retries once the editor is visible
   r.ed = true
+  const cur = mainKeep.get(docId), at = cur?.rel && ytext ? absPos(cur.rel, ydoc) : cur?.text.eq(cm.state.doc) ? cur.h : null
+  mainKeep.delete(docId)
+  if (at != null && !cm.state.selection.main.head) { cm.dispatch({ selection: { anchor: Math.min(at, cm.state.doc.length) } }); cancelSyncPv() } // back from another tab: one goes on typing where one was
   const line = Math.max(1, Math.min(cm.state.doc.lines, r.l))
   const top = Math.max(0, cm.lineBlockAt(cm.state.doc.line(line).from).top + r.lo)
   requestAnimationFrame(() => {
@@ -1845,7 +1848,7 @@ async function renderDirect(id, preview) { // fallback: no worker (exotic browse
     try { pvTextDone = texts.map(() => true) } catch (e) {}
     preview.scrollTop = st
     pvSelfWrite(preview)
-    if (settled) scrollApplyPreview() // fallback render of a reopened doc: back to its saved page + offset
+    if (settled) { scrollApplyPreview(); pvReadyDoc = myDoc } // fallback render of a reopened doc: back to its saved page + offset
     pvIndexing = pvLoadOutline(doc, id).catch(() => {})
     if (id !== renderN || window.__pvQueued) return
     publishDiagnostics(cmp.diagnostics)

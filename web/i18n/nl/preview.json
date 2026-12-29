@@ -7,7 +7,6 @@
   "errBadgeStatic": "Fouten tonen",
   "errRow": "Regel {line}{col}",
   "fileLoadFailed": "Kan bestand {name} niet laden (HTTP {status}).",
-  "forDoc": "Voorbeeld: {title}",
   "lineRef": "regel {line}{col}",
   "lineSuffix": " · regel {line}{col}",
   "linkPage": "Naar pagina {n} gaan",

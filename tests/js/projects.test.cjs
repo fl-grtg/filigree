@@ -537,7 +537,7 @@ test('outline chevrons collapse subsections without jumping and stay out of sear
     searchFilters: { outline: true },
     searchMatch: text => text.includes('Detail'),
     getT: () => '',
-    docHeadings: () => ({ root: '', heads: headings.map(h => ({ ...h, path: '' })) }),
+    screenHold: null, docHeadings: () => ({ root: '', heads: headings.map(h => ({ ...h, path: '' })) }),
     syncShow: s => s,
     pvOlMatch: (t, at) => t === 'Inhaltsverzeichnis' ? -1 : at,
     pvOlPrefix: (title, src) => title && title.endsWith(src) ? title.slice(0, title.length - src.length).trim() : null,

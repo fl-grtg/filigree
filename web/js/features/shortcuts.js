@@ -95,6 +95,7 @@ const SC_ACTIONS = [
   { id: 'modules', cat: 'nav', label: 'shortcuts.modules', def: 'alt+shift+m', run: () => { if (!scAppOn()) return false; return scClick(document.querySelector('.sbRail>[data-rail="modules"]')) } },
   { id: 'trash', cat: 'nav', label: 'shortcuts.trash', def: 'alt+shift+t', run: () => { if (!scAppOn()) return false; return scClick(document.querySelector('.sbRail>[data-rail="trash"]')) } },
   { id: 'search', cat: 'nav', label: 'shortcuts.search', def: 'alt+shift+k', run: () => scAppOn() && scFocusSidebarSearch() },
+  { id: 'lastTab', cat: 'nav', label: 'shortcuts.lastTab', def: SC_MAC ? 'ctrl+q' : 'alt+q', run: e => { if (!scAppOn()) return false; if (!e?.repeat) recentTab(!!e && (e.ctrlKey || e.altKey || e.metaKey)); return true } },
   { id: 'nextTab', cat: 'nav', label: 'shortcuts.nextTab', def: 'mod+alt+pagedown', run: () => { if (!scAppOn()) return false; cycleTab(1); return true } },
   { id: 'prevTab', cat: 'nav', label: 'shortcuts.prevTab', def: 'mod+alt+pageup', run: () => { if (!scAppOn()) return false; cycleTab(-1); return true } },
   { id: 'settings', cat: 'nav', label: 'shortcuts.settings', def: 'mod+,', run: () => { if (!scAppOn()) return false; return scClick('userMain') } },
@@ -800,7 +801,7 @@ function shortcutSettingsView() {
     const query = scNormText(scQuery)
     const terms = query.split(' ').filter(Boolean)
     const rows = [...wrap.querySelectorAll('[data-shortcut-row]')]
-    const exact = terms.length ? rows.filter(row => row.dataset.shortcutCombo === query || row.dataset.shortcutKeys === query || (scQueryIsCombo ? row.dataset.shortcutDefaultCombo === query || row.dataset.shortcutDefaultKeys === query : row.dataset.shortcutUnset === '1' && (row.dataset.shortcutDefaultCombo === query || row.dataset.shortcutDefaultKeys === query))) : []
+    const exact = scQueryIsCombo || terms.length > 1 ? rows.filter(row => row.dataset.shortcutCombo === query || row.dataset.shortcutKeys === query || (scQueryIsCombo ? row.dataset.shortcutDefaultCombo === query || row.dataset.shortcutDefaultKeys === query : row.dataset.shortcutUnset === '1' && (row.dataset.shortcutDefaultCombo === query || row.dataset.shortcutDefaultKeys === query))) : []
     const exactRows = exact.length ? new Set(exact) : (scQueryIsCombo ? new Set() : null) // pressed combos only match real bindings
     let hits = 0, firstVisible = true
     wrap.querySelectorAll('.grp').forEach(group => {
@@ -878,7 +879,7 @@ document.addEventListener('keydown', e => {
     if (!combo || !scMatch(e, combo)) continue
     if (a.when && !a.when()) continue
     if (!a.typing && scTyping(e.target) && scNativeKey(combo)) continue // typing, caret and focus keys stay with the field
-    if (a.run() !== false) { e.preventDefault(); e.stopPropagation() }
+    if (a.run(e) !== false) { e.preventDefault(); e.stopPropagation() }
     return
   }
 }, true)
