@@ -176,6 +176,8 @@ def test_lists_show_the_changed_words_and_a_reply_is_edited_in_its_card(page):
     page.locator(f'[data-comment-id="{note}"]').first.click()
     card = page.locator('#pop')
     card.locator('.rp button[title="Edit"]').click()
+    expect(card.locator('.rp button[title="Edit"]')).to_be_hidden()  # only Save and Cancel while editing
+    assert card.locator('.commentEdit').bounding_box()['x'] == card.locator('.thTop .tx').bounding_box()['x']
     card.locator('#commentEdit').fill('The beech')
     card.locator('#commentEdit').press('Escape')
     expect(card.locator('#commentEdit')).to_have_count(0)

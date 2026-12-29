@@ -433,8 +433,9 @@
 :is(#pop, #pvCard, #srcCard) .bar.corner + .nw > .qt { max-width: calc(100% - 30px); }
 :is(#pop, #pvCard, #srcCard) .barAt::before { content: '· '; }
 /* What was said stands under the name, past the picture */
-:is(#pop, #pvCard, #srcCard) :is(.th, .thTop, .rp) > :is(.tx, .qt, .suggestionCard, .commentAnchorNote) { margin-left: 30px; max-width: calc(100% - 30px); }
+:is(#pop, #pvCard, #srcCard) :is(.th, .thTop, .rp) > :is(.tx, .qt, .suggestionCard, .commentAnchorNote, .commentEdit) { margin-left: 30px; max-width: calc(100% - 30px); }
 :is(#pop, #pvCard, #srcCard) .hd .acts { transition: opacity .12s; }
+:is(#pop, #pvCard, #srcCard) :is(.thTop, .rp):has(> .commentEdit, > .suggestionCard > .commentEdit) > .hd .acts { visibility: hidden; } /* while it is edited there is only Save and Cancel */
 @media (hover: hover) {
   :is(#pop, #pvCard, #srcCard) :is(.th, .thTop, .rp) > .hd .acts:not(:focus-within) { opacity: 0; }
   :is(#pop, #pvCard, #srcCard) .rp:hover > .hd .acts, :is(#pop, #pvCard, #srcCard) .th:hover:not(:has(:is(.rp, .changeTalk):hover)) > .hd .acts, :is(#pop, #pvCard, #srcCard) .th:hover:not(:has(:is(.rp, .changeTalk):hover)) > .thTop > .hd .acts { opacity: 1; }
