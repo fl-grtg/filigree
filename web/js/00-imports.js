@@ -12,7 +12,7 @@ const PDF_WASM = { 'openjpeg.wasm': '/vendor/pdf-openjpeg-6.5.438-7ea4b2b04613.w
 class PdfWasm { // pdf.js asks for these files by their plain names
   async fetch({ filename }) {
     const res = PDF_WASM[filename] && await fetch(PDF_WASM[filename])
-    if (!res?.ok) throw new Error('No ' + filename)
+    if (!res?.ok) throw new Error(filename)
     return new Uint8Array(await res.arrayBuffer())
   }
 }
