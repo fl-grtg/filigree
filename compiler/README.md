@@ -24,6 +24,11 @@ Little endian. Four `u32` sizes: run fields, glyph fields, text bytes, file name
 "Exact" means the source range is this very letter. Otherwise it is the piece of code that printed it, such as `#name`.
 Letters without any source (list markers, numbers) have file number `0xffffffff`.
 
+Typst forgets where a string given to a function was written (`caption: "..."`, a table cell, `strong("...")`). Such a
+text is matched with the string literals of the source: only one that is the whole text, letter by letter, counts. A
+string in the code of an element is printed by that element and nowhere else. If it stays open which of several equal
+strings it is, or if the text is generated (a number, the word "Figure"), it has no source.
+
 ## Updating Typst
 
 The workflow `typst-compiler` does it: weekly for a new typst.ts release, or by hand with a version. It opens a draft

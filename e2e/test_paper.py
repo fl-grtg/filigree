@@ -16,7 +16,7 @@ The lamp #product saves energy in the harbour office.
 
 #include "chapter.typ"
 """
-CHAPTER = "The staff noticed the difference at once."
+CHAPTER = 'The staff noticed the difference at once.\n\n#align(right, "Filed in May")'
 
 # Screen box of a printed text, scrolled into view once: {x0, y0, x1, y1}.
 _BOX = """([text, nth]) => {
@@ -247,6 +247,9 @@ def test_a_selection_opens_its_file_and_a_click_only_ends_it(ctx):
     expect(tab).to_have_attribute("title", "/chapter.typ")
     expect(mark).to_have_text("noticed the difference")
     assert page.evaluate("window.__paper.text()") == "noticed the difference"
+
+    _drag(page, "Filed in May")  # a string given to a function
+    expect(mark).to_have_text("Filed in May")
 
     clicks, box = page.evaluate("window.__pvClicks || 0"), _box(page, "harbour")
     page.mouse.click(box["x0"] + 4, box["y0"])  # ends the selection, no jump to the source

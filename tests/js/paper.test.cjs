@@ -96,6 +96,46 @@ test('a selection stays on its text when something before it changes', () => {
   assert.deepEqual(M.paperMove(P, next, from, to), [from + 2, to + 2])
 })
 
+test('a string given to a function is as exact as text in brackets', () => { // fixtures/paper/strings.typ
+  const src = fs.readFileSync(dir + 'strings.typ', 'utf8').replace(/\r/g, '')
+  const S = M.paperParse(new Uint8Array(zlib.gunzipSync(fs.readFileSync(dir + 'strings.bin.gz'))), new Map([['', src]]), '/main.typ')
+  const printed = S.units.map(u => u.s).join(''), spot = (text, nth = 0) => {
+    let i = -1
+    for (let k = 0; k <= nth; k++) i = printed.indexOf(text, i + 1)
+    assert.ok(i >= 0, text)
+    return [i, i + text.length]
+  }
+  const origin = (...at) => { const o = M.paperOrigin(S, ...at); return o && src.slice(o.from, o.to) }
+  for (const text of ['Results', 'Speed', 'Measured values', 'Passed along', 'Annual sheet']) assert.equal(origin(...spot(text)), text)
+  assert.equal(origin(...spot('second')), 'second') // between escaped quotes
+  assert.equal(origin(...spot('Übersee')), '\\u{dc}bersee')
+  assert.equal(origin(spot('Measured')[0] - 3, spot('of the run')[1]), 'Measured values of the run') // with the ": " in front
+  assert.equal(origin(...spot('1: Measured').map((p, i) => i ? p - 10 : p)), null) // a number is generated, although a cell says "1" too
+  const line = M.paperOrigin(S, ...spot('Measured values')).from
+  assert.ok(line > src.indexOf('caption: "Measured')) // not the comment that says the same
+  const notes = [0, 1].map(n => M.paperOrigin(S, ...spot('Note', n)).from)
+  assert.ok(notes[0] < notes[1]) // written twice: each copy has its own
+  // equal words: the page header on every page, the line in the text, the word in front of a figure number, a cell
+  const all = text => [...printed.matchAll(text)].map(m => M.paperOrigin(S, m.index, m.index + m[0].length)?.from ?? null)
+  const at = (text, before) => src.indexOf(text, src.indexOf(before)) // the first one behind `before`
+  const sheets = all('Annual sheet'), head = at('Annual', 'header:'), body = at('Annual', '#align(center')
+  assert.ok(sheets.length > 2)
+  assert.equal(sheets.filter(from => from === body).length, 1)
+  assert.equal(sheets.filter(from => from === head).length, sheets.length - 1)
+  const cell = at('Figure', '#table(columns: 4'), supplement = at('Figure', 'supplement:')
+  assert.deepEqual(all(/Figure(?!\u00a0)/g), [cell, src.indexOf('Figure', cell + 1)])
+  assert.ok(all(/Figure(?=\u00a0)/g).every(from => from === supplement))
+  assert.ok(all(/(?<=\u00a0)\d/g).every(from => from === null)) // numbers, although a cell of the same table says "1"
+  const marked = S.units.filter(u => /[\u064b-\u0652]/.test(u.s)) // Arabic letters with marks, which are glyphs of their own
+  assert.ok(marked.length && marked.every(u => u.exact && src.slice(u.a, u.b) === u.s))
+  // show rules cut a string into slices, and one replaced a word
+  assert.equal(origin(...spot('by hand in 2024 and 2025')), 'by hand in 2024 and 2025')
+  assert.equal(origin(spot('Written in')[0], spot('and 2025')[1]), 'Written in LaTeX by hand in 2024 and 2025')
+  assert.equal(origin(...spot('עולם')), 'עולם') // drawn from the right
+  const from = src.indexOf('explanation of'), [place] = M.paperPlaces(S, '', from, from + 14) // and back: from the source to the page
+  assert.equal(M.paperText(S, place.from, place.to).replace(/\s+/g, ' '), 'explanation of')
+})
+
 test('a long selection is one passage of source, without far definitions', () => {
   const from = find('product Lumen')[0], to = find('raw code')[1], o = M.paperOrigin(P, from, to)
   assert.ok(source(o).startsWith('product #product ships'), source(o).slice(0, 60))
