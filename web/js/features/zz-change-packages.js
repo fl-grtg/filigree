@@ -456,13 +456,15 @@ async function openTopPackage(entry) { // true once the proposal (or, when it is
 window.openTopPackage = openTopPackage
 async function acceptSessionSelection(fileId = '', changeId = '', cell = null, fieldEdit = null, includeDependencies = false) {
   const s = window.changeSession
-  if (!s?.package || s.busy || s.accepting) return
+  if (s?.settling && !s.busy) await s.settling // the last decision is answered and only repaints: the next one waits for that instead of getting lost
+  if (!s?.package || window.changeSession !== s || s.busy || s.accepting) return
   s.accepting = true
-  let acceptTogether = false
+  let acceptTogether = false, settled
   try {
     if (!await saveSessionCorrections() || window.changeSession !== s) return
     s.busy = true; cm.dispatch({ effects: editableComp.reconfigure(editMode(false)) }); paintFileExtras(); paintSuggestionControls()
     const proposal = await api('POST', sessionUrl(s) + '/accept', { revision: s.package.revision, file_id: fileId, change_id: changeId, cell, field_edit: fieldEdit, include_dependencies: includeDependencies })
+    s.settling = new Promise(done => { settled = done })
     if (window.changeSession !== s) return
     if (!changeId && !cell && !fieldEdit && proposal.files.some(f => (!fileId || f.id === fileId) && f.conflicts?.length)) toast(t('packages.staleChange'), null, null, 6000) // what fits is applied, the rest waits for somebody
     const activeRename = [...s.files.values()].find(f => f.kind !== 'document' && f.action === 'rename' && sessionKey(f) === sessionKey(sessionCurrent()) && !proposal.files.some(p => p.id === f.id && p.action === 'rename'))
@@ -520,7 +522,7 @@ async function acceptSessionSelection(fileId = '', changeId = '', cell = null, f
   finally {
     s.busy = false
     try { if (window.changeSession === s) await sessionActivate(true); paintSuggestionControls() }
-    finally { s.accepting = false }
+    finally { s.accepting = false; s.settling = null; settled?.() }
   }
   if (acceptTogether && window.changeSession === s) return acceptSessionSelection(fileId, changeId, cell, fieldEdit, true)
 }

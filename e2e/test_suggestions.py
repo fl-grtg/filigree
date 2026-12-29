@@ -143,6 +143,7 @@ def test_an_open_proposal_follows_the_text_and_a_clash_is_settled_in_it(page, br
         expect(clash).to_have_count(1)
         expect(page.locator('#cm .cm-content')).to_contain_text('zero')
         expect(page.locator('.cm-draft-change')).to_have_text('THREE')
+        page.route('**/api/projects', lambda route: (page.wait_for_timeout(1500), route.continue_()))  # the sidebar reloads slowly: a decision made meanwhile still counts
         page.locator('#sugSend').click()  # accept all: what fits goes in, the clash stays
         _content(page, did, 'zero one\ntwo lines\nTHREE\n')
         expect(page.locator('.cm-draft-change')).to_have_count(0)  # the answer is there
@@ -155,6 +156,7 @@ def test_an_open_proposal_follows_the_text_and_a_clash_is_settled_in_it(page, br
         _content(page, did, 'zero one\ntwo rows\nTHREE\n')
         expect(page.locator('#sugBar')).to_be_hidden()
     finally:
+        page.unroute_all(behavior='wait')
         other.close()
 
 
