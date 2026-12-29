@@ -312,7 +312,7 @@ function bibReviewButtons(note = true) { // a PDF has its own way to write on it
   }
   const out = bibToolbar().map(b => make(b, b.title, () => b.click()))
   if (!note && !bibSwitch.hidden) out.shift() // belongs to a .bib file
-  if (note && bibNoteMay()) out.splice(bibToolbar().indexOf($('suggestionToggle')) + 1, 0, make($('cNew'), t('comments.newAria'), bibComment))
+  if (note && bibNoteMay()) out.splice(bibSwitch.hidden ? 0 : 1, 0, make($('cNew'), t('comments.newAria'), bibComment))
   return out
 }
 window.paintSourceReview = () => { // the same buttons above a PDF

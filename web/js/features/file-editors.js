@@ -792,7 +792,7 @@ function paintBibBar() { // the bar of the paper, with the details switched on
   if (!face?.entry) return old?.remove()
   const { entry, pdf } = face, sig = [entry.path, entry.key, entry.at, pdf?.id, langCur, srcMayAttach(), bibAsText, !!bibDraft(entry), !!entry.wrong, bibReviewSig()].join('|')
   if (old?.dataset.sig === sig) return
-  const bar = el('div', 'srcBar'), end = el('div', 'srcSizes'), more = icoBtn('ibtn', ICO_MORE)
+  const bar = el('div', 'srcBar'), start = el('div', 'srcSizes'), end = el('div', 'srcSizes'), more = icoBtn('ibtn', ICO_MORE)
   bar.dataset.sig = sig
   more.type = 'button'; more.title = t('sources.actions'); more.setAttribute('aria-label', more.title)
   more.onclick = e => {
@@ -800,7 +800,7 @@ function paintBibBar() { // the bar of the paper, with the details switched on
     const now = bibFace(activeFile), link = now?.entry && srcLink(now.entry)
     if (now?.entry) window.showMenuAt(more, [...srcMenuItems(now.entry, now.pdf).filter(item => item.shows !== activeFile), ...link ? [{ sep: true }, { label: t('zotero.syncNow'), run: () => window.syncZoteroFile(docProject, activeFile) }, ...window.zoteroMenuItems(docProject, activeFile)] : []], 'right')
   }
-  end.append(...bibReviewButtons())
+  start.append(...bibReviewButtons())
   const ways = pdf || !srcMayAttach() || window.changeSession ? [] : srcPdfWays(entry).filter(i => !i.disabled)
   if (!entry.wrong || entry.wrong.kind === 'double') {
     const code = icoBtn('ibtn', svgI('<path d="M6 3c-1.700 0-2 .7-2 2v1.400C4 7.400 3.500 8 2.600 8 3.500 8 4 8.600 4 9.600V11c0 1.300.3 2 2 2M10 3c1.700 0 2 .7 2 2v1.400c0 1 .5 1.600 1.400 1.600-.9 0-1.400.6-1.400 1.600V11c0 1.300-.3 2-2 2"/>'))
@@ -817,7 +817,7 @@ function paintBibBar() { // the bar of the paper, with the details switched on
   end.append(more); const state = el('div', 'bibState'), steps = bibSteps()
   if (steps) end.prepend(steps)
   if (bibCm) state.append(bibCm.foot)
-  bar.classList.add('bibBar'); bar.append(state, end)
+  bar.classList.add('bibBar'); bar.append(start, state, end)
   bibBarBox.replaceChildren(bar)
 }
 let bibAsText = false // like the details themselves: stays on from source to source

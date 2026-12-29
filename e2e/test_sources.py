@@ -966,6 +966,8 @@ def test_comments_and_suggestions_stand_at_the_source(page):
 
     wait_until(page, lambda: ("A good one", 3) in [(c["text"], c["anchor"]) for c in comments()], "the comment")
     page.keyboard.press("Escape")
+    left = [page.locator("#bibBar").get_by_role("button", name=name, exact=True).bounding_box()["x"] for name in ("Comment", "Suggest", "BibTeX")]
+    assert left == sorted(left)  # as in the text's toolbar
     title = page.locator('.bibPiece[data-field="title"]')
     title.click()
     page.keyboard.press("End")
@@ -1133,10 +1135,24 @@ def test_every_tab_has_the_buttons_of_the_suggestion_mode(page):
     _write(page, project, "part.typ", "Hi there\n")
     page.reload()
     wait_doc_sync(page)
+    order = """bar => [...document.querySelector(bar).querySelectorAll('button, label')].map(b => [b.title || b.className, b.getBoundingClientRect()])
+      .filter(([, r]) => r.width).sort(([, a], [, b]) => a.left - b.left).map(([name, r]) => [name, r.left, r.right])"""
+    names = [name for name, *_ in page.evaluate(order, "#reviewGroup")]
+    assert [name.startswith(start) for name, start in zip(names, ["Comment", "Suggest"], strict=False)] == [True, True], names
     page.locator("#suggestionToggle").click()
     expect(page.locator("#suggestionToggle")).to_have_attribute("aria-pressed", "true")
     _open_paper(page)
     bar = page.locator("#paperBar")
+
+    def tidy():
+        row = page.evaluate(order, "#paperBar")
+        return all(a[2] <= b[1] + 0.5 for a, b in zip(row, row[1:], strict=False))
+
+    for width in (1400, 900, 760):  # what one writes with comes first, and nothing lies on anything else
+        page.set_viewport_size({"width": width, "height": 800})
+        wait_until(page, tidy, f"a tidy bar at {width}")
+        assert page.evaluate(order, "#paperBar")[0][0].startswith("Suggest")
+        assert bar.evaluate("e => e.scrollWidth <= e.clientWidth")
     expect(bar.get_by_role("button", name="Suggest", exact=True)).to_have_attribute("aria-pressed", "true")
     expect(bar.get_by_role("button", name="Comment")).to_have_count(0)  # a PDF has notes
     bar.get_by_role("button", name="Show original").click()
