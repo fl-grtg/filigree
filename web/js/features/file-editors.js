@@ -280,7 +280,9 @@ function loadBibUsage() {
 function fitBibField(input) { // as tall as its text, up to six lines
   const least = uiPx(38)
   input.style.height = least + 'px'
-  input.style.height = Math.min(uiPx(134), Math.max(least, input.scrollHeight + 2)) + 'px'
+  const fitted = Math.min(uiPx(134), Math.max(least, input.scrollHeight + 2))
+  input.style.height = fitted + 'px'
+  input.dataset.bibH = Math.min(134, Math.max(38, fitted * 100 / uiScale)) // unscaled height, reapplied at a new interface size below
 }
 const bibFits = new ResizeObserver(rows => { // once it is on screen, and when its width changes
   for (const { target } of rows) {
@@ -290,6 +292,7 @@ const bibFits = new ResizeObserver(rows => { // once it is on screen, and when i
     fitBibField(target)
   }
 })
+addEventListener('resize', () => { if (!bibPanel.hidden) bibPanel.querySelectorAll('textarea[data-bib-h]').forEach(t => t.style.height = uiPx(+t.dataset.bibH) + 'px') }) // field heights follow the interface size without a repaint (focus would be lost); the width observer above stays silent then
 function paintBib() {
   const on = /\.bib$/i.test(tplName || tabName(activeFile)) && !!(docId || tplName)
   bibPanel.hidden = !on || bibRaw
