@@ -414,6 +414,7 @@
 :is(#pop, #pvCard, #srcCard) .liveSuggestion .sugAdd { background: rgba(14, 148, 136, .12); }
 :is(#pop, #pvCard, #srcCard) .liveSuggestion .sugAdd::before { color: #0e9488; }
 :is(#pop, #pvCard, #srcCard) .sugConflict { margin: 7px 0 0; padding: 7px 10px; border-radius: var(--r-sm); background: var(--danger-soft); color: var(--danger); font-size: 12px; line-height: 1.45; }
+:is(#pop, #pvCard, #srcCard) .sugNow { margin-top: 5px; color: var(--ink); font-family: var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 :is(#pop, #pvCard, #srcCard) .sugActs { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
 :is(#pop, #pvCard, #srcCard) .sugAccept { min-height: 27px; padding: 4px 11px; border: 1px solid transparent; border-radius: var(--r-sm); background: var(--ink); color: var(--on-ink); font-size: 12px; font-weight: 600; box-shadow: none; }
 :is(#pop, #pvCard, #srcCard) .sugAccept:not(:disabled):hover { filter: opacity(.86); }

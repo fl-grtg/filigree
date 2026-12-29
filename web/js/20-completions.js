@@ -418,9 +418,7 @@ function commentPreview(list) { // author, time, text and number of replies, for
     const nm = document.createElement('b'); nm.textContent = commentAuthor(th); nm.style.color = colOf(th.username)
     h.appendChild(nm); h.appendChild(document.createTextNode(' · ' + ago(th.created_at)))
     if (th.suggestion_status === 'pending') {
-      const span = tokenSafeSpan(th.suggestion_old, diffSpan(th.suggestion_old, th.replacement))
-      const old = th.suggestion_old.slice(span.a, th.suggestion_old.length - span.b)
-      const next = th.replacement.slice(span.a, th.replacement.length - span.b)
+      const { old, next } = suggestionCore(th)
       const d = document.createElement('div'); d.className = 'hvSug'
       if (old) { const s = document.createElement('span'); s.className = 'suggestionDeleted'; s.textContent = old.slice(0, 60); d.appendChild(s) }
       if (old && next) d.appendChild(document.createTextNode(' → '))
@@ -637,21 +635,16 @@ function threadHighlights() {
     if (th.suggestion_status && th.suggestion_status !== 'pending') continue
     if (th.a == null || th.b == null) continue
     const pending = th.suggestion_status === 'pending'
-    if (pending && th.conflict) {
+    if (pending && !suggestionDrawn(th)) {
+      if (th._moved || th.suggestion_state !== 'conflict') continue
       const { from: a, to: b } = threadEditorRange(th)
       if (b > a) segs.push({ a, b, kind: 'conflict', id: String(th.id) })
       continue
     }
-    let source = th, span = null
-    if (pending) {
-      span = tokenSafeSpan(th.suggestion_old, diffSpan(th.suggestion_old, th.replacement))
-      const a = Math.min(th.b, th.a + span.a)
-      source = { ...th, a, b: Math.max(a, th.b - span.b) }
-    }
-    const { from: a, to: b } = threadEditorRange(source)
+    const { from: a, to: b } = threadEditorRange(th)
     if (b > a) segs.push({ a, b, kind: pending ? 'sug' : th.resolved ? 'resolved' : 'open', id: String(th.id) })
-    if (pending && (b > a || source.a === source.b)) { // old text deleted in the open draft: its replacement has nothing to replace
-      const widget = new SuggestionReplacement(th, span)
+    if (pending && (b > a || th.a === th.b)) { // old text deleted in the open draft: its replacement has nothing to replace
+      const widget = new SuggestionReplacement(th)
       if (widget.text) rs.push(Decoration.widget({ widget, side: 1 }).range(b))
     }
   }

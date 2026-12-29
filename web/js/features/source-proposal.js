@@ -40,8 +40,11 @@ async function eraseSourceMark(id, mark) {
   if (s) syncPackageMeta(s, meta)
 }
 const srcMayDecide = mark => !!mark.package_id && mark.package_id !== 'draft' && !!window.changeSession?.package?.open && ['owner', 'editor'].includes(docRole)
+let srcAccepting = '' // a second click on Accept waits for the first
 async function acceptSourceMark(id, mark) {
   const s = window.changeSession
+  if (srcAccepting === mark.id) return
+  srcAccepting = mark.id
   try {
     const { package: meta, ...now } = await api('POST', srcUrl(id, `/marks/${mark.id}/accept`))
     closeSourceCard()
@@ -51,6 +54,7 @@ async function acceptSourceMark(id, mark) {
     if (!meta.open) await endChangeSession(true)
     else paintSessionSidebar()
   } catch (e) { toast(srcPdfError(e)) }
+  finally { srcAccepting = '' }
 }
 
 window.sourceProposal = () => { // a proposal was opened, left, or shows the original: the list and the PDF follow

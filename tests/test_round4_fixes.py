@@ -151,7 +151,7 @@ def package(c, pid, did, base, changes, title="Review"):
     return response.json()
 
 
-def test_selected_drift_marks_stale_instead_of_409(c):
+def test_a_selected_change_whose_words_are_gone_is_a_conflict(c):
     register_user(c, "bob")
     pid, did = project(c, "alpha beta gamma\n")  # logged in as alice (owner)
     member(c, pid, "bob", "reviewer")
@@ -165,30 +165,28 @@ def test_selected_drift_marks_stale_instead_of_409(c):
     response = c.post(f"/api/projects/{pid}/proposals/{pack['id']}/accept",
                       json={"revision": pack["revision"], "file_id": file["id"],
                             "change_id": file["changes"][0]["id"]})
-    assert response.status_code == 200, response.text
-    result = response.json()
-    assert result["files"][0]["stale"] is True
-    assert result["files"][0]["changes"] == file["changes"]
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["code"] == "conflict"
     saved = c.get(f"/api/projects/{pid}/proposals/{pack['id']}").json()
-    assert saved["files"][0]["stale"] is True
+    assert [(x["old_string"], x["new_string"], x["now"]) for x in saved["files"][0]["conflicts"]] == [("alpha beta gamma\n", "alpha BETA gamma\n", "alpha gamma\n")]
     assert c.get(f"/api/docs/{did}").json()["content"] == "alpha gamma\n"
 
 
-def test_whole_package_accept_stays_hard_409_with_occurrence_hint(c):
+def test_accepting_all_applies_what_fits_and_keeps_the_rest(c):
     register_user(c, "bob")
     pid, did = project(c, "alpha beta tail\n")
     member(c, pid, "bob", "reviewer")
     login(c, "bob")
     pack = package(c, pid, did, "alpha beta tail\n", [("beta", "BETA"), ("tail", "TAIL")])
     login(c, "alice")
-    # drift: the passage becomes ambiguous for a whole-package accept
+    # drift: "beta" now stands there twice, and neither is the one that was meant for sure
     r = c.post(f"/api/docs/{did}/save", json={"content": "beta tail beta\n", "force": True})
     assert r.status_code == 200, r.text
     response = c.post(f"/api/projects/{pid}/proposals/{pack['id']}/accept",
                       json={"revision": pack["revision"]})
-    assert response.status_code == 409
-    assert "2 occurrences" in response.json()["detail"], response.text
-    assert c.get(f"/api/docs/{did}").json()["content"] == "beta tail beta\n"
+    assert response.status_code == 200, response.text
+    text = c.get(f"/api/docs/{did}").json()["content"]
+    assert "TAIL" in text and text.lower() == "beta tail beta\n"
 
 
 def test_draft_validation_reports_zero_occurrences(c):

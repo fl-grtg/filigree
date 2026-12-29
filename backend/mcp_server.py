@@ -357,7 +357,7 @@ async def merge(project: str, package: str, revision: int, file_id: str = "", ch
             if (not file_id and (change_id or cell or field_edit)) or sum(map(bool, [change_id, cell, field_edit])) > 1:
                 raise fs.err(400, "bad_request", "Select one change and its file")
             plan, _, _ = await asyncio.to_thread(cp.accept, c.user, pid, package, **body.model_dump(), dry_run=True)
-            if plan.get("stale") or "selected" not in plan:
+            if "selected" not in plan:
                 raise fs.err(409, "stale_revision", "Reopen the proposal")
             if render_path:
                 view = await asyncio.to_thread(mcp_view.preview, c, project, plan)
@@ -368,7 +368,7 @@ async def merge(project: str, package: str, revision: int, file_id: str = "", ch
         req.state.agent = c.author
         result = await change_packages.accept_package(pid, package, body, req, c.user)
         return {"package": package, "revision": result["revision"], "open": result["open"], "accepted": result["accepted"],
-                "remaining": len(result["files"]), "stale": [f["id"] for f in result["files"] if f.get("stale")]}
+                "remaining": len(result["files"]), "conflicts": sum(len(f.get("conflicts", [])) for f in result["files"])}
     return await _run("merge", project, call)
 
 
@@ -388,7 +388,7 @@ async def suggestion(path: str, id: str, action: Literal["accept", "reject"]) ->
             raise fs.err(403, "forbidden", "Requires direct editing rights on a document")
         req = fs.fake_request(c.user)
         if action == "accept":
-            return await comments.accept_suggestion(n["doc_id"], id, req, c.user)
+            return await comments.accept_suggestion(n["doc_id"], id, req, None, c.user)
         return comments.reject_suggestion(n["doc_id"], id, req, c.user)
     return await _run("suggestion", path, call)
 

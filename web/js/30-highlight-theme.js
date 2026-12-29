@@ -146,6 +146,8 @@ $('cm').addEventListener('mousedown', e => {
 $('cm').addEventListener('click', e => {
   if (!cm.state.selection.main.empty) return
   const packageHit = e.target.closest('[data-package-change]')
+  const clash = window.changeSession && e.target.closest('[data-package-conflict]')
+  if (clash) { openSessionConflict(clash.dataset.packageConflict, [clash]); return }
   if (packageHit && window.changeSession) { openSessionChange(+packageHit.dataset.packageChange); return }
   const suggestion = e.target.closest('[data-suggestion-change], [data-suggestion-id]')
   if (suggestion) { openSuggestionBox(suggestion); return }
@@ -308,7 +310,7 @@ function onEdit(mapPos, changes, oldLen) {
 let anchorT = 0
 const anchorDirty = new Map()
 function dirtyAnchor(th, previousRange) {
-  if (th.suggestion_status === 'pending' || (previousRange === undefined && th.username && th.username !== user)) return
+  if (th.suggestion_status || (previousRange === undefined && th.username && th.username !== user)) return
   const pending = anchorDirty.get(th.id)
   anchorDirty.set(th.id, { doc: docId, anchor: th.anchor, ...(pending?.range || previousRange !== undefined ? {
     range: { anchor_range: th.anchor_range, previous_range: pending?.range ? pending.range.previous_range : previousRange },
@@ -334,6 +336,7 @@ function mapThreads(mapPos, paint = true, fromLen, changes) {
   if (!threads.length) return
   const t = (activeFile && mainThreads === null) || window.suggestionDraft || window.changeSession ? shadow : getT()
   const len = fromLen ?? t.length
+  suggestionsAsked = 0
   for (const th of threads) {
     if (th.package_id || th.a == null || th.b == null) continue
     const collapsed = th.a === th.b
@@ -368,7 +371,8 @@ function mapThreads(mapPos, paint = true, fromLen, changes) {
     } else {
       th.a = ra; th.b = rb; th._deleted = false
     }
-    if ((th.b > th.a || !quoted) && th.suggestion_status !== 'pending') {
+    if (th.suggestion_status === 'pending') suggestionMoved(th, t)
+    if (th.b > th.a || !quoted) {
       const line = t.slice(0, th.a).split('\n').length
       if (line !== th.anchor || previousRange !== undefined) { th.anchor = line; dirtyAnchor(th, previousRange) }
     }
@@ -382,6 +386,7 @@ function initRanges() { // ranges from quote (once; then mapping keeps them aliv
   let liveText
   for (const th of threads) {
     if (th.a != null) continue
+    if (th.suggestion_status === 'pending') { changed = placeSuggestion(th) || changed; continue }
     const live = th.anchor_range && resolveCommentRange(th.anchor_range)
     if (live) {
       if (live.from < live.to) {
@@ -394,7 +399,7 @@ function initRanges() { // ranges from quote (once; then mapping keeps them aliv
           th.anchor = liveText.slice(0, th.a).split('\n').length
           dirtyAnchor(th, previous)
         }
-      } else th._deleted = true
+      } else th._deleted = !th.suggestion_status
       continue
     }
     if (th._deleted) continue
@@ -407,14 +412,12 @@ function initRanges() { // ranges from quote (once; then mapping keeps them aliv
       continue
     }
     if (!src) continue
-    const pending = th.suggestion_status === 'pending'
-    const quote = pending ? th.suggestion_old : th.anchor_quote ?? th.quote
-    const i = pending ? pendingSuggestionPos(src, th) : quote ? exactQuotePos(src, quote, th.anchor) : -1
+    const quote = th.anchor_quote ?? th.quote
+    const i = quote ? exactQuotePos(src, quote, th.anchor) : -1
     if (i >= 0) { th.a = i; th.b = Math.min(src.length, i + quote.length); changed = true }
-    else if (!quote || pending) { // empty pending old (legacy) or quoteless comment: anchor line, same fallback as reanchor
+    else if (!quote) { // quoteless comment: anchor line, same fallback as reanchor
       th.a = posOfLine(src, th.anchor)
       th.b = th.a + src.slice(th.a).split('\n')[0].length
-      if (pending) th.conflict = true
       changed = true
     }
   }
@@ -430,13 +433,6 @@ function containedCommentQuote(text, th, from, to) {
   if (at < 0 || at !== block.lastIndexOf(quote)) return
   if (!block.slice(0, at).includes('\n') && !block.slice(at + quote.length).includes('\n')) return
   return { from: from + at, to: from + at + quote.length }
-}
-
-function pendingSuggestionPos(text, th) {
-  const old = th.suggestion_old
-  if (!old) return old === '' && !text && !th.quote ? 0 : -1
-  const at = text.indexOf(old)
-  return at >= 0 && text.indexOf(old, at + old.length) < 0 ? at : -1
 }
 
 function commentY() { // the Y text comment ranges are relative to: the document's, or the live module's

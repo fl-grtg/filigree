@@ -1,49 +1,103 @@
 function visibleChange(text) { // whitespace-only changes would render as an empty line
   return text.trim() ? text : text.replace(/ /g, '·').replace(/\t/g, '→').replace(/\n/g, '↵\n')
 }
+// Where a suggestion stands in the text of now is decided by the server (backend/services/passages.py): suggestion_state,
+// suggestion_old, replacement, suggestion_now and anchor_range. Here it only moves along with edits; once its own text was edited, it is asked for again.
+function suggestionCore(th) { // what really changes in the passage, in whole words; a and b are cut from its two ends
+  if (th._core) return th._core
+  const old = th.suggestion_old || '', next = th.replacement || '', { a, b } = tokenSafeSpan(old, diffSpan(old, next))
+  return th._core = { a, b, old: old.slice(a, old.length - b), next: next.slice(a, next.length - b) }
+}
+function placeSuggestion(th) {
+  const y = commentY()
+  if (!y) return false // before the first sync
+  const live = th.anchor_range && resolveCommentRange(th.anchor_range), text = y.ytext.toString()
+  const { a, b } = th.suggestion_state === 'open' ? suggestionCore(th) : { a: 0, b: 0 }
+  if (live) { th.a = Math.min(live.to, live.from + a); th.b = Math.max(th.a, live.to - b) }
+  else th.a = th.b = posOfLine(text, th.anchor)
+  suggestionMoved(th, text)
+  return true
+}
+function suggestionMoved(th, text) {
+  const shown = th.suggestion_state === 'open' ? suggestionCore(th).old : th.suggestion_now || ''
+  th._moved = text.slice(th.a, th.b) !== shown
+  if (th._moved) askSuggestions()
+}
+let suggestionsT = 0, suggestionsAsked = 0
+function askSuggestions() { // debounced: the edit reaches the server first
+  if (suggestionsT || suggestionsAsked > 5) return
+  suggestionsT = setTimeout(async () => {
+    suggestionsT = 0; suggestionsAsked++
+    if (commentScope()) return // a file is open: they load with the document
+    invalidateCommentCache()
+    try { await loadComments() } catch (e) { /* the next edit or event asks again */ }
+  }, 700)
+}
+const suggestionDrawn = th => th.suggestion_status === 'pending' && th.suggestion_state === 'open' && !th._moved
 function suggestionCard(th, fresh, doc, epoch) {
   const card = el('div', 'suggestionCard liveSuggestion')
   const status = { pending: t('comments.suggestionpending'), accepted: t('comments.suggestionaccepted'), rejected: t('comments.suggestionrejected') }
   if (th.suggestion_status !== 'pending') card.appendChild(el('span', 'thTag sug-' + th.suggestion_status, status[th.suggestion_status]))
-  const oldFull = th.suggestion_old || '', nextFull = th.replacement || ''
-  if (oldFull || nextFull) {
-    const raw = diffSpan(oldFull, nextFull)
-    const span = tokenSafeSpan(oldFull, raw)
-    const old = oldFull.slice(span.a, oldFull.length - span.b)
-    const next = nextFull.slice(span.a, nextFull.length - span.b)
-    if (old || next) {
-      const diff = el('div', 'sugDiff')
-      if (th.suggestion_status !== 'pending') diff.classList.add('is-decided')
-      if (old) diff.append(el('div', 'sugDel', visibleChange(old)))
-      if (next) diff.append(el('div', 'sugAdd', visibleChange(next)))
-      card.append(diff)
-    }
+  const { old, next } = suggestionCore(th), pending = th.suggestion_status === 'pending', conflict = pending && th.suggestion_state === 'conflict'
+  if (old || next) {
+    const diff = changeDiff(old, next)
+    if (!pending) diff.classList.add('is-decided')
+    card.append(diff)
   }
   if (th.text) card.append(richText(th.text))
-  if (th.suggestion_status === 'pending' && (th.a == null || th.conflict)) card.append(el('p', 'sugConflict', t('comments.suggestionConflict')))
-  if (th.suggestion_status === 'pending' && !commentsReadOnly() && ['owner', 'editor'].includes(docRole)) {
+  if (conflict) card.append(conflictNote(th.suggestion_now))
+  if (pending && th.suggestion_state === 'done') card.append(el('p', 'sugConflict', t('comments.suggestionDone')))
+  if (pending && !commentsReadOnly() && ['owner', 'editor'].includes(docRole) && (!conflict || th.suggestion_now != null)) {
     const actions = el('div', 'sugActs')
-    const button = el('button', 'sugAccept', t('comments.accept'))
-    button.disabled = th.a == null || !!th.conflict
+    const button = el('button', 'sugAccept', t(conflict ? 'comments.suggestionUse' : 'comments.accept'))
     button.onclick = () => decideSuggestion(th, 'accept', doc, epoch)
     actions.appendChild(button)
     card.appendChild(actions)
   }
   return card
 }
-async function decideSuggestion(th, action, doc = docId, epoch = openN) {
-  if (doc !== docId || epoch !== openN) return
+function changeDiff(old, next) {
+  const diff = el('div', 'sugDiff')
+  if (old) diff.append(el('div', 'sugDel', visibleChange(old)))
+  if (next) diff.append(el('div', 'sugAdd', visibleChange(next)))
+  return diff
+}
+function conflictNote(now) { // what stands in the text instead, so that one can compare
+  const note = el('div', 'sugConflict', t('comments.suggestionConflict'))
+  if (now) note.append(el('div', 'sugNow', visibleChange(now)))
+  return note
+}
+const suggestionError = e => ({ conflict: t('comments.suggestionConflict'), decided: t('comments.suggestionDecided'), done: t('comments.suggestionDone') })[e.detail?.code] || e.message
+const deciding = new Set()
+async function decideSuggestion(th, action, doc = docId, epoch = openN) { // accept, reject (its author: withdraw) or reopen
+  const here = () => doc === docId && epoch === openN, id = String(th.id)
+  if (!here() || deciding.has(id)) return
+  const reply = document.getElementById('r_' + id), buttons = [...document.querySelectorAll('#pop .sugActs button')]
+  reply?.commitMentions?.()
+  if (reply && commentTooLong(reply)) return
+  deciding.add(id)
+  for (const button of buttons) button.disabled = true
+  let failed = null
   try {
-    await api('POST', `/api/docs/${doc}/suggestions/${th.id}/${action}`, {})
-    if (doc === docId && epoch === openN) { closePop(true); await refresh('') }
-  } catch (e) { toast(e.status === 409 ? t('comments.suggestionConflict') : e.message) }
+    if (reply?.value.trim()) { // written, not sent: the decision closes the card, the answer must not go with it
+      const body = { anchor: th.anchor, text: reply.value, parent_id: th.id }, session = window.changeSession
+      await (session && !session.original ? postReviewComment(session, doc, body) : api('POST', `/api/docs/${doc}/comments`, body))
+      reply.value = ''; popDrafts.delete('r_' + id)
+    }
+    await api('POST', `/api/docs/${doc}/suggestions/${th.id}/${action}`, action === 'accept' && th.suggestion_state === 'conflict' ? { now: th.suggestion_now } : {})
+  } catch (e) { failed = e }
+  finally { deciding.delete(id); for (const button of buttons) button.disabled = false }
+  if (failed) toast(suggestionError(failed))
+  if (!here()) return
+  if (!failed) closePop(true)
+  await refresh('')
+  if (!failed && action !== 'reopen' && ['owner', 'editor'].includes(docRole)) {
+    toast({ title: action === 'accept' ? t('comments.suggestionaccepted') : t('comments.suggestionrejected'), replaceGroup: 'suggestion', // only the latest: two alike would not say which is which
+      action: { label: t('comments.undo'), onClick: () => decideSuggestion(th, 'reopen', doc, epoch) } })
+  }
 }
 class SuggestionReplacement extends WidgetType {
-  constructor(th, span = null) {
-    super(); this.th = th
-    const s = span || diffSpan(th.suggestion_old, th.replacement)
-    this.text = th.replacement.slice(s.a, th.replacement.length - s.b)
-  }
+  constructor(th) { super(); this.th = th; this.text = suggestionCore(th).next }
   get lineBreaks() { return this.text.split('\n').length - 1 }
   eq(other) { return other instanceof SuggestionReplacement && other.th.id === this.th.id && other.text === this.text }
   toDOM() {
@@ -206,14 +260,14 @@ async function acceptDraftSuggestion(range) {
   try {
     if (!draft.pendingAccept) draft.pendingAccept = {}
     const previous = draft.pendingAccept[range.key]
-    const id = previous?.old === change.old_string && previous?.next === change.new_string ? previous.id : (await api('POST', `/api/docs/${doc}/suggestions`, change)).id
+    const id = previous?.old === change.old_string && previous?.next === change.new_string ? previous.id : (await api('POST', `/api/docs/${doc}/suggestions/batch`, { base: draft.base, changes: [change] })).suggestions[0].id
     draft.pendingAccept[range.key] = { id, old: change.old_string, next: change.new_string }
     await api('POST', `/api/docs/${doc}/suggestions/${id}/accept`, {})
     if (doc !== docId || epoch !== openN || window.suggestionDraft !== draft) return
     draft.base = base; draft.baseState = EditorState.create({ doc: base }); draft.changes = rest.map(selected)
     draft.pendingAccept = {}; draft.changed = !draft.changes.empty
     await loadComments(true)
-  } catch (e) { toast(e.status === 409 ? t('comments.suggestionConflict') : e.message) }
+  } catch (e) { toast(suggestionError(e)) }
   finally {
     if (window.suggestionDraft === draft) {
       draft.busy = false; cm.dispatch({ effects: editableComp.reconfigure(editMode(true)) })
@@ -303,20 +357,19 @@ async function sendSuggestionDraft() {
   if (!draft || draft.busy) return false
   if (!draft.changed) { stopSuggestionDraft(); return true }
   const changes = suggestionChanges(draft.base, draft.view.state.doc.toString(), draft.changes)
-  if (draft.base !== shadow && changes.some(c => c.old_string ? shadow.split(c.old_string).length !== 2 : shadow !== '')) {
-    const choice = await askPick(t('comments.draftSourceChanged'), [[t('comments.draftKeep'), ''], [t('comments.draftCurrent'), '']])
-    if (window.suggestionDraft === draft && choice === 1) { stopSuggestionDraft(false); cm.focus() }
-    return false
-  }
   if (changes.length > 50 || changes.some(c => c.old_string.length > 20000 || c.new_string.length > 20000)) { toast(t('comments.draftTooLarge')); return false }
   if (changes.some(c => c.old_string ? draft.base.split(c.old_string).length !== 2 : draft.base !== '')) { toast(t('comments.suggestionConflict')); return false } // backend counts every old once in the unchanged original: refuse here cleanly instead of a 409 storm
   draft.busy = true; draft.view.dispatch({ effects: draft.editable.reconfigure(editMode(false)) }); paintSuggestionControls()
   const doc = docId, epoch = openN
   try {
-    await api('POST', `/api/docs/${doc}/suggestions/batch`, { changes })
+    await api('POST', `/api/docs/${doc}/suggestions/batch`, { base: draft.base, changes }) // the server carries them over to the text of now
     if (doc !== docId || epoch !== openN) return false
     stopSuggestionDraft(); await loadComments(true); toast(t('comments.draftSent')); return true
-  } catch (e) { toast(e.status === 409 ? t('comments.suggestionConflict') : e.message); return false }
+  } catch (e) {
+    toast(suggestionError(e))
+    if (e.detail?.code !== 'done' || window.suggestionDraft !== draft) return false
+    stopSuggestionDraft(); return true
+  }
   finally { if (window.suggestionDraft === draft) { draft.busy = false; draft.view.dispatch({ effects: draft.editable.reconfigure(editMode(true)) }); paintSuggestionControls() } }
 }
 async function leaveSuggestionDraft() {

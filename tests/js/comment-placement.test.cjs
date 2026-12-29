@@ -376,12 +376,14 @@ test('visibleSelectionQuote excludes deleted draft text and reflects live pendin
   })
   vm.runInContext(sync.slice(sync.indexOf('function diffSpan'), sync.indexOf('const diffMap')), c)
   vm.runInContext(comp.slice(comp.indexOf('function tokenCut'), comp.indexOf('function refreshHl')), c)
+  const sug = fs.readFileSync('web/js/features/suggestions.js', 'utf8')
+  vm.runInContext(sug.slice(sug.indexOf('function suggestionCore'), sug.indexOf('function placeSuggestion')) + sug.match(/const suggestionDrawn = .*/)[0], c)
   vm.runInContext(source.slice(source.indexOf('function visibleSelectionQuote'), source.indexOf('function newBox()')), c)
   assert.equal(c.visibleSelectionQuote(0, 6), 'Sa man') // draft buffer already excludes deleted text
   // Live doc with pending inline suggestion
   c.window.changeSession = null
   c.getT = () => 'im Modus aendern kann.'
-  c.threads = [{ id: 's1', a: 0, b: 22, conflict: false, suggestion_status: 'pending', suggestion_old: 'im Modus aendern kann.', replacement: 'im Modus ueberarbeiten kann.' }]
+  c.threads = [{ id: 's1', a: 9, b: 16, suggestion_state: 'open', suggestion_status: 'pending', suggestion_old: 'im Modus aendern kann.', replacement: 'im Modus ueberarbeiten kann.' }]
   assert.equal(c.visibleSelectionQuote(0, 22), 'im Modus ueberarbeiten kann.')
 })
 
@@ -415,7 +417,7 @@ test('a draft follows accepted live text without losing its own changes or comme
 test('proposal mode keeps live suggestion decisions available', () => {
   const pkg = fs.readFileSync('web/js/features/zz-change-packages.js', 'utf8')
   const suggestion = fs.readFileSync('web/js/features/suggestions.js', 'utf8')
-  assert.ok(pkg.includes(String.raw`suggestions\/[^/]+\/(accept|reject)`))
+  assert.ok(pkg.includes(String.raw`suggestions\/[^/]+\/(accept|reject|reopen)$`))
   assert.doesNotMatch(source, /pendingSug && !window\.changeSession/)
   assert.doesNotMatch(suggestion, /!openedTrashed && !window\.changeSession/)
 })
@@ -427,7 +429,8 @@ test('a proposal line lists every change and comment as its own item', () => {
     append(...items) { this.children.push(...items) }, appendChild(item) { this.children.push(item) }, setAttribute() {} })
   let items
   const c = vm.createContext({ mainThreads: null, window: { changeSession: { files: new Map([['f', {}]]) } }, activeFile: '', openedTrashed: true, docRole: 'reader', user: 'u',
-    sessionKey: () => 'f', sessionCurrent() {}, sessionChangeRanges: () => ranges,
+    sessionKey: () => 'f', sessionCurrent() {}, sessionChangeRanges: () => ranges, sessionConflictRanges: () => [{ id: 'c1', a: 6, b: 7, old_string: 'q', new_string: 'r', now: 'z' }], suggestionCore: () => ({ old: 'q', next: 'r' }),
+    changeDiff: () => card('diff'), conflictNote: now => card('note', now),
     threads: [{ id: 'on-change', a: 3, b: 4 }, { id: 'on-delete', a: 8, b: 8 }, { id: 'live-suggestion', suggestion_status: 'pending', a: 10, b: 12 }, { id: 'line-comment', a: 13, b: 14 }],
     threadEditorRange: th => ({ from: th.a, to: th.b }), cm: { state: { doc: { lines: 1, line: () => ({ from: 0, to: 20 }), lineAt: () => ({ number: 1 }) } } },
     popThreadId: null, paintPopItems: list => { items = list }, el: card, icoBtn: card, colOf: () => '', paintAvatar() {}, t: key => key, ICO_TRASH: '',
@@ -435,10 +438,11 @@ test('a proposal line lists every change and comment as its own item', () => {
   vm.runInContext(source.slice(source.indexOf('function agentLabel'), source.indexOf('function commentProposal')), c)
   vm.runInContext(pkg.slice(pkg.indexOf('function sessionRangeOnLine'), pkg.indexOf('function paintSessionSelection')), c)
   c.sessionCard({ index: 1 })
-  assert.equal(JSON.stringify(items.map(item => item.id)), JSON.stringify(['s:0', 's:1', 't:on-change', 't:on-delete', 't:live-suggestion', 't:line-comment']))
+  assert.equal(JSON.stringify(items.map(item => item.id)), JSON.stringify(['s:0', 's:1', 'x:c1', 't:on-change', 't:on-delete', 't:live-suggestion', 't:line-comment']))
   assert.equal(c.popThreadId, 's:1')
   const walk = node => [node, ...(node.children || []).flatMap(walk)]
   assert.ok(!walk(items[0].render()).some(node => node.textContent === 'on-change'))
+  assert.ok(walk(items[2].render()).some(node => node.textContent === 'z')) // what stands in the text instead
 })
 
 test('a draft keeps its base when live text changed the same passage', async () => {
@@ -455,7 +459,7 @@ test('a draft keeps its base when live text changed the same passage', async () 
   assert.equal(file.content, 'alpha BETA gamma')
 })
 
-test('decided suggestions leave the comment list and whitespace changes stay readable', async () => {
+test('decided suggestions stay in the comment list and whitespace changes stay readable', async () => {
   const sug = fs.readFileSync('web/js/features/suggestions.js', 'utf8')
   const c = vm.createContext({ mainThreads: null, window: {}, docId: 'd', openN: 1, activeFile: 'x', shadow: '', getT: () => '', threads: [], lastC: '', paintBadge() {}, popAnchor: null,
     $: () => ({ querySelectorAll: () => [] }), api: async () => ({ comments: [
@@ -465,7 +469,7 @@ test('decided suggestions leave the comment list and whitespace changes stay rea
   vm.runInContext(source.slice(source.indexOf('function repaintCommentRanges'), source.indexOf('function paintBadge()')), c)
   vm.runInContext(sug.slice(sug.indexOf('function visibleChange'), sug.indexOf('function suggestionCard')), c)
   await c.loadComments()
-  assert.equal(c.threads.map(th => th.id).join(','), 'open,pending')
+  assert.equal(c.threads.map(th => th.id).join(','), 'open,pending,accepted,rejected')
   assert.equal(c.visibleChange(' \n'), '·↵\n')
   assert.equal(c.visibleChange('word '), 'word ')
 })

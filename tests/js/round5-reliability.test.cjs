@@ -72,7 +72,7 @@ test('editor edits map thread anchors against the pre-edit length, never past th
     window: {}, ytext: {}, tplName: '', docRole: 'owner', activeFile: '', popAnchor: null,
     sessionRecord: () => { throw Error('no session here') }, recordSuggestionEdit: () => { throw Error('no draft here') },
     closePop() {}, gutter() {}, paintOutline() {}, pushLocal() {}, queueRender() {}, queueSave() {}, reanchor() {}, refreshHl() {},
-    getT: () => '0123456789x', movePop() {}, queueContentRefresh() {},
+    getT: () => '0123456789x', movePop() {}, queueContentRefresh() {}, suggestionMoved() {}, suggestionsAsked: 0,
   })
   vm.runInContext(hlx.slice(hlx.indexOf('function onEdit'), hlx.indexOf('function initRanges')), c)
   c.threads = [{ id: 't', quote: 'q', anchor: 1, a: 999, b: 1000, suggestion_status: 'pending' }] // stale beyond any doc
@@ -162,7 +162,7 @@ test('draft edits remap stale popover targets after clamping to the old document
 test('corrupt null-base entries raise the conflict message, not a TypeError', () => {
   const c = vm.createContext({ mainThreads: null, t: k => k, diffSpan: () => ({ a: 0, b: 0 }), sessionSequence: 0,
     EditorState: { create: () => ({ changes: () => ({}) }) } })
-  vm.runInContext(zz.slice(zz.indexOf('function sessionRuntime'), zz.indexOf('function sessionChanged')), c)
+  vm.runInContext(zz.slice(zz.indexOf('const plainBreaks'), zz.indexOf('function sessionChanged')), c)
   assert.throws(() => c.sessionRuntime({ action: 'modify', base: null, content: 'x', changes: [{ old_string: 'a', new_string: 'b' }] }), /comments\.suggestionConflict/)
 })
 

@@ -241,7 +241,7 @@ async function paperMainReload() { // a module tab is open: the document's own c
   if (doc !== docId || mainThreads === null) return
   withMainThreads(() => {
     const old = new Map(threads.map(th => [th.id, th]))
-    threads = comments.filter(th => !th.suggestion_status || th.suggestion_status === 'pending').map(th => { const o = old.get(th.id); return o ? { ...th, a: o.a, b: o.b, _deleted: o._deleted } : th })
+    threads = comments.map(th => { const o = !th.suggestion_status && old.get(th.id); return o ? { ...th, a: o.a, b: o.b, _deleted: o._deleted } : th })
     initRanges()
   })
 }

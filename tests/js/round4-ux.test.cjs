@@ -58,7 +58,7 @@ test('proposal marks wait for their text buffer during document transitions', ()
   const c = context({
     window: { changeSession: { files: new Map([['file', f]]) } }, activeFile: '',
     sessionKey: () => 'file', sessionCurrent() {}, threadHighlights: () => [], commentCovers: () => false, getT: () => buffer,
-    sessionChangeRanges: () => [{ old: '', a: 0, b: 41 }],
+    sessionChangeRanges: () => [{ old: '', a: 0, b: 41 }], sessionConflictRanges: () => [],
     Decoration: { mark: () => ({ range: (from, to) => ({ from, to }) }) },
     RangeSet: { of: marks => { if (marks.some(r => r.to > buffer.length)) throw RangeError('Out of range'); return marks } },
     setHl: { of: marks => marks }, cm: { dispatch: tr => { painted = tr.effects } },

@@ -18,12 +18,15 @@ from pycrdt import Doc, Text
 
 from backend import config, db, deps, sync, textdiff
 from backend.constants import MAX_BIB_TXT, MAX_TXT, TITLE_MAX
-from backend.services import agents, file_rooms, project_files, projects, quota, resources, sources, trash
+from backend.services import agents, file_rooms, passages, project_files, projects, quota, resources, sources, trash
 from backend.services.docfiles import file_type
 from backend.services.locks import _named_lock
 from backend.services.sidebar import emit_doc
 
 log = logging.getLogger("typst.main")
+
+
+CONFLICT = {"code": "conflict", "message": "The text was changed at this place meanwhile. Correct the proposal or discard the change."}
 
 
 def encode(files: list[dict]) -> str:
@@ -70,60 +73,30 @@ def snapshot(con, project: str, file: dict) -> str | None:
         raise HTTPException(400, "Use a binary proposal for this file") from error
 
 
-def occurrences(text: str, passages: list[str]) -> list[tuple[int, int]]:
-    """(how often, where first) for each passage, like text.count and text.find; 2 stands for any more. Many passages share one
-    walk over the text: where the first characters of some occur, each length among those is looked up once, however many there are."""
-    if len(passages) < 30:
-        return [(min(text.count(p), 2), text.find(p)) for p in passages]
-    seen = {p: (0, -1) if p else (min(len(text) + 1, 2), 0) for p in passages}
-    heads: dict[int, dict[str, dict[int, set[str]]]] = {}  # by size of the head, head, length: the passages still looked for
-    for p in filter(None, seen):
-        size = next(n for n in (32, 8, 4, 2, 1) if len(p) >= n)
-        heads.setdefault(size, {}).setdefault(p[:size], {}).setdefault(len(p), set()).add(p)
-    for size, found in heads.items():
-        for at in range(len(text) - size + 1):
-            group = found.get(text[at:at + size])
-            if not group:
-                continue
-            for length in list(group):
-                p = text[at:at + length]
-                if p not in group[length]:
-                    continue
-                count, first = seen[p]
-                if not count:
-                    seen[p] = 1, at
-                elif at >= first + length:  # count does not let them overlap
-                    seen[p] = 2, first
-                    group[length].remove(p)
-                    if not group[length]:
-                        del group[length]
-    return [seen[p] for p in passages]
+def rebased(file: dict, current: str | None) -> dict:
+    """A text file of a proposal as it applies to the text of now (see passages). What fits is in `changes` and `content`,
+    what clashes with a newer edit in `conflicts`; a change somebody already made is gone."""
+    return _stored(file, current, _landings(file, current)) if _follows(file, current) else file
 
 
-def apply_changes(text: str, changes: list[dict]) -> str:
-    spans: list[tuple[int, int, str]] = []
-    for change, (count, at) in zip(changes, occurrences(text, [c["old_string"] for c in changes]), strict=True):
-        old, new = change["old_string"], change["new_string"]
-        if old == new or count != 1:
-            # Occurrence hint for whatever stays hard-failing (draft
-            # validation, whole-package accept): 0 usually means the
-            # passage was already applied or removed meanwhile.
-            raise HTTPException(409, f"Original passage changed or is ambiguous ({text.count(old)} occurrences found)")
-        spans.append((at, at + len(old), new))
-    spans.sort()
-    if any(b[0] < a[1] or b[0] == a[0] for a, b in zip(spans, spans[1:], strict=False)):
-        raise HTTPException(400, "Overlapping proposal changes")
-    out, at = [], 0
-    for start, end, new in spans:
-        out += [text[at:start], new]
-        at = end
-    return "".join([*out, text[at:]])
+def _follows(file: dict, current: str | None) -> bool:
+    return file["action"] in ("modify", "rename") and not file.get("binary") and current is not None and file.get("base") is not None
 
 
-def _inserted_already(base: str, current: str, changes: list[dict]) -> bool:
-    """An insertion of the proposal was made by hand meanwhile. In base it is there once at most, like the passage it holds."""
-    new = [c["new_string"] for c in changes if c["old_string"] in c["new_string"]]
-    return any(now[0] > before[0] for now, before in zip(occurrences(current, new), occurrences(base, new), strict=True))
+def _landings(file: dict, current: str | None) -> list[passages.Landing]:
+    changes = file.get("changes", [])
+    if not changes and file["content"] != file["base"]:  # renamed and rewritten: the text is one change
+        changes = [{"id": file["id"] + "_text", "old_string": file["base"], "new_string": file["content"]}]
+    return passages.follow(file["base"], current or "", changes, file.get("conflicts"))
+
+
+def _stored(file: dict, current: str | None, landings: list[passages.Landing]) -> dict:
+    changes, conflicts = passages.store(current or "", landings)
+    out = {**file, "base": current, "content": passages.apply(current or "", changes), "changes": changes, "conflicts": conflicts}
+    out.pop("stale", None)  # written by older versions
+    if not conflicts:
+        out.pop("conflicts")
+    return out
 
 
 def _text_max(file: dict) -> int:
@@ -178,7 +151,7 @@ def validate_file(file: dict) -> None:
             if size > (10 * 1024 * 1024 if file.get("binary") else _text_max(file)):
                 raise HTTPException(413, "Proposal file too large")
     if (file["action"] == "modify" or file["action"] == "rename" and file.get("changes")) and not file.get("binary"):
-        if not file.get("changes") or apply_changes(file["base"], file["changes"]) != file.get("content"):
+        if not (file.get("changes") or file.get("conflicts")) or passages.apply(file["base"], file.get("changes", [])) != file.get("content"):
             raise HTTPException(400, "Changes do not match proposed content")
     if file["action"] != "delete" and file.get("content") is None:
         raise HTTPException(400, "Missing proposed content")
@@ -196,7 +169,21 @@ OPEN_SQL = ("(json_array_length(s.files)>0 OR " + COMMENT_CHANGES_SQL + ">0 OR "
             " OR (s.accepted=0 AND EXISTS(SELECT 1 FROM comments WHERE package_id=s.id)))")
 
 
+def view(con, project: str, package: str) -> dict:
+    """The proposal on the texts of now: what people and agents see, correct and accept."""
+    result = get(con, project, package)
+    files = []
+    for file in result["files"]:
+        try:
+            files.append(rebased(file, snapshot(con, project, file) if _follows(file, "") else None))
+        except HTTPException:  # gone, renamed or no text any more: shown as proposed, refused when accepted
+            files.append(file)
+    result["files"] = files
+    return result
+
+
 def get(con, project: str, package: str) -> dict:
+    """The proposal as stored. Its texts may have moved on: use view() to show or change it."""
     row = con.execute(f"SELECT s.*, {COMMENT_CHANGES_SQL} AS comment_changes, {OPEN_SQL} AS open "
                       "FROM suggestion_packages s WHERE id=? AND project_id=?", (package, project)).fetchone()
     if not row:
@@ -308,7 +295,7 @@ def all_docs(project: str) -> list[str]:
 
 
 def save(user: str, project: str, title: str, files: list[dict], package: str = "", revision: int = 0, author_name: str = "",
-         *, comments: list[dict] | None = None, marks: list[dict] | None = None, rebased: bool = False) -> dict:
+         *, comments: list[dict] | None = None, marks: list[dict] | None = None) -> dict:
     posted = []
     with _named_lock("packages:" + project):
         # Phase 1 (no write tx): snapshots, validation and serialization run
@@ -341,27 +328,21 @@ def save(user: str, project: str, title: str, files: list[dict], package: str = 
                 original = snapshot(con, project, file)
                 if file["action"] == "add" and original is not None:
                     raise HTTPException(409, "Added filename already exists")
-                if not previous and original != file.get("base"):
-                    if file["action"] == "modify" and not file.get("binary") and original is not None:
-                        # Keep independent source edits instead of making the author restart their draft.
-                        for change in file["changes"]:
-                            old, new = change["old_string"], change["new_string"]
-                            if old in new and original.count(new) > file["base"].count(new):
-                                raise HTTPException(409, "Original passage changed; insertion already applied")
-                        try:
-                            file["content"] = apply_changes(original, file["changes"])
-                        except HTTPException as error:
-                            if error.status_code == 400:
-                                raise HTTPException(409, "Original passage changed; proposal passages overlap") from error
-                            raise
-                        file["base"] = original
-                    else:
-                        raise HTTPException(409, "Original file changed; refresh the draft")
-                previous_file = next((old for old in previous["files"] if key(old) == key(file)), None) if previous else None
-                expected = previous_file.get("base") if previous_file else original
-                if previous and file.get("base") != expected and not (rebased and file.get("base") == original):
-                    raise HTTPException(409, "Proposal original cannot be replaced; rebase the draft")
                 file.setdefault("id", db.new_id("pf_"))
+                previous_file = next((old for old in previous["files"] if key(old) == key(file)), None) if previous else None
+                if _follows(file, original):  # the author may have worked on an older text: it follows, nothing they wrote is refused
+                    landings = _landings(file, original)
+                    if not previous and landings and all(x.state == "done" for x in landings):
+                        raise HTTPException(409, "Original passage changed; it already says what you propose")
+                    moved = _stored(file, original, landings)
+                    file.clear()
+                    file.update(moved)
+                    if open_ := [c for c in file.get("conflicts", []) if c["new_string"] not in file["content"]]:  # the others were settled by a correction
+                        file["conflicts"] = open_
+                    else:
+                        file.pop("conflicts", None)
+                elif file.get("base") != (previous_file.get("base") if previous_file else original):
+                    raise HTTPException(409, "Original file changed; refresh the draft")
                 if file["id"] in file_ids:
                     raise HTTPException(400, "Duplicate proposal file id")
                 file_ids.add(file["id"])
@@ -442,7 +423,7 @@ def save(user: str, project: str, title: str, files: list[dict], package: str = 
                     posted.append((doc_id, text, cid))
                 for mark in marks or []:
                     sources.insert_mark(con2, project, user, mark["source_id"], mark["quote"], mark["spots"], mark["label"], mark["note"], mark["quoted"], package)
-            result = get(con2, project, package)
+            result = view(con2, project, package)
             if not previous and not result["open"]:
                 raise HTTPException(400, "An empty package cannot be submitted")
     quota.invalidate_quota_cache(owner)
@@ -580,35 +561,51 @@ def csv_cell_content(base: str, proposed: str, row: int, column: int, delimiter:
     return proposed if compact(values(content)) == compact(new) else content
 
 
+def check_cell(base: str, proposed: str, cell: dict, delimiter: str) -> None:
+    """Rows and columns are counted, so the cell must still hold what the reviewer saw."""
+    for text, seen in ((base, cell.get("old")), (proposed, cell.get("new"))):
+        if seen is None:
+            continue
+        rows = list(csv.reader(io.StringIO(text, newline=""), delimiter=delimiter))
+        row = rows[cell["row"]] if cell["row"] < len(rows) else []
+        if sync.unix_lines(row[cell["column"]] if cell["column"] < len(row) else "") != sync.unix_lines(seen):
+            raise HTTPException(409, "The table changed meanwhile; look at it again")
+
+
 def _room_update(room: sync.Room, content: str) -> bytes:
     trial: Doc = Doc()
     trial.apply_update(room.doc.get_update())
     text = trial.get("typst", type=Text)
     before = str(text)
     with trial.transaction():
-        sync.apply_spans(text, before, sync.text_spans(before, content, textdiff.Work(0)))  # inside a write transaction
+        sync.apply_spans(text, before, sync.word_spans(before, content, textdiff.Work(0)))  # inside a write transaction
     return trial.get_update()
 
 
-def _pending_modify(file: dict, content: str, changes: list[dict]) -> dict:
-    pending = {**file, "action": "modify", "base": content, "changes": changes}
-    if file["kind"] == "file" and file["action"] == "rename":
-        pending["path"] = file["target"]
-    for field in ("target", "folder", "original_title", "initial_content"):
-        pending.pop(field, None)
-    if not changes and not file.get("binary"):
+def _pending_modify(file: dict, content: str) -> dict:
+    """What is left of a file once a part of it was accepted that is no change of its own (a cell, a field, the file itself)."""
+    pending = {**_as_modify(file), "base": content}
+    if not file.get("binary"):
         pending["changes"] = [{"id": db.new_id("pc_"), "old_string": content, "new_string": file["content"]}]
     return pending
 
 
-def _prepare(file: dict, current: str, selected: list[dict]) -> tuple[str, list[dict], bool, str | HTTPException]:
-    """The slow part of accepting changes: (current, selected, an insertion is there already, new text or why not)."""
-    if current != file["base"] and _inserted_already(file["base"], current, selected):
-        return current, selected, True, ""
-    try:
-        return current, selected, False, apply_changes(current, selected)
-    except HTTPException as e:
-        return current, selected, False, e
+def _as_modify(file: dict) -> dict:
+    """The open text changes of a file that got its new name or was added."""
+    out = {**file, "action": "modify"}
+    if file["kind"] == "file" and file["action"] == "rename":
+        out["path"] = file["target"]
+    for field in ("target", "folder", "original_title", "initial_content"):
+        out.pop(field, None)
+    return out
+
+
+def _left(file: dict, taken: set[str]) -> tuple[str, dict | None]:
+    """(the text once these changes are accepted, the file with what is still open). `file` is rebased to the text of now."""
+    landings = _landings(file, file["base"])
+    content = passages.apply(file["base"], [c for c in file["changes"] if c["id"] in taken])
+    rest = passages.after(landings, taken)
+    return content, _stored(file, content, rest) if rest else None
 
 
 def accept(
@@ -630,13 +627,8 @@ def accept(
                 for file in edits:
                     if file["doc_id"]:
                         snapshot(con, project, file)  # verify membership before opening a room
-            ready = {}  # done before anybody has to wait for the locks; used below when text and changes are still the same
-            for file in preliminary["files"]:
-                if edits is None and not change_id and cell is None and field_edit is None and file["action"] == "modify" and file.get("changes") and (not file_id or file["id"] == file_id):
-                    try:
-                        ready[file["id"]] = _prepare(file, snapshot(con, project, file) or "", file["changes"])
-                    except HTTPException:
-                        pass  # gone or not allowed: refused below
+            if edits is None:
+                view(con, project, package)  # the slow part, before anybody has to wait for the locks: passages remembers it
         finally:
             con.close()
         documents = sorted({f["doc_id"] for f in preliminary["files"] if f.get("doc_id")})
@@ -663,7 +655,7 @@ def accept(
             with db.tx() as con:
                 projects.require(con, project, user, edit=True, note=not dry_run)
                 owner = con.execute("SELECT owner FROM projects WHERE id=?", (project,)).fetchone()[0]
-                proposal = get(con, project, package) if edits is None else preliminary
+                proposal = view(con, project, package) if edits is None else preliminary
                 if proposal["revision"] != revision:
                     raise HTTPException(409, "Proposal changed; reopen the current version")
                 selection: dict[str, set[str] | None] = {
@@ -676,7 +668,7 @@ def accept(
                     content: str | None
                     remaining = []
                     accepted = 0
-                    stale_marked = False
+                    settled = False  # something was decided, even if no text has to be written for it
                     for file in proposal["files"]:
                         if file["id"] not in selection:
                             remaining.append(file)
@@ -684,6 +676,8 @@ def accept(
                         selected_ids = selection[file["id"]]
                         structural_only = file["action"] in ("rename", "add", "delete") and selected_ids == {"@action"}
                         rename_ids = selected_ids if file["action"] == "rename" else None
+                        if file["action"] == "rename" and selected_ids is None and not file.get("binary"):
+                            rename_ids = {c["id"] for c in file.get("changes", [])}
                         if rename_ids is not None and file.get("binary") and not rename_ids <= {"@action", "@rename"}:
                             raise HTTPException(400, "Single-change acceptance requires a text modification")
                         if selected_ids and rename_ids is None and not structural_only and (file["action"] != "modify" or file.get("binary")):
@@ -692,19 +686,21 @@ def accept(
                         if rename_ids is not None:
                             if current != file.get("base"):
                                 raise HTTPException(409, "Original file changed")
-                            selected = [c for c in file.get("changes", []) if c["id"] in rename_ids]
-                            if rename_ids - {"@action", "@rename"} - {c["id"] for c in selected}:
+                            if rename_ids - {"@action", "@rename"} - {c["id"] for c in file.get("changes", [])}:
                                 raise HTTPException(409, "Change is no longer pending")
-                            content = apply_changes(current or "", selected) if selected else current
-                            if content != file["content"]:
-                                remaining.append(_pending_modify(file, content or "", [c for c in file.get("changes", []) if c["id"] not in rename_ids]))
+                            if file.get("binary"):
+                                content, left = current, _pending_modify(file, current or "") if current != file["content"] else None
+                            else:
+                                content, left = _left(file, rename_ids)
+                            if left:
+                                remaining.append(_as_modify(left))
                             accepted += 1
                         elif structural_only and file["action"] == "add":
                             if current is not None:
                                 raise HTTPException(409, "Added filename already exists")
                             content = file.get("initial_content", file["content"])
                             if content != file["content"]:
-                                remaining.append(_pending_modify(file, content or "", []))
+                                remaining.append(_pending_modify(file, content or ""))
                             accepted += 1
                         elif file["id"] == file_id and (cell is not None or field_edit is not None):
                             extensions = (".bib",) if field_edit else (".csv", ".tsv")
@@ -713,53 +709,35 @@ def accept(
                             if current != file.get("base"):
                                 raise HTTPException(409, "Original file changed")
                             if field_edit is not None:
-                                content = apply_changes(current or "", [field_edit])
+                                old, new = passages.same_lines(field_edit["old_string"], current or "", [field_edit["old_string"], field_edit["new_string"]])
+                                content = passages.apply(current or "", [{"old_string": old, "new_string": new}])
                             else:
                                 assert cell is not None
+                                check_cell(current or "", file["content"], cell, "\t" if file["path"].lower().endswith(".tsv") else ",")
                                 content = csv_cell_content(current or "", file["content"], cell["row"], cell["column"], "\t" if file["path"].lower().endswith(".tsv") else ",")
                             if content != file["content"]:
-                                remaining.append(_pending_modify(file, content, []))
+                                left = _pending_modify(file, content)
+                                if file.get("conflicts"):
+                                    left["conflicts"] = file["conflicts"]
+                                remaining.append(left)
                             accepted += 1
                         elif edits is None and file["action"] == "modify" and not file.get("binary"):
-                            selected = [c for c in file["changes"] if selected_ids is None or c["id"] in selected_ids]
-                            if not selected:
-                                raise HTTPException(409, "Change is no longer pending")
-                            done = ready.get(file["id"])
-                            if done is None or done[0] != (current or "") or done[1] != selected:
-                                done = _prepare(file, current or "", selected)
-                            _, _, inserted, applied = done
-                            if inserted:
-                                raise HTTPException(409, "Original passage changed; insertion already applied")  # made by hand meanwhile: accepting would insert it twice
-                            if isinstance(applied, HTTPException):
-                                if current == file.get("base") or not file_id:
-                                    # Exact re-match or a whole-package accept that
-                                    # still gives all-or-nothing: a drifted old_string
-                                    # hard-fails instead of silently skipping text.
-                                    raise applied
-                                # Selected change drifted out of the live text.
-                                # Same graceful path as an unrebasable sibling:
-                                # skip the file, mark it stale for the UI; the
-                                # rest of the selection still applies.
-                                remaining.append({**file, "stale": True})
-                                stale_marked = True
+                            clashing = {c["id"] for c in file.get("conflicts", [])}
+                            taken = {c["id"] for c in file["changes"]} if selected_ids is None else selected_ids
+                            if taken & clashing:
+                                raise HTTPException(409, CONFLICT)
+                            if clashing and not taken:
+                                remaining.append(file)
                                 continue
-                            content = applied
-                            taken = {id(c) for c in selected}
-                            rest = [c for c in file["changes"] if id(c) not in taken]
-                            if rest:
-                                try:
-                                    rebased = apply_changes(content, rest)
-                                except HTTPException:
-                                    # Unselected sibling no longer matches the
-                                    # post-accept text: retain only pending edits
-                                    # against their original base for correction.
-                                    remaining.append({**file, "changes": rest,
-                                                      "content": apply_changes(file["base"], rest), "stale": True})
-                                else:
-                                    remaining.append(
-                                        {**file, "base": content, "content": rebased, "changes": rest}
-                                    )
-                            accepted += len(selected)
+                            if taken - {c["id"] for c in file["changes"]}:
+                                raise HTTPException(409, "Change is no longer pending")
+                            content, left = _left(file, taken)
+                            if left:
+                                remaining.append(left)
+                            accepted += len(taken) or 1
+                            settled = True
+                            if content == current:  # somebody made these changes by hand already
+                                continue
                         else:
                             if current != file.get("base"):
                                 if edits is not None:
@@ -770,12 +748,14 @@ def accept(
                         if dry_run:
                             file["preview_base"] = current
                         writes.append((file, content))
-                    if not writes and not stale_marked and not proposal["files"] and not file_id:
+                    if not writes and not proposal["files"] and not file_id:
                         if not proposal["open"]:
                             return proposal, [], []
                         accepted = 1  # nothing but comments: accepting closes the package
                         break
-                    if not writes and not stale_marked:
+                    if not writes and not settled and any(f.get("conflicts") for f in remaining if f["id"] in selection):
+                        raise HTTPException(409, CONFLICT)
+                    if not writes and not settled:
                         raise HTTPException(409, "No pending changes selected")
                     required = dependencies(con, project, proposal["files"], writes, include_dependencies) if writes and edits is None else []
                     if not required:
@@ -884,9 +864,9 @@ def accept(
                 quota.check_quota(owner, 0, con)
                 if dry_run:
                     con.execute("ROLLBACK TO preview")
-                    return {"revision": revision, "stale": stale_marked, "selected": accepted,
+                    return {"revision": revision, "selected": accepted,
                             "files": [{**f, "content": content} for f, content in writes]}, [], []
-                result = get(con, project, package) if edits is None else {"updated": accepted}
+                result = get(con, project, package) if edits is None else {"updated": accepted}  # stored on the texts written here
         except Exception:
             project_files.undo(backups)
             raise

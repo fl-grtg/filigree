@@ -19,7 +19,7 @@
   "acceptRelated": "Deze wijziging vereist gerelateerde wijzigingen. Samen accepteren? Onafhankelijke voorstellen blijven openstaan.",
   "acceptRelatedAction": "Gerelateerde wijzigingen accepteren",
   "acceptAction": "Bestandsactie accepteren (inhoudelijke wijzigingen laten openstaan)",
-  "staleChange": "Deze wijziging past niet meer bij de huidige tekst. Er is niets toegepast. Corrigeer de wijziging of verwerp deze.",
+  "staleChange": "Sommige wijzigingen passen niet meer bij de tekst en blijven open. Bekijk de gemarkeerde passages.",
   "reviewMode": "Voorstel beoordelen",
   "draftMode": "Suggestiemodus",
   "commentCountOne": "1 reactie",

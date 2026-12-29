@@ -12,8 +12,15 @@ function sessionIdentity(name) {
 }
 const sessionCurrent = () => sessionIdentity(activeFile)
 const sessionUrl = s => '/api/projects/' + s.project + '/proposals' + (s.package ? '/' + s.package.id : '')
+const plainBreaks = text => typeof text === 'string' ? text.replace(/\r\n?/g, '\n') : text // the editor knows no others; the server gives a file its own back
 function sessionRuntime(file) {
   const item = { ...file, id: file.id || 'draft_' + ++sessionSequence }
+  if (!item.binary) {
+    for (const field of ['base', 'content', 'initial_content']) if (item[field] != null) item[field] = plainBreaks(item[field])
+    const lines = c => ({ ...c, old_string: plainBreaks(c.old_string), new_string: plainBreaks(c.new_string), ...(c.now != null && { now: plainBreaks(c.now) }) })
+    item.changes = item.changes?.map(lines)
+    if (item.conflicts) item.conflicts = item.conflicts.map(lines)
+  }
   if (item.action === 'add') item.initial_content ??= item.content
   if (item.action === 'modify' && item.base == null) throw Error(t('comments.suggestionConflict'))
   if (!item.binary) {
@@ -37,7 +44,7 @@ function sessionRuntime(file) {
   return item
 }
 function sessionChanged(f) { // the painted-set decision lives here alone (sidebar rows, PATCH/POST payloads, accept gating read it)
-  if (f.action !== 'modify') return true // add/delete/rename always carry content
+  if (f.action !== 'modify' || f.conflicts?.length) return true // add/delete/rename always carry content
   if (f.content == null || f.content === f.base) return false
   return !String(f.id || '').startsWith('draft_') || !!(f.delta && !f.delta.empty) // server ids are backend-validated; draft entries must show a real delta (a wrong-buffer record with an empty delta is a false positive, never paint or send it)
 }
@@ -149,7 +156,8 @@ function sessionDraftComments(s) {
 }
 function sessionRemote(old, current, delta) {
   const s = window.changeSession, key = sessionKey({ kind: 'document', doc_id: docId, path: '' }), f = s?.files.get(key)
-  if (!f || s.package || f.binary || f.base !== old || !f.delta) return
+  if (s?.package) { sessionPackageMoved(); return }
+  if (!f || f.binary || f.base !== old || !f.delta) return
   const state = EditorState.create({ doc: old }), spec = []
   if (delta) {
     let pos = 0
@@ -303,11 +311,28 @@ async function startChangeSession(proposal = null, project = docProject) { // pr
     paintSuggestionControls()
   }
 }
-async function refreshSessionPackage() { // accepted or discarded elsewhere: an open review turns into a record without a reopen
+let packageMovedT = 0
+function sessionPackageMoved() { // the text under an open proposal was edited: the server says how its changes stand now
+  clearTimeout(packageMovedT)
+  packageMovedT = setTimeout(() => refreshSessionPackage().catch(() => {}), 1500)
+}
+function sessionLoadPackage(s, proposal) {
+  s.package = proposal; s.files = new Map(proposal.files.map(f => [sessionKey(f), sessionRuntime(f)]))
+  s.dirty = false; s.commentRanges.clear(); s.previewRevision++
+  for (const th of threads) if (th.package_id) { th.a = null; th.b = null }
+  invalidateCommentCache()
+}
+async function refreshSessionPackage() { // the text moved on, or somebody accepted or discarded: an open review follows without a reopen
   const s = window.changeSession
-  if (!s?.package || s.busy || !s.package.open) return
+  if (!s?.package || s.busy || s.accepting || !s.package.open) return
   const fresh = await api('GET', sessionUrl(s)).catch(e => { if (e.status === 404) return { ...s.package, open: false }; throw e })
-  if (window.changeSession !== s || fresh.open) return
+  if (window.changeSession !== s || s.busy || s.accepting) return
+  if (fresh.open) {
+    if (s.dirty || JSON.stringify(fresh.files) === JSON.stringify(s.package.files)) return // own corrections are carried over when they are saved
+    if (popAnchor != null) { s.moved = true; return } // somebody reads a card: it does not change under their hands, closePop asks again
+    sessionLoadPackage(s, fresh); await sessionActivate(true)
+    return
+  }
   Object.assign(s.package, { open: false, comment_changes: fresh.comment_changes, mark_count: fresh.mark_count ?? fresh.marks?.length, accepted: fresh.accepted })
   sessionStash(); paintSuggestionControls(); invalidateCommentCache(); await loadComments(true)
 }
@@ -319,6 +344,7 @@ async function saveSessionCorrections() {
   try {
     const result = await api('PATCH', sessionUrl(s), { title: s.title, revision: s.package.revision, files: sessionFiles(s) })
     if (window.changeSession !== s) return false
+    if (result.files.some(f => f.base != null && plainBreaks(f.base) !== s.files.get(sessionKey(f))?.base)) sessionLoadPackage(s, result) // the text had moved on
     s.package = result; s.dirty = false; sessionStash(); return true
   } catch (e) { toast(e.message); return false }
   finally { s.busy = false; if (window.changeSession === s) { sessionStash(); const item = s.files.get(sessionKey(sessionCurrent())); cm.dispatch({ effects: editableComp.reconfigure(editMode(!s.original && s.package.files.length !== 0 && !item?.binary && item?.action !== 'delete' && !zoteroMirror(sessionCurrent()) && (s.package.author === user || ['owner', 'editor'].includes(docRole)))) }); paintFileExtras(); paintSuggestionControls() } }
@@ -336,7 +362,7 @@ async function submitChangeSession() {
   try {
     await api('POST', sessionUrl(s), { title: title.trim() || t('packages.untitled'), files, comments: sessionDraftComments(s), marks })
     s.dirty = false; await endChangeSession(true); toast(t('comments.draftSent')); return true
-  } catch (e) { toast(e.status === 409 && /^Original (file|passage) changed/.test(e.message) ? t('packages.sourceConflict') : e.message); return false }
+  } catch (e) { toast(e.status !== 409 ? e.message : /^Original file changed/.test(e.message) ? t('packages.sourceConflict') : /^Original passage changed/.test(e.message) ? t('comments.suggestionDone') : e.message); return false }
   finally { s.busy = false; if (window.changeSession === s) { sessionStash(); await sessionActivate() } paintSuggestionControls() }
 }
 async function endChangeSession(discard = false, preserveView = false, mainText = null) {
@@ -438,7 +464,7 @@ async function acceptSessionSelection(fileId = '', changeId = '', cell = null, f
     s.busy = true; cm.dispatch({ effects: editableComp.reconfigure(editMode(false)) }); paintFileExtras(); paintSuggestionControls()
     const proposal = await api('POST', sessionUrl(s) + '/accept', { revision: s.package.revision, file_id: fileId, change_id: changeId, cell, field_edit: fieldEdit, include_dependencies: includeDependencies })
     if (window.changeSession !== s) return
-    if (fileId && proposal.files.some(f => f.id === fileId && f.stale)) toast(t('packages.staleChange'), null, null, 6000, 'error') // the text moved on: nothing was applied
+    if (!changeId && !cell && !fieldEdit && proposal.files.some(f => (!fileId || f.id === fileId) && f.conflicts?.length)) toast(t('packages.staleChange'), null, null, 6000) // what fits is applied, the rest waits for somebody
     const activeRename = [...s.files.values()].find(f => f.kind !== 'document' && f.action === 'rename' && sessionKey(f) === sessionKey(sessionCurrent()) && !proposal.files.some(p => p.id === f.id && p.action === 'rename'))
     if (activeRename) {
       activeFile = activeRename.target
@@ -489,7 +515,7 @@ async function acceptSessionSelection(fileId = '', changeId = '', cell = null, f
   } catch (e) {
     if (fileId && !includeDependencies && e.status === 409 && e.detail?.code === 'proposal_dependencies') {
       acceptTogether = await ask(t('packages.acceptRelated'), { noInput: true, ok: t('packages.acceptRelatedAction') })
-    } else toast(e.message)
+    } else toast(suggestionError(e))
   }
   finally {
     s.busy = false
@@ -511,8 +537,33 @@ function sessionChangeRanges(file) {
   file.delta.iterChanges((from, to, a, b) => ranges.push({ from, to, a, b, old: (file.base || '').slice(from, to), next: (file.content || '').slice(a, b) }))
   return ranges
 }
+function sessionConflictRanges(file) { // where a clashing change of the proposal would go: what stands there now
+  return (file?.conflicts || []).map(c => {
+    const at = Math.max(0, (file.base || '').indexOf(c.now))
+    const from = file.delta ? file.delta.mapPos(at, -1) : at, to = file.delta ? file.delta.mapPos(at + c.now.length, 1) : at + c.now.length
+    return { ...c, a: from, b: Math.max(from, to) }
+  })
+}
+function openSessionConflict(id, nodes = []) {
+  const file = window.changeSession?.files.get(sessionKey(sessionCurrent())), c = sessionConflictRanges(file).find(x => x.id === id)
+  if (c) openSessionLine(cm.state.doc.lineAt(c.a).number, 'x:' + id, nodes)
+}
+function settleSessionConflict(file, conflict, use) { // use the proposal (it becomes a change like the others) or let it go
+  const s = window.changeSession
+  if (!s || s.busy || s.original || s.files.get(sessionKey(sessionCurrent())) !== file) return
+  file.conflicts = file.conflicts.filter(c => c.id !== conflict.id)
+  s.dirty = true; closePop(true)
+  if (use) cm.dispatch({ changes: { from: conflict.a, to: conflict.b, insert: conflict.new_string } })
+  s.previewRevision++; sessionStash(); sessionPaint(); paintSuggestionControls(); paintSessionSidebar()
+  if (use) openSessionLine(cm.state.doc.lineAt(Math.min(conflict.a, cm.state.doc.length)).number)
+}
 async function acceptSessionRange(file, range) {
   if (file.action !== 'modify') return acceptSessionSelection(file.id)
+  if (!sessionChangeRanges(file).some(r => r.from === range.from && r.to === range.to && r.next === range.next)) { // the text moved on while saving
+    const same = sessionChangeRanges(file).filter(r => r.old === range.old && r.next === range.next)
+    if (same.length !== 1) { toast(t('comments.suggestionConflict')); return }
+    range = same[0]
+  }
   const match = file.changes?.find(c => { const start = file.base.indexOf(c.old_string); return start >= 0 && range.from >= start && range.to <= start + c.old_string.length })
   if (match) return acceptSessionSelection(file.id, match.id)
   toast(t('comments.suggestionConflict'))
@@ -542,6 +593,9 @@ function sessionPaint() {
     if (r.old) marks.push(Decoration.widget({ widget: new PackageDeletion(r, i, commentCovers(r.a, r.a)), side: -1 }).range(r.a))
     if (r.b > r.a) marks.push(Decoration.mark({ class: 'cm-hl cm-draft-change' + (commentCovers(r.a, r.b) ? ' cm-hl-mix' : ''), attributes: { 'data-package-change': String(i) } }).range(r.a, r.b))
   })
+  if (!s.original && f && !f.binary && getT() === (f.content || '')) for (const c of sessionConflictRanges(f)) {
+    if (c.b > c.a) marks.push(Decoration.mark({ class: 'cm-hl cm-suggestion cm-suggestion-conflict', attributes: { 'data-package-conflict': c.id } }).range(c.a, c.b))
+  }
   cm.dispatch({ effects: setHl.of(RangeSet.of(marks, true)) })
   gutter()
   if (!csvGrid.hidden) csvPaintSelection()
@@ -631,9 +685,10 @@ function sessionCard(box) {
     return th.package_id && !box.cell && touches
   })
   const attached = new Set(indexes.flatMap(i => talk(i)))
-  if (!indexes.length && !lineThreads.length) { closePop(true); return }
-  const renderMain = index => {
-    const range = ranges[index]
+  const clashes = box.cell || box.bibField ? [] : sessionConflictRanges(file).filter(c => sessionRangeOnLine(c, line))
+  if (!indexes.length && !clashes.length && !lineThreads.length) { closePop(true); return }
+  const mayCorrect = !s.package || s.package.author === user || ['owner', 'editor'].includes(docRole)
+  const cardHead = () => {
     const card = el('div', 'th'), header = el('div', 'hd')
     const author = agentLabel(s.package?.author_name, s.package?.author) || user || '?'
     const av = el('span', 'av')
@@ -644,6 +699,25 @@ function sessionCard(box) {
     meta.append(nm)
     const acts = el('span', 'acts')
     const remove = icoBtn('ib', ICO_TRASH); remove.classList.add('danger'); remove.title = t('comments.draftDiscard'); remove.setAttribute('aria-label', remove.title)
+    if (mayCorrect) acts.append(remove)
+    header.append(av, meta, acts)
+    card.append(header)
+    return { card, remove }
+  }
+  const renderClash = c => {
+    const { card, remove } = cardHead(), wrap = el('div', 'suggestionCard'), { old, next } = suggestionCore({ suggestion_old: c.old_string, replacement: c.new_string })
+    remove.onclick = () => settleSessionConflict(file, c, false)
+    wrap.append(changeDiff(old, next), conflictNote(c.now))
+    if (mayCorrect) {
+      const actions = el('div', 'sugActs'), use = el('button', 'sugAccept', t('comments.suggestionUse'))
+      use.onclick = () => settleSessionConflict(file, c, true)
+      actions.append(use); wrap.append(actions)
+    }
+    card.append(wrap)
+    return card
+  }
+  const renderMain = index => {
+    const range = ranges[index], { card, remove } = cardHead()
     remove.onclick = () => {
       if (s.busy) return
       closePop(true)
@@ -655,9 +729,6 @@ function sessionCard(box) {
         if (patch) cm.dispatch({ changes: patch })
       } else cm.dispatch({ changes: { from: range.a, to: range.b, insert: range.old } })
     }
-    if (!s.package || s.package.author === user || ['owner', 'editor'].includes(docRole)) acts.append(remove)
-    header.append(av, meta, acts)
-    card.append(header)
     const sugWrap = el('div', 'suggestionCard')
     if (box.cell) {
       const { row, column } = box.cell
@@ -676,10 +747,7 @@ function sessionCard(box) {
       if (come) diff.append(el('div', 'sugAdd', come))
       if (diff.children.length) sugWrap.append(diff)
     } else if (range.old || range.next) {
-      const diff = el('div', 'sugDiff')
-      if (range.old) diff.append(el('div', 'sugDel', visibleChange(range.old)))
-      if (range.next) diff.append(el('div', 'sugAdd', visibleChange(range.next)))
-      sugWrap.append(diff)
+      sugWrap.append(changeDiff(range.old, range.next))
     }
     if (s.package && ['owner', 'editor'].includes(docRole)) {
       const actions = el('div', 'sugActs')
@@ -691,7 +759,10 @@ function sessionCard(box) {
         if (actual.action === 'rename' || actual.action === 'add' && !box.cell && !box.bibField) {
           await acceptSessionSelection(actual.id); return
         }
-        if (box.cell) { await acceptSessionSelection(actual.id, '', box.cell); return }
+        if (box.cell) { // rows are counted: the server checks that the cell still is the one shown here
+          const { row, column } = box.cell, cell = text => parseCsv(text || '', csvDelimiter)[row]?.[column] || ''
+          await acceptSessionSelection(actual.id, '', { row, column, old: cell(actual.base), new: cell(actual.content) }); return
+        }
         if (box.bibField) {
           const patch = sessionBibPatch(actual, box.bibField, true)
           if (!patch) return
@@ -739,6 +810,7 @@ function sessionCard(box) {
   popThreadId ||= owner !== undefined ? 's:' + owner : box.focus || 's:' + box.index
   paintPopItems([
     ...indexes.map(i => ({ id: 's:' + i, render: () => renderMain(i) })),
+    ...clashes.map(c => ({ id: 'x:' + c.id, render: () => renderClash(c) })),
     ...lineThreads.filter(th => !attached.has(th)).map(th => ({ id: 't:' + th.id, render: () => threadCard(th) })),
   ])
 }
@@ -929,7 +1001,7 @@ paintSuggestionControls = () => {
     bar.hidden = false
     const label = bar.querySelector('b')
     if (label) { label.hidden = false; label.textContent = s.package ? t('packages.reviewMode') : t('packages.draftMode') }
-    const n = sessionFiles(s).reduce((sum, f) => sum + Math.max(1, f.changes?.length || 0), 0) + sessionCommentChanges(s)
+    const n = sessionFiles(s).reduce((sum, f) => sum + Math.max(1, (f.changes?.length || 0) + (f.conflicts?.length || 0)), 0) + sessionCommentChanges(s)
     const comments = s.package ? 0 : (s.draftComments || []).filter(c => !c.replaces_id).length, marked = window.sourceProposal ? sessionMarkCount(s) : 0
     $('sugCount').textContent = [
       s.package?.title,
@@ -1180,7 +1252,7 @@ editorToSource = (pos, end = false) => {
 const sessionSourceApi = api
 api = async (method, url, body, tries) => {
   if (window.changeSession && method !== 'GET' && /^\/api\/(docs|projects|templates|library)(\/|$)/.test(url)
-      && !/\/proposals(?:\/|$)/.test(url) && !/\/comments(?:\/|$)/.test(url) && !/\/suggestions\/[^/]+\/(accept|reject)$/.test(url) && !/\/source-pdfs\/[^/]+\/marks(?:\/|$)/.test(url) && !/\/(render|export)(?:\/|$)/.test(url)) {
+      && !/\/proposals(?:\/|$)/.test(url) && !/\/comments(?:\/|$)/.test(url) && !/\/suggestions\/[^/]+\/(accept|reject|reopen)$/.test(url) && !/\/source-pdfs\/[^/]+\/marks(?:\/|$)/.test(url) && !/\/(render|export)(?:\/|$)/.test(url)) {
     throw Error(t('packages.sourceBlocked'))
   }
   return sessionSourceApi(method, url, body, tries)
