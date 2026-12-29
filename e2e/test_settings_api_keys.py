@@ -4,13 +4,13 @@ from helpers import open_settings, register
 from playwright.sync_api import expect
 
 
-def _open_api_settings(page):
-    register(page, "e2e_key_role")
+def _open_api_settings(page, name="e2e_key_role"):
+    register(page, name)
     pop = open_settings(page)
     pop.locator('.setNavItem[data-category="api"]').click()
     expect(pop.locator(".keyCreateRow")).to_be_visible()
     expect(pop.locator(".sessRow").first).to_be_attached()
-    expect(pop.get_by_text("No keys yet.", exact=True)).to_be_visible()
+    expect(pop.get_by_text("No keys yet", exact=True)).to_be_visible()
     return pop
 
 
@@ -54,6 +54,31 @@ def test_api_key_role_switch_in_place(page, base_url):
     assert next(k for k in keys.json()["keys"] if k["name"] == "e2e-role")["role"] == "editor"
 
 
+@pytest.mark.parametrize("mobile", [False, True])
+def test_api_key_icon_picker(page, mobile):
+    pop = _open_api_settings(page, f"e2e_key_icon_{int(mobile)}")
+    if mobile:
+        page.set_viewport_size({"width": 390, "height": 844})
+    pop.locator(".keyCreateRow input").fill("Claude helper")
+    pop.locator(".keyCreateRow .keyCreateBtn").click()
+    page.locator("#keySecret .keySecretClose").click()
+    button = pop.locator(".keyAgentBtn")
+    expect(button).to_have_attribute("title", "Agent icon for Claude helper: Claude")
+    button.click()
+    picker = page.locator("#keyIconPop")
+    expect(picker.get_by_role("button", name="Claude", exact=True)).to_be_focused()
+    page.keyboard.press("Escape")  # closes only the picker, not the settings
+    expect(picker).to_have_count(0)
+    expect(button).to_be_focused()
+    button.click()
+    with page.expect_response(lambda r: r.request.method == "PATCH" and "/api/keys/" in r.url) as resp:
+        picker.get_by_role("button", name="Book", exact=True).click()
+    assert resp.value.ok
+    expect(picker).to_have_count(0)
+    expect(button).to_have_attribute("title", "Agent icon for Claude helper: Book")
+    assert page.request.get("/api/keys").json()["keys"][0]["icon"] == "book"
+
+
 def test_git_email_autosaves_independently_of_token(page):
     register(page, "e2e_git_mail")
     pop = open_settings(page)
@@ -93,7 +118,7 @@ def test_git_save_does_not_discard_other_field_from_late_load(page, field):
     pop.locator('.setNavItem[data-category="integrations"]').click()
     expect(pop.locator(".sessRow")).to_be_attached()
     expect(pop.locator("#zoteroApiKey")).to_be_visible()
-    expect(pop.get_by_text("No keys yet.", exact=True)).to_be_attached()
+    expect(pop.get_by_text("No keys yet", exact=True)).to_be_attached()
     email, token = pop.locator("#gitEmail"), pop.locator("#gitToken")
     target = email if field == "email" else token
     target.fill("new@example.org" if field == "email" else "test-token")

@@ -11,7 +11,7 @@
   for (const [id, key] of [['vEdit', 'shell.mobileEditor'], ['vSplit', 'shell.mobileSplit'], ['vRead', 'shell.mobilePreview']]) {
     $(id).append(mobileLabel(key))
   }
-  for (const [rail, key] of [['home', 'shell.railHome'], ['docs', 'shell.mobileProjects'], ['ws', 'shell.railWs'], ['review', 'shell.mobileReview'], ['modules', 'docs.secFiles'], ['trash', 'docs.trashSec']]) {
+  for (const [rail, key] of [['home', 'shell.railHome'], ['docs', 'shell.mobileProjects'], ['ws', 'shell.railWs'], ['review', 'shell.mobileReview'], ['sources', 'sources.title'], ['modules', 'docs.secFiles'], ['trash', 'docs.trashSec']]) {
     document.querySelector(`.sbRail [data-rail="${rail}"]`).append(mobileLabel(key))
   }
   const dock = $('mobileDock'), format = $('mobileFormat'), zoom = $('mobileZoom')
@@ -41,11 +41,13 @@
       expand(null); open.focus()
     }
   })
+  let arranged = false // for a phone
   function arrange() {
+    arranged = mobileLayout.matches
     expand(null)
     if (mobileLayout.matches && window.pvWinDoc) pvWinClose()
     $('pvWinBtn').hidden = mobileLayout.matches
-    for (const id of ['q', 'wsQ', 'modQ', 'reviewQ']) {
+    for (const id of ['q', 'wsQ', 'modQ', 'reviewQ', 'srcQ']) {
       const field = $(id)
       field.dataset.desktopPh ??= field.dataset.i18nPh
       field.dataset.i18nPh = mobileLayout.matches ? 'shell.find' : field.dataset.desktopPh
@@ -64,11 +66,14 @@
     }
   }
   if (mobileLayout.matches) arrange()
-  mobileLayout.addEventListener('change', () => {
+  function rearrange() {
+    if (window.Present?.isOn() || arranged === mobileLayout.matches) return // a talk keeps its windows, its end comes back here
     window.closeMenu(false)
     arrange()
     updScrim(); paintOwn(); paintShared(lastShared)
-  })
+  }
+  mobileLayout.addEventListener('change', rearrange)
+  addEventListener('present-exit', rearrange)
 
   // Only capture after a deliberate swipe. A normal tap still reaches the row,
   // and the browser owns vertical scrolling in the drawer and menu list.

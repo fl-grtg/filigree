@@ -12,8 +12,9 @@ from pydantic import BaseModel, Field, ValidationError
 
 from backend import db, deps, sync
 from backend.constants import MAX_REQUEST_BYTES, MAX_TXT
+from backend.routers.sources import NewMark
+from backend.services import agents, project_files, projects, quota
 from backend.services import change_packages as packages
-from backend.services import project_files, projects, quota
 
 log = logging.getLogger("typst.main")
 
@@ -54,6 +55,11 @@ class DraftComment(BaseModel):
     deleted: bool = False
     resolved: bool | None = None
     base: str | None = Field(default=None, max_length=2000)  # live text when the change was drafted
+    path: str = Field(default="", max_length=240)  # a project file instead of the document
+
+
+class DraftMark(NewMark):
+    source_id: str = Field(max_length=64)
 
 
 class PackageSave(BaseModel):
@@ -61,6 +67,7 @@ class PackageSave(BaseModel):
     files: list[ProposalFile] = Field(max_length=100)
     revision: int = 0
     comments: list[DraftComment] = Field(default_factory=list, max_length=100)
+    marks: list[DraftMark] = Field(default_factory=list, max_length=500)  # highlights and notes in the PDFs of sources
 
 
 class Cell(BaseModel):
@@ -136,7 +143,7 @@ def list_packages(project_id: str, user: str = Depends(deps.me), include_closed:
         projects.require(con, project_id, user)
         rows = con.execute(
             f"""SELECT id,title,author,author_name,revision,accepted,created_at,updated_at,
-               json_array_length(files) AS file_count, {packages.COMMENT_CHANGES_SQL} AS comment_changes, {packages.OPEN_SQL} AS open,
+               json_array_length(files) AS file_count, {packages.COMMENT_CHANGES_SQL} AS comment_changes, {packages.MARKS_SQL} AS mark_count, {packages.OPEN_SQL} AS open,
                (SELECT COALESCE(SUM(MAX(COALESCE(json_array_length(value,'$.changes'),0),1)),0)
                 FROM json_each(files)) AS change_count
                FROM suggestion_packages s WHERE project_id=? AND ({packages.OPEN_SQL}
@@ -144,7 +151,10 @@ def list_packages(project_id: str, user: str = Depends(deps.me), include_closed:
                ORDER BY open DESC, updated_at DESC""",
             (project_id, include_closed),
         ).fetchall()
-        return {"packages": [{**dict(row), "open": bool(row["open"])} for row in rows]}
+        icons = agents.agent_icon_map(con)
+        return {"packages": [{**dict(row), "open": bool(row["open"]),
+                              "author_icon": icons.get((row["author"], row["author_name"]), agents.icon_for_name(row["author_name"]))}
+                             for row in rows]}
 
 
 @router.get("/api/projects/{project_id}/proposals/{package_id}")
@@ -168,12 +178,12 @@ async def _package_body(req: Request) -> PackageSave:
 async def create_package(project_id: str, req: Request, user: str = Depends(deps.me)) -> dict:
     deps.limited(req, "comments")
     body = await _package_body(req)
-    if not body.files and not body.comments:
+    if not body.files and not body.comments and not body.marks:
         raise HTTPException(400, "An empty package cannot be submitted")
     return await asyncio.to_thread(
         packages.save, user, project_id, body.title,
         [f.model_dump(exclude_defaults=True) for f in body.files],
-        comments=[comment.model_dump() for comment in body.comments])
+        comments=[comment.model_dump() for comment in body.comments], marks=[mark.model_dump() for mark in body.marks])
 
 
 @router.patch("/api/projects/{project_id}/proposals/{package_id}")
@@ -242,6 +252,7 @@ def delete_package(project_id: str, package_id: str, req: Request, user: str = D
             raise HTTPException(403, "Only the author or owner may delete the package")
         owner = con.execute("SELECT owner FROM projects WHERE id=?", (project_id,)).fetchone()[0]
         con.execute("DELETE FROM comments WHERE package_id=?", (package_id,))
+        con.execute("DELETE FROM source_marks WHERE package_id=?", (package_id,))
         con.execute("DELETE FROM suggestion_packages WHERE id=?", (package_id,))
     quota.invalidate_quota_cache(owner)
     projects.notify(project_id)

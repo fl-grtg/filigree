@@ -95,8 +95,8 @@ def test_webhook_agents_only_accept_their_owners_mentions(team, monkeypatch):
     login(c, "bob")
     b = Agent(c, c.post("/api/keys", json=data).json()["key"])
     listed = c.get(f"/api/docs/{did}/members").json()
-    assert listed["agents"] == [{"name": "Math helper", "owner": "bob"}]
-    assert c.get(f"/api/projects/{pid}").json()["agents"] == [{"name": "Math helper", "owner": u} for u in ["alice", "bob"]]
+    assert listed["agents"] == [{"name": "Math helper", "owner": "bob", "icon": "key"}]
+    assert c.get(f"/api/projects/{pid}").json()["agents"] == [{"name": "Math helper", "owner": u, "icon": "key"} for u in ["alice", "bob"]]
     assert "internal" not in str(listed)
     assert c.post(f"/api/docs/{did}/comments", json={"text": "@[Math helper](alice) Please review"}).is_success
     assert called == [] and not a("inbox")["items"]

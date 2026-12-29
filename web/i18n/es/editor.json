@@ -21,6 +21,7 @@
   "settableParam": "Se puede definir con #set",
   "showSelector": "Selector de la regla show",
   "spell": "Corrección ortográfica",
+  "spellGrammar": "Para la gramática y las comas, añade esta extensión del navegador:",
   "spellAuto": "Idioma predeterminado del navegador",
   "spellEnglish": "Inglés",
   "spellGerman": "Alemán",
@@ -41,7 +42,6 @@
   "invalidData": "No válido: {msg}",
   "emptyEntries": "Aún no hay entradas",
   "deleteEntry": "Eliminar entrada .bib",
-  "searchEntries": "Buscar entradas",
   "addField": "Añadir campo",
   "fieldNamePh": "p. ej., isbn",
   "fieldNameInvalid": "Usa solo letras, dígitos, - y _",
@@ -131,5 +131,6 @@
   "spellFrench": "Francés",
   "spellItalian": "Italiano",
   "spellDutch": "Neerlandés",
-  "spellPolish": "Polaco"
+  "spellPolish": "Polaco",
+  "spellGrammarAbout": "Gramática con LanguageTool"
 }

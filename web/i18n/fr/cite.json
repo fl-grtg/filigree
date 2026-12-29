@@ -1,15 +1,11 @@
 {
   "title": "Ajouter par DOI, identifiant arXiv ou ISBN",
-  "tab": "DOI / ISBN",
   "placeholder": "DOI, identifiant arXiv ou ISBN",
   "lookUp": "Rechercher",
   "lookingUp": "Recherche…",
-  "hint": "Collez un identifiant ou un lien vers doi.org ou arXiv. Vous voyez l’entrée avant de l’ajouter.",
-  "privacy": "Seul l’identifiant est envoyé, à des catalogues publics comme Crossref, DataCite et Open Library.",
+  "privacy": "Seul l’identifiant est envoyé, à des catalogues publics comme Crossref.",
   "showSource": "Afficher le BibLaTeX",
   "addTo": "Ajouter à {path}",
-  "addAndCite": "Ajouter et citer",
-  "citeKey": "Citer @{key}",
   "showEntry": "Afficher l’entrée",
   "duplicate": "Déjà dans {path} sous @{key}.",
   "published": "Ceci est une prépublication. Une version publiée existe aussi.",
@@ -20,5 +16,6 @@
   "unsupported": "Le registre de ce DOI n’est pas pris en charge. Ajoutez l’entrée à la main.",
   "unavailable": "Le catalogue ne répond pas pour le moment. Réessayez dans un instant.",
   "offline": "Pas de connexion. Vérifiez votre connexion internet et réessayez.",
-  "tooMany": "Trop de recherches. Attendez une minute et réessayez."
+  "tooMany": "Trop de recherches. Attendez une minute et réessayez.",
+  "offer": "Insérer comme citation"
 }

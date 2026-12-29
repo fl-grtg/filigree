@@ -6,7 +6,7 @@ const PAPER_DRAG = 4, PAPER_HOLD = 400, PAPER_EDGE = 32
 function paperMapped(id, bytes) { // from the compile worker, before or after the pages are swapped in
   if (!bytes) return
   paperRaw.set(id, bytes)
-  while (paperRaw.size > 3) paperRaw.delete(paperRaw.keys().next().value)
+  while (paperRaw.size > 3) paperRaw.delete([...paperRaw.keys()].find(old => old !== paperJob?.id)) // the pages on screen keep theirs: it is only read on first use, and renders without a change send more
   if (paperJob?.id === id && !paperJob.P) paperArrived()
 }
 function paperShown(id, sources) { // these pages are on screen now, compiled from these texts; without texts: no letters known, id 0: the document is left

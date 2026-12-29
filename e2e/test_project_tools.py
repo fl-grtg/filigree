@@ -119,12 +119,13 @@ def test_fuzzy_file_and_command_search(page):
     search.fill("mthds")
     expect(rows.first).to_contain_text("mthds.typ")
     search.fill("parts MTHDS")
-    expect(rows).to_have_count(1)
-    expect(rows).to_contain_text("methods.typ")
+    expect(rows).to_have_count(2)  # the last one searches inside the files
+    expect(rows.first).to_contain_text("methods.typ")
     search.press("Enter")
     expect(page.locator("#title")).to_contain_text("parts/methods.typ")
     page.keyboard.press("Control+Shift+p")
-    search.fill("fnd rplc prjct")
+    expect(search).to_have_value(">")
+    page.keyboard.type("fnd rplc prjct")
     expect(rows.first).to_contain_text("Find and replace in project")
     search.press("Enter")
     expect(page.get_by_role("dialog", name="Find and replace in project")).to_be_visible()
@@ -207,7 +208,7 @@ def test_pins_citations_and_tablet_orientation(page):
     expect(page.locator("#cm .cm-content")).to_contain_text("See @abc")
     page.keyboard.press("Alt+F12")
     expect(page.locator(".bibEditor")).to_be_visible()
-    expect(page.locator(".bibEditor .bibEntry.on")).to_contain_text("abc")
+    expect(page.locator(".bibKey .bibPiece")).to_have_text("abc")
     page.locator('.sbRail [data-rail="home"]').click()
     page.locator('#welcome .wCover[data-template="slides"]').click()
     expect(page.locator("#modal")).to_be_visible()
@@ -232,7 +233,7 @@ def test_tablet_touch_opens_commands_and_resizes_split(browser, base_url):
         expect(page.locator(".verCard")).to_contain_text("Tablet")
         page.keyboard.press("Escape")
         page.locator("#menuMore").tap()
-        page.locator("#menu button", has_text="Command palette").tap()
+        page.locator("#menu button", has_text="Quick search").tap()
         expect(page.locator(".navigator")).to_be_visible()
         page.evaluate("""() => {
           Object.defineProperty(visualViewport, 'height', {value: 320, configurable: true})
@@ -252,8 +253,12 @@ def test_tablet_touch_opens_commands_and_resizes_split(browser, base_url):
             session.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
         assert page.locator("#split").bounding_box()["x"] > split["x"] + 15
         page.evaluate("window.previewZoom.set(100)")
-        page.locator("#preview").dispatch_event("wheel", {"ctrlKey": True, "deltaY": -20})
-        assert page.evaluate("window.previewZoom.get()") > 100
+        for _ in range(35):  # a trackpad pinch to twice the size: many small deltas
+            page.locator("#preview").dispatch_event("wheel", {"ctrlKey": True, "deltaY": -2})
+        assert 195 <= page.evaluate("window.previewZoom.get()") <= 207
+        page.evaluate("window.previewZoom.set(100)")
+        page.locator("#preview").dispatch_event("wheel", {"ctrlKey": True, "deltaY": -100})
+        assert page.evaluate("window.previewZoom.get()") == 115  # one notch of a mouse wheel is one step
 
 
 def test_large_fallback_page_keeps_css_width_when_raster_is_capped(page):
@@ -282,7 +287,7 @@ def test_pdf_checkpoint_comparison(page):
     page.click("#histBtn")
     page.locator("#histPop .srow", has_text="Draft").locator(".histMore").click()
     page.get_by_role("menuitem", name="Compare").click()
-    page.locator(".chgModes button", has_text="PDF").click()
+    page.locator(".chgModes button", has_text="Preview").click()
     expect(page.locator(".chgAgainst")).to_have_text("Current version")
     pairs = page.locator(".pdfPanes .pdfPair")
     expect(pairs).to_have_count(3)
@@ -306,7 +311,7 @@ def test_pdf_checkpoint_comparison(page):
     next_page.click()
     expect(pairs.last.locator("section").first.locator("canvas[data-rendered]")).to_be_in_viewport()
     expect(page.locator(".pdfPager button").last).to_be_disabled()
-    page.locator(".chgModes button", has_text="Source").click()
+    page.locator(".chgModes button", has_text="Code").click()
     expect(page.locator(".chgView")).to_be_visible()
     expect(page.locator(".pdfCompare")).to_be_hidden()
     page.keyboard.press("Escape")

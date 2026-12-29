@@ -207,14 +207,17 @@ function watchSidebar() { // live sidebar: external list changes (MCP, other tab
       if (e.data === docId) loadComments().catch(() => {})
       if (projects.find(p => p.id === wsLast)?.documents.some(d => d.id === e.data)) queueProjectComments()
     })
+    es.addEventListener('talk', () => { phoneLoad() }) // the phone remote of a presentation
+    es.addEventListener('remote', e => remoteCommand(e.data))
     es.addEventListener('notification', () => { if (user) loadInbox().catch(() => {}) })
     es.addEventListener('member', e => { if (e.data === docId) { loadMembers(); sidebar() } })
     es.addEventListener('file', e => { if (e.data === docId) { filesDirty = true; queueRender(); queueSidebar() } })
     es.onerror = () => {
       if (es !== sideES) return // superseded stream: ignore
-      if (++sideESErr > 3) {
+      if (++sideESErr > 3 || es.readyState === 2) { // 2: the browser gave up at once, as after a 502
         es.close(); if (sideES === es) sideES = null
-        if (sideESRearms++ < 3) sideESTimer = setTimeout(watchSidebar, 15000 * (sideESRearms + 1)) // capped backoff re-arm: 15/30/45s
+        if (remoteId) sideESTimer = setTimeout(watchSidebar, 2000) // the phone steers a talk over it
+        else if (sideESRearms++ < 3) sideESTimer = setTimeout(watchSidebar, 15000 * (sideESRearms + 1)) // capped backoff re-arm: 15/30/45s
       }
     }
   } catch (e) { console.warn('watchSidebar', e) }
@@ -402,7 +405,7 @@ function reanchorSideMenu() { // an open row menu moves to the new row instead o
   if (window.reanchorSidebarMenu) window.reanchorSidebarMenu()
 }
 let wsShown = '', wsAt = '', wsLast = '', lastSideView = 'all' // project panel: the project it shows, the doc/file it last followed, the project a module or trash peek keeps, last open slot view
-let reviewProject = ''
+let reviewProject = '', srcProject = '', srcOn = false, srcLastText = '' // the two project panels; the last Typst text shown, where a quote or citation goes
 function syncWs() { // an open project gets its own panel: the slot shows either the open project, all projects, or nothing (rail only)
   const b = document.body.classList
   const mobile = mobileLayout.matches
@@ -412,7 +415,7 @@ function syncWs() { // an open project gets its own panel: the slot shows either
   const p = !mobile && project ? wsLast : ''
   const review = project && project.role !== 'guest' ? wsLast : ''
   syncProjectComments(review)
-  if ((!review || mobile) && b.contains('reviewon')) { b.remove('reviewon'); b.remove('wsoff') }
+  if ((!review || mobile) && (b.contains('reviewon') || b.contains('srcon'))) { b.remove('reviewon'); b.remove('srcon'); b.remove('wsoff') }
   const at = aside ? wsAt : p && p + '/' + docId + '/' + activeFile
   const sub = b.contains('modon') ? 'modules' : b.contains('trashon') ? 'trash' : ''
   if (at !== wsAt) {
@@ -421,10 +424,10 @@ function syncWs() { // an open project gets its own panel: the slot shows either
     if (!p && wsAt && !mobile && !b.contains('wsoff') && !sub) b.remove('noside') // back home from an open project panel: show all projects again
     wsAt = at
   }
-  const activeSub = !mobile && b.contains('noside') ? (b.contains('reviewon') ? 'review' : sub) : ''
+  const activeSub = !mobile && b.contains('noside') ? (b.contains('reviewon') ? 'review' : b.contains('srcon') ? 'sources' : sub) : ''
   if (mobile) {
     const side = $('side').dataset
-    if ((side.mtab === 'ws' && !project) || (side.mtab === 'review' && $('reviewSide').hidden)) side.mtab = 'all'
+    if ((side.mtab === 'ws' && !project) || ((side.mtab === 'review' || side.mtab === 'sources') && $('reviewSide').hidden)) side.mtab = 'all'
     wsShown = side.mtab === 'ws' && !b.contains('noside') ? wsLast : ''
   } else wsShown = p && b.contains('noside') && !b.contains('wsoff') && !activeSub ? p : ''
   b.toggle('ws', !!project); b.toggle('wson', !!wsShown)
@@ -435,7 +438,7 @@ function syncWs() { // an open project gets its own panel: the slot shows either
   if (document.querySelector) {
     document.querySelector('.sbRail [data-rail="docs"]')?.setAttribute('aria-pressed', String(view === 'all'))
     const current = document.querySelector('.sbRail [data-rail="ws"]')
-    for (const [button, available, name] of [[current, project, 'ws'], [$('reviewRail'), review, 'review']]) {
+    for (const [button, available, name] of [[current, project, 'ws'], [$('reviewRail'), review, 'review'], [$('srcRail'), review, 'sources']]) {
       button.disabled = mobile && !available
       button.setAttribute('aria-pressed', String(view === name))
       if (!mobile || project) button.removeAttribute('aria-description')
@@ -444,6 +447,7 @@ function syncWs() { // an open project gets its own panel: the slot shows either
     document.querySelector('.sbRail [data-rail="modules"]')?.setAttribute('aria-pressed', String(view === 'modules'))
     document.querySelector('.sbRail [data-rail="trash"]')?.setAttribute('aria-pressed', String(view === 'trash'))
   }
+  syncSources(review, view === 'sources')
   for (const id of ['wsQ', 'modQ']) { // one query: each panel shows its own hits of the same search
     if ($(id).value !== $('q').value) $(id).value = $('q').value
     $(id + 'Clear').hidden = !$(id).value
@@ -605,19 +609,24 @@ async function restoreTrashItems(items) {
   await sidebar()
   if (result.failed.length) toast(t('docs.trashRestoreFailed', { n: result.failed.length, msg: String(result.failed[0].detail || '') }))
   if (result.restored.length && docProject && items.some(x => x.kind === 'file' && x.project_id === docProject)) { filesDirty = true; await loadProjectFiles(true); queueRender() }
+  if (docProject && items.some(x => x.kind === 'source' && x.project_id === docProject)) srcAfterTrash(docProject)
 }
 function trashRow(x, label, items) {
-  const isEntry = x.kind === 'personal' || x.kind === 'file'
+  const isEntry = TRASH_KINDS.has(x.kind)
   const isCur = x.id === trashEntryId || (!isEntry && x.id === docId && !activeFile)
   const div = el('div', 'doc' + (label ? ' sub' : '') + (isCur ? ' cur' : ''))
   div.setAttribute('role', 'button')
-  div.appendChild(el('span', 't', label || x.title))
+  if (x.kind === 'source') { // the whole source, or only its PDF
+    const icon = x.pdf_only ? el('span', 'ti') : navGlyph(navIcons.citations)
+    icon.dataset.kind = x.pdf_only ? 'pdf' : 'source'
+    div.append(icon, el('span', 't', x.pdf_only ? x.title.replace(/\.pdf$/, '') : x.title), el('small', 'srcKind', t(x.pdf_only ? 'sources.trashPdf' : 'sources.trashSource')))
+  } else div.appendChild(el('span', 't', label || x.title))
   const restoreHint = t('docs.trashRestoreTo', { dest: trashRestoreDest(x) })
   div.title = x.title + t('docs.trashViewSuffix') + ' · ' + restoreHint
   const openTrash = () => openTrashEntry(x, items)
   div.onclick = openTrash; kb(div, openTrash)
   if (label) return div // preview a member; restore and permanent deletion belong to the whole group
-  sidebarDrag(div, { trashed: true, trashId: isEntry ? x.id : '', project: x.project_id || '', entry: { kind: x.kind || 'document', doc_id: x.doc_id || x.id, name: x.title } }, 'move')
+  if (x.kind !== 'source') sidebarDrag(div, { trashed: true, trashId: isEntry ? x.id : '', project: x.project_id || '', entry: { kind: x.kind || 'document', doc_id: x.doc_id || x.id, name: x.title } }, 'move')
   const back = icoBtn('mini', ICO_UNDO); back.title = restoreHint; back.setAttribute('aria-label', restoreHint)
   back.onclick = e => {
     e.stopPropagation()
@@ -625,6 +634,7 @@ function trashRow(x, label, items) {
     api('POST', trashEntryUrl(x) + '/restore').then(() => {
       if (epoch === openN && x.id === trashEntryId) isEntry ? closeView() : openDoc(x.id)
       sidebar()
+      if (x.kind === 'source') srcAfterTrash(x.project_id)
       if (epoch === openN && !isEntry && x.id === docId) openDoc(x.id)
     }).catch(e => toast(e.message))
   }
@@ -955,6 +965,7 @@ function leaveDoc() { // reset sync/peers/threads/media (openTpl/openDoc/del)
   const wd = $('wsDot'); if (wd) { wd.classList.remove('is-off', 'is-warn', 'is-saving'); wd.title = t('docs.offline') }; const wt0 = $('wsTxt'); if (wt0) wt0.textContent = t('docs.offline')
   threads = []; members = []; mentionAgents = []; lastC = ''; marks = new Set(); syncEdOff = 0; syncEdX = -1; cancelSyncPv(); cancelSyncEd(); smoothStop($('preview')); smoothStop(cm.scrollDOM) // do not carry click page/reading point or animations into next doc
   docProject = ''; docFolder = ''; docResReadonly = true
+  window.sessionEnding = null // its buffer goes with this document
   activeFile = ''; clearTimeout(fileT); bibKeys = []; bibMetaMap.clear() // tabs closed (see paintTabs)
   $('tabs').style.display = 'none'
   fileCache.clear(); lastMedia = ''; lastFiles = []; mediaOpen = false
@@ -983,7 +994,7 @@ async function openTrashEntry(entry, items) { // read-only peek for trashed docs
   setView('split')
   $('title').textContent = data.name || entry.title; $('title').classList.remove('is-empty')
   $('tools').style.display = 'none'; $('pvTools').style.display = 'none'
-  const isEntry = entry.kind === 'personal' || entry.kind === 'file'
+  const isEntry = TRASH_KINDS.has(entry.kind)
   const restoreHint = items ? t('docs.trashRestoreAll') : t('docs.trashRestoreTo', { dest: trashRestoreDest(entry) })
   $('role').textContent = t('docs.trashBadge')
   const cb = $('crumb')
@@ -1180,6 +1191,7 @@ async function openDoc(id, opts) {
     if (!opts?.keepMenu) hidePops()
     docId = id; docRole = d.role; tplName = ''; docProject = d.project_id || ''; docFolder = d.folder || ''
     try { sessionStorage.setItem(LAST_DOC_KEY, JSON.stringify({ user, id })) } catch (e) {}
+    globalThis.quickSeen?.(id)
     scrollRestore = scrollRead(id)
     if (scrollRestore) scrollRestore.epoch = n
     openedTrashed = !!d.trashed

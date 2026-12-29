@@ -218,7 +218,7 @@ test('folder tree preflight catches nested entries that would exceed the depth c
 
 function tabsCtx(extra = {}) {
   const store = {}
-  const c = vm.createContext({ wsShown: '', docId: 'd', docProject: 'p', activeFile: '', lastFiles: [], localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v } },
+  const c = vm.createContext({ isSourceTab: k => k.startsWith('@source/'), closeSourceDoc() {}, srcLastText: '', tabState: new Map(), wsShown: '', docId: 'd', docProject: 'p', activeFile: '', lastFiles: [], localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v } },
     tabName: k => k, projectEntries: p => p.entries, tabSig: 'x', window: {}, paintTabs: () => {}, ...extra })
   vm.runInContext(tabsCode, c)
   return c
@@ -239,7 +239,7 @@ test('open tab keys are stable across documents', () => {
 test('closing a tab hides it and activates the left neighbour; the last tab closes the view', async () => {
   let closed = 0
   const c = tabsCtx({ projects: [{ id: 'p', entries: { documents: [{ id: 'd' }], files: [{ path: 'a.typ' }, { path: 'b.typ' }] } }],
-    flushTab: async () => true, stashRooms: () => true, paintErr() {}, closeView: () => { closed++ } })
+    bibShut: () => false, flushTab: async () => true, stashRooms: () => true, paintErr() {}, closeView: () => { closed++ } })
   vm.runInContext("openTabs = ['d:d', 'f:a.typ', 'f:b.typ', 'r:old-module.typ']; openTabsScope = 'p'; activeFile = 'b.typ'", c)
   assert.deepEqual(Array.from(c.tabItems()), ['', 'a.typ', 'b.typ']) // stale keys of the old model drop out
   const switched = []
@@ -261,4 +261,6 @@ test('renaming a folder keeps its tabs, in memory and in storage', () => {
   assert.deepEqual(Array.from(vm.runInContext('openTabs', c)), ['d:d', 'f:parts/lib/a.typ', 'f:libx/b.typ', 'f:parts/lib/pic.png'])
   vm.runInContext("tabRemapEntry('p', 'f:libx/b.typ', 'f:b.typ')", c)
   assert.ok(vm.runInContext('openTabs', c).includes('f:b.typ'))
+  vm.runInContext("srcLastText = 'b.typ'; tabState.set('b.typ', 7); tabRemapEntry('p', 'f:b.typ', 'f:c.typ')", c) // the text a quote goes to
+  assert.equal(vm.runInContext("srcLastText + tabState.get('c.typ')", c), 'c.typ7')
 })

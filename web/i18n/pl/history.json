@@ -19,7 +19,7 @@
   "restoreConfirm": "Przywrócić tę wersję? Najpierw zostanie zapisany bieżący stan.",
   "restoreFail": "Przywracanie nie powiodło się: {msg}",
   "restoreTitle": "Przywróć tę wersję",
-  "saveSnap": "Zapisz wersję",
+  "newVersion": "+ Nowa",
   "saving": "Zapisywanie…",
   "sizeKb": " · {kb} KB",
   "title": "Historia wersji",

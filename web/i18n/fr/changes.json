@@ -6,9 +6,12 @@
   "bytes": "{n} o",
   "deleted": "supprimé",
   "expand": "Afficher les lignes masquées ({n})",
-  "files": "Fichiers modifiés : {n}",
   "lastSeen": "Dernière consultation",
   "none": "Aucune différence.",
   "since": "Modifications depuis",
-  "title": "Modifications"
+  "title": "Modifications",
+  "code": "Code",
+  "preview": "Aperçu",
+  "filesOne": "1 fichier modifié",
+  "filesMany": "{n} fichiers modifiés"
 }

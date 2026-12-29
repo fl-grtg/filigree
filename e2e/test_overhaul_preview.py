@@ -286,7 +286,7 @@ def test_pv6_popout_stays_one_window_and_in_step(page):
 
     zoom = int(popup.locator("#zoomV").inner_text().rstrip("%"))
     popup.keyboard.press("ControlOrMeta+=")
-    expect(popup.locator("#zoomV")).to_have_text(f"{zoom + 10}%")
+    expect(popup.locator("#zoomV")).to_have_text(f"{zoom + 15}%")
 
     old = page.evaluate("document.documentElement.getAttribute('data-theme')")
     page.click('[data-rail="theme"]')

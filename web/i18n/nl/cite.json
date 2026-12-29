@@ -1,15 +1,11 @@
 {
   "title": "Toevoegen via DOI, arXiv-ID of ISBN",
-  "tab": "DOI / ISBN",
   "placeholder": "DOI, arXiv-ID of ISBN",
   "lookUp": "Opzoeken",
   "lookingUp": "Opzoeken…",
-  "hint": "Plak een identificatiecode of een link naar doi.org of arXiv. Je ziet het item voordat het wordt toegevoegd.",
-  "privacy": "Alleen de identificatiecode wordt verstuurd, naar openbare catalogi zoals Crossref, DataCite en Open Library.",
+  "privacy": "Alleen de identificatiecode gaat naar openbare catalogi zoals Crossref.",
   "showSource": "BibLaTeX tonen",
   "addTo": "Toevoegen aan {path}",
-  "addAndCite": "Toevoegen en citeren",
-  "citeKey": "@{key} citeren",
   "showEntry": "Item tonen",
   "duplicate": "Staat al in {path} als @{key}.",
   "published": "Dit is een preprint. Er is ook een gepubliceerde versie.",
@@ -20,5 +16,6 @@
   "unsupported": "Het register van deze DOI wordt niet ondersteund. Voeg het item met de hand toe.",
   "unavailable": "De catalogus reageert nu niet. Probeer het zo opnieuw.",
   "offline": "Geen verbinding. Controleer je internetverbinding en probeer het opnieuw.",
-  "tooMany": "Te veel zoekopdrachten. Wacht een minuut en probeer het opnieuw."
+  "tooMany": "Te veel zoekopdrachten. Wacht een minuut en probeer het opnieuw.",
+  "offer": "Als citaat invoegen"
 }

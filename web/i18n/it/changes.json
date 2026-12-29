@@ -6,9 +6,12 @@
   "bytes": "{n} byte",
   "deleted": "eliminato",
   "expand": "Mostra le righe nascoste ({n})",
-  "files": "File modificati: {n}",
   "lastSeen": "Ultima visualizzazione",
   "none": "Nessuna differenza.",
   "since": "Modifiche da",
-  "title": "Modifiche"
+  "title": "Modifiche",
+  "code": "Codice",
+  "preview": "Anteprima",
+  "filesOne": "1 file modificato",
+  "filesMany": "{n} file modificati"
 }

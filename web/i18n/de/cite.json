@@ -1,15 +1,11 @@
 {
   "title": "Per DOI, arXiv-ID oder ISBN hinzufügen",
-  "tab": "DOI / ISBN",
   "placeholder": "DOI, arXiv-ID oder ISBN",
   "lookUp": "Nachschlagen",
   "lookingUp": "Schlage nach …",
-  "hint": "Füge eine Kennung oder einen Link zu doi.org oder arXiv ein. Du siehst den Eintrag, bevor er hinzugefügt wird.",
-  "privacy": "Nur die Kennung wird gesendet, und zwar an öffentliche Kataloge wie Crossref, DataCite und Open Library.",
+  "privacy": "Nur die Kennung geht an öffentliche Kataloge wie Crossref.",
   "showSource": "BibLaTeX anzeigen",
   "addTo": "Zu {path} hinzufügen",
-  "addAndCite": "Hinzufügen und zitieren",
-  "citeKey": "@{key} zitieren",
   "showEntry": "Eintrag anzeigen",
   "duplicate": "Bereits als @{key} in {path} vorhanden.",
   "published": "Das ist ein Preprint. Es gibt auch eine veröffentlichte Fassung.",
@@ -20,5 +16,6 @@
   "unsupported": "Das Register dieser DOI wird nicht unterstützt. Lege den Eintrag von Hand an.",
   "unavailable": "Der Katalog antwortet gerade nicht. Versuche es gleich noch einmal.",
   "offline": "Keine Verbindung. Prüfe deine Internetverbindung und versuche es erneut.",
-  "tooMany": "Zu viele Anfragen. Warte eine Minute und versuche es erneut."
+  "tooMany": "Zu viele Anfragen. Warte eine Minute und versuche es erneut.",
+  "offer": "Als Zitat einfügen"
 }

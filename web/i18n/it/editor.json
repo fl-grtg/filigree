@@ -21,6 +21,7 @@
   "settableParam": "Impostabile con #set",
   "showSelector": "Selettore della regola show",
   "spell": "Controllo ortografico",
+  "spellGrammar": "Per grammatica e virgole, aggiungi questa estensione del browser:",
   "spellAuto": "Lingua predefinita del browser",
   "spellEnglish": "Inglese",
   "spellGerman": "Tedesco",
@@ -41,7 +42,6 @@
   "invalidData": "Non valido: {msg}",
   "emptyEntries": "Ancora nessuna voce",
   "deleteEntry": "Elimina voce .bib",
-  "searchEntries": "Cerca voci",
   "addField": "Aggiungi campo",
   "fieldNamePh": "es. isbn",
   "fieldNameInvalid": "Usa solo lettere, cifre, - e _",
@@ -131,5 +131,6 @@
   "spellFrench": "Francese",
   "spellItalian": "Italiano",
   "spellDutch": "Olandese",
-  "spellPolish": "Polacco"
+  "spellPolish": "Polacco",
+  "spellGrammarAbout": "Grammatica con LanguageTool"
 }

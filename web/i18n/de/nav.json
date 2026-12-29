@@ -33,8 +33,6 @@
   "missing": "Keine passende Projektdefinition am Cursor.",
   "done": "Änderungen in {n} Dateien gespeichert.",
   "current": "Aktuelle Version",
-  "pdf": "PDF-Vorschau",
-  "code": "Quelltext",
   "rendering": "PDF wird erstellt …",
   "page": "Seite {n} von {total}",
   "prev": "Vorherige Seite",

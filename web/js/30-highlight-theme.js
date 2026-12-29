@@ -59,6 +59,8 @@ const CM_REGISTRY_KEYS = new Set(['Mod-/', 'Alt-ArrowUp', 'Alt-ArrowDown', 'Shif
 const cmDefaultKeymap = defaultKeymap.filter(b => !CM_REGISTRY_KEYS.has(b.key) && !CM_REGISTRY_KEYS.has(b.mac)) // the registry owns these: rebinding or clearing must really win
 const cmBaseSetup = [highlightSpecialChars(), cmHistory(), drawSelection(), syntaxHighlighting(defaultHighlightStyle, { fallback: true }), keymap.of([...cmDefaultKeymap, ...historyKeymap])]
 const cmExtensions = [keymap.of([ // first: highest priority before the base defaults
+      { key: 'Enter', run: () => pasteOfferTake() }, // the offer at a pasted DOI
+      { key: 'Escape', run: () => pasteOfferEnd() },
       { key: 'ArrowDown', run: v => { if (currentCompletions(v.state).length) return moveCompletionSelection(true)(v); return false } }, // creator call: (forward)(view), else cursor moves along
       { key: 'ArrowUp', run: v => { if (currentCompletions(v.state).length) return moveCompletionSelection(false)(v); return false } },
       { key: 'PageDown', run: moveCompletionSelection(true, 'page') },
@@ -100,11 +102,11 @@ const cmExtensions = [keymap.of([ // first: highest priority before the base def
     markField, lineNumbers(), foldGutter({ markerDOM: open => { const s = document.createElement('span'); s.className = 'foldMk ' + (open ? 'fold-open' : 'fold-closed'); s.title = open ? t('editor.fold') : t('editor.unfold'); s.innerHTML = open ? '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6l4.5 4.5L12.5 6"/></svg>' : '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg>'; return s } }), // F10 fold lane right of numbers: hover-revealed chevrons, folded stays visible
     EditorView.theme({ '&': { height: '100%' }, '.cm-scroller': { overflow: 'auto' } }), // content padding lives in the stylesheet so it scales with the interface size
     EditorView.updateListener.of(u => {
-      if (window.__booted) finishPendingTab(u)
+      if (window.__booted) { finishPendingTab(u); pasteOfferUpdate(u) }
       if (u.docChanged || u.selectionSet) completeArgument(u)
       if (u.docChanged) fmtSync() // undo/redo buttons follow the history stack
       if (u.docChanged && !applying) onEdit((p, end) => u.changes.mapPos(p, end ? -1 : 1), u.changes, u.startState.doc.length) // start sticks right, end sticks left: typing before/after stays out, edits inside grow
-      if (u.docChanged && window.__booted) { paintCsv(); window.paintFileExtras?.() }
+      if (u.docChanged && window.__booted) { paintCsv(); window.paintFileExtras?.(); window.queueQuoted?.() }
       if (u.docChanged) hideLinkTip() // typing under a pinned preview invalidates it
       if (u.docChanged && findOpen) markFind(false) // recount only: typing beside an open find must not yank the cursor back to a hit
       else if (window.__booted && findOpen && u.startState.facet(EditorView.editable) !== u.state.facet(EditorView.editable)) findActions()
@@ -207,6 +209,7 @@ function followEditorLink(e) {
   const url = pointLink(e.clientX, e.clientY)
   if (url) { e.preventDefault(); window.open(url, '_blank', 'noopener'); return }
   const p = cm.posAtCoords({ x: e.clientX, y: e.clientY })
+  if (p != null && openCitedSource(p)) { e.preventDefault(); return }
   if (p != null && window.navAvailable?.('definition') && (!activeFile || /\.typ$/i.test(activeFile))) {
     const node = CMV.syntaxTree(cm.state).resolveInner(p, -1)
     if (['Ident', 'RefMarker', 'Label', 'Str'].includes(node.name)) {
@@ -284,6 +287,7 @@ const setT = (v, preserveView = false) => { // a new text buffer also needs a fr
 function onEdit(mapPos, changes, oldLen) {
   queueContentRefresh()
   if (window.changeSession) { sessionRecord(changes, oldLen); return }
+  if (window.sessionEnding) return
   if (window.suggestionDraft) { recordSuggestionEdit(changes, oldLen); return }
   if (window.suggestionPopup) closePop(true)
   gutter()
@@ -395,7 +399,7 @@ function initRanges() { // ranges from quote (once; then mapping keeps them aliv
     }
     if (th._deleted) continue
     const s = window.changeSession
-    const src = th.package_id || !(window.suggestionDraft || s) ? getT() : shadow
+    const src = !th.package_id && window.sourceNotes?.() ? window.sourceNotes().base || '' : th.package_id || !(window.suggestionDraft || s) ? getT() : shadow
     if (th.package_id && th.anchor_quote === '' && th.quote) {
       const file = s?.files.get(sessionKey(sessionCurrent()))
       const matches = file && sessionChangeRanges(file).filter(r => !r.next && r.old.startsWith(th.quote) && lineOf(r.a) === th.anchor)

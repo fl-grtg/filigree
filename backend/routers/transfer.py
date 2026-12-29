@@ -8,6 +8,7 @@ from __future__ import annotations
 import secrets
 import time
 from dataclasses import dataclass
+from typing import Any
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -32,6 +33,7 @@ class Link:
     name: str = ""  # download file name
     mime: str = ""
     data: bytes = b""
+    source: dict[str, Any] | None = None  # upload of a source's PDF: what mcp_sources.receive needs
 
 
 _links: dict[str, Link] = {}
@@ -60,6 +62,10 @@ def offer_upload(ctx: Ctx, path: str, package: str = "") -> str:
     return _add(Link(ctx, time.monotonic() + TTL, path=path, package=package))
 
 
+def offer_source(ctx: Ctx, source: dict[str, Any]) -> str:
+    return _add(Link(ctx, time.monotonic() + TTL, source=source))
+
+
 @router.get("/api/transfer/{token}")
 def download(token: str, req: Request) -> Response:
     deps.limited(req, "file_read")
@@ -74,11 +80,13 @@ def download(token: str, req: Request) -> Response:
 
 @router.put("/api/transfer/{token}")
 async def upload(token: str, req: Request) -> dict:
-    from backend import mcp_fs
+    from backend import mcp_fs, mcp_sources
 
     deps.limited(req, "files")
     _sweep()
     link = _links.pop(token, None)  # taken before the body arrives: a second PUT with the same token finds nothing
+    if link and link.source is not None:
+        return await mcp_sources.receive(link.ctx, link.source, req.stream())
     if not link or not link.path:
         raise HTTPException(404, "Link expired or unknown")
     body = await deps.read_capped_body(req, UPLOAD_MAX)

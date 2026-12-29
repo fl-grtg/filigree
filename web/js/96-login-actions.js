@@ -70,10 +70,10 @@ async function login(u, p) {
     try { const who = user, me = await api('GET', '/api/me'); avatarV = me.hasAvatar ? 1 : 0; hasPassword = me.has_password !== false; importReady = !!me.import_files; loadSpell(me.spell_language, who) } catch (e) {} // avatar must show without reload
     const loginEl = $('login'); if (loginEl) { loginEl.style.display = 'none'; loginEl.remove?.() }
     $('app').classList.add('on')
-    for (const id of ['q', 'wsQ', 'modQ', 'reviewQ', 'fQ', 'fR', 'mInp']) { const n = $(id); if (n) { n.disabled = false; n.value = '' } }
+    for (const id of ['q', 'wsQ', 'modQ', 'reviewQ', 'srcQ', 'fQ', 'fR', 'mInp']) { const n = $(id); if (n) { n.disabled = false; n.value = '' } }
     cm.measure() // built hidden (login): remeasure sync now, else cursor/clicks off
     paintMe()
-    const hadJoin = !!new URLSearchParams(location.search).get('join')
+    const hadJoin = !!new URLSearchParams(location.search).get('join') || remoteBoot()
     try { await sidebar(); } catch (e) {}
     loadInbox().catch(() => {}) // bell + unread count do not wait for the SSE stream
     loadServerFonts()
@@ -107,6 +107,8 @@ $('renBtn').onclick = async () => { // rename inline right in the header (owner 
   try {
     const host = $('docCrumb')
     if (tplName) { await renamePersonalResource(tplName, host); return }
+    const face = bibFace(activeFile)
+    if (isSourceTab(activeFile) || face?.entry) return await renameSource(face?.entry || null, face ? face.pdf : srcPdf(activeFile), host) // its title
     if (activeFile) { await renameProjectEntry(projects.find(x => x.id === docProject), activeFile, host); return }
     if (!docId || docRole !== 'owner') return
     const cur = (typeof docTitle !== 'undefined' && docTitle) || $('title').textContent
@@ -200,7 +202,7 @@ async function zipPreview(f, project = '') {
   const body = new FormData(); body.append('f', f)
   const response = await fetch('/api/zip-preview', { method: 'POST', body })
   if (!response.ok) throw new Error(expMsg(await response.text()))
-  const { entries, suggested, included_by: includedBy = {}, others = [], git = {} } = await response.json()
+  const { entries, suggested, included_by: includedBy = {}, others = [], git = {}, tex = [] } = await response.json()
   const box = el('div', 'mBody zipDocs')
   box.append(el('p', 'mText', t(entries.length ? 'docs.zipDocsNote' : 'docs.zipNoTyp')))
   const list = el('div', 'zipList')
@@ -222,7 +224,7 @@ async function zipPreview(f, project = '') {
   }
   if (!project && git.remote) box.append(el('p', 'mNote', t('docs.zipGitRemote', { remote: git.remote, branch: git.branch }))) // a new project keeps the ZIP's Git history and remote
   else if (!project && git.history) box.append(el('p', 'mNote', t('docs.zipGitHistory')))
-  return { box, text: git.history ? '' : importZipText(entries, others, f.size), count: entries.length + others.length, selected: () => checks.filter(c => c.checked).map(c => c.value) }
+  return { box, texts: git.history ? [] : importZipTexts(entries, others, f.size, tex), count: entries.length + others.length, selected: () => checks.filter(c => c.checked).map(c => c.value) }
 }
 async function zipDocuments(f, project = '', preview = null) { // ticked files become documents, the rest project files (null = cancelled)
   preview ||= await zipPreview(f, project)
@@ -248,7 +250,7 @@ async function importUpload(f) {
     if (importable(f.name)) { newProjectFromMenu('blank', f); return }
     if (/\.zip$/i.test(f.name)) {
       const preview = await zipPreview(f)
-      if (preview.text) { newProjectFromMenu('blank', f); return }
+      if (preview.texts.length) { newProjectFromMenu('blank', f); return }
       const documents = await zipDocuments(f, '', preview)
       if (documents == null) return
       const result = await importProjectZip(f, f.name, documents)
@@ -290,6 +292,7 @@ $('docPick').onchange = async () => {
 }
 $('del').onclick = async () => {
   const doc = docId, resource = tplName, epoch = openN
+  if (docId && isSourceTab(activeFile)) { const pdf = srcPdf(activeFile); if (pdf && srcMayAttach()) await removeSource(null, pdf); return }
   if (window.changeSession || window.suggestionDraft) {
     if (activeFile) await deleteProjectEntry({ id: docProject }, activeFile)
     else await stageDocumentDelete(doc)
@@ -435,10 +438,10 @@ if (readTok) {
     user = d.user; avatarV = d.hasAvatar ? 1 : 0; hasPassword = d.has_password !== false; importReady = !!d.import_files; loadSpell(d.spell_language) // persist avatar across reloads
     const loginEl = $('login'); if (loginEl) { loginEl.style.display = 'none'; loginEl.remove?.() }
     $('app').classList.add('on')
-    for (const id of ['q', 'wsQ', 'modQ', 'reviewQ', 'fQ', 'fR', 'mInp']) { const n = $(id); if (n) { n.disabled = false; n.value = '' } }
+    for (const id of ['q', 'wsQ', 'modQ', 'reviewQ', 'srcQ', 'fQ', 'fR', 'mInp']) { const n = $(id); if (n) { n.disabled = false; n.value = '' } }
     cm.measure() // see above: built hidden -> remeasure sync
     paintMe()
-    const hadJoin = !!new URLSearchParams(location.search).get('join')
+    const hadJoin = !!new URLSearchParams(location.search).get('join') || remoteBoot()
     try { await sidebar(); } catch (e) {}
     loadInbox().catch(() => {}) // bell + unread count do not wait for the SSE stream
     loadServerFonts()

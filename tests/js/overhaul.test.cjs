@@ -90,7 +90,7 @@ test('an old document save cannot clear a new document draft', async () => {
 
 test('a file read does not change the active buffer before it finishes', async () => {
   const pending = deferred()
-  const c = context({ activeFile: '', tabDirty: false, tabSeq: 0, TEXT_EXT: /\.(typ|bib|csv|tsv|json|yaml|yml|toml|xml|txt|csl)$/i,
+  const c = context({ bibShut: () => false, activeFile: '', tabDirty: false, tabSeq: 0, TEXT_EXT: /\.(typ|bib|csv|tsv|json|yaml|yml|toml|xml|txt|csl)$/i,
     lastFiles: [{ path: 'chapter.typ', version: 'v1' }], loadProjectFiles: async () => true, fileRead: () => pending.promise,
     flushTab: async () => true, stashFileLive: () => true, tabSaveState: () => {}, setT: () => { throw new Error('must not replace dirty text') },
   })
@@ -107,7 +107,7 @@ test('a file read does not change the active buffer before it finishes', async (
 
 test('a file opened before the file list knows it saves against the version it was read at', async () => {
   let shown = ''
-  const c = context({ activeFile: '', tabDirty: false, tabSeq: 0, TEXT_EXT: /\.(typ|bib|csv|tsv|json|yaml|yml|toml|xml|txt|csl)$/i,
+  const c = context({ bibShut: () => false, activeFile: '', tabDirty: false, tabSeq: 0, TEXT_EXT: /\.(typ|bib|csv|tsv|json|yaml|yml|toml|xml|txt|csl)$/i,
     lastFiles: [], loadProjectFiles: async () => false, fileRead: async () => ({ text: 'New file', version: 'v-read' }),
     flushTab: async () => true, stashFileLive: () => true, tabSaveState: () => {}, setT: text => { shown = text },
     cm: { dispatch: () => {} }, editableComp: { reconfigure: () => {} }, tabLock: () => {},
@@ -328,6 +328,23 @@ test('a superseded project file list is dropped, the newest one sets the list an
   assert.deepEqual(c.lastFiles.map(f => f.path), ['b.png'])
   assert.equal(c.docResReadonly, false)
   assert.equal(c.filesDirty, false)
+})
+
+test('a change while the project file list is on its way asks for another one', async () => {
+  const lists = [deferred(), deferred()]
+  let calls = 0
+  const c = context({ docProject: 'project-a', filesDirty: true, filesAt: 0, FILES_TTL: 15000, lastMedia: '', docResReadonly: true,
+    api: () => lists[calls++].promise, renderMediaChips: () => {}, queueTabs: () => {}, console })
+  vm.runInContext(part('web/js/50-preview.js', 'async function loadProjectFiles(', 'async function pvFilesOnce('), c)
+  const first = c.loadProjectFiles(), same = c.loadProjectFiles()
+  assert.equal(calls, 1) // both wait for one answer
+  c.filesDirty = true // a source came back from the trash
+  lists[0].resolve({ files: [{ path: 'old.bib', version: 'v1' }], readonly: false })
+  await Promise.all([first, same])
+  const second = c.loadProjectFiles()
+  lists[1].resolve({ files: [{ path: 'new.bib', version: 'v2' }], readonly: false })
+  assert.equal(await second, true)
+  assert.deepEqual(c.lastFiles.map(f => f.path), ['new.bib'])
 })
 
 test('an overtaken project file list waits for the newest one instead of giving up', async () => {

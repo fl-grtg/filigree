@@ -35,7 +35,7 @@ _HEAL_DRIVER = (
   function getT() { return cmText; }
   function queueRender() {}
   function queueSave() {}
-  var docId = 'doc1', docRole = 'editor', activeFile = '';
+  var docId = 'doc1', docRole = 'editor', activeFile = '', synced = true;
   var SAVE_MS = 2500;
   var healCb = null;
   var setInterval = function(cb) { healCb = cb; return 0; };

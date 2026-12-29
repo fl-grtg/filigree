@@ -226,10 +226,11 @@ test('ending acceptance preserves main and module views instead of restoring old
     Object.assign(c, { closePop() {}, activeFile: key, isTplKey: value => value.startsWith('@'), sessionStashTimer: 0,
       clearTimeout() {}, packageDraft: async () => {}, sessionStashKey: () => 'draft',
       localStorage: { removeItem() {} }, fileCache: new Map(), shadow: 'Accepted source',
-      setT: (...args) => { restored = args }, cm: { dispatch() {} }, editableComp: { reconfigure() {} }, editMode() {}, tabCanEdit: () => true,
+      setT: (...args) => { restored = args }, cm: { state: { doc: {} }, dispatch() {} }, editableComp: { reconfigure() {} }, editMode() {}, tabCanEdit: () => true,
       paintTabs() {}, paintFileExtras() {}, paintOutline() {}, reanchor() {}, gutter() {}, refreshHl() {}, queueRender() {}, paintSuggestionControls() {},
       sidebar: async () => {}, loadComments: async () => {}, sessionOriginalSwitchTab: async (...args) => { switched = args; return true } })
     vm.runInContext(packages.slice(packages.indexOf('async function endChangeSession'), packages.indexOf('async function choosePackage')), c)
+  c.openN = 1
     await c.endChangeSession(true, true)
     if (key) assert.deepEqual(switched, [key, true, true])
     else assert.deepEqual(restored, ['Accepted source', true])
@@ -259,10 +260,11 @@ test('session tab wrapper forwards view preservation through both loaders', asyn
   const c = context(), calls = []
   c.session.files.clear()
   Object.assign(c, { switchTab: async (...args) => { calls.push(args); return true },
+    cm: { dispatch: () => calls.push('locked') }, editableComp: { reconfigure() {} }, editMode() {},
     sessionActivate: async preserve => calls.push(preserve), paintTabs() {} })
   vm.runInContext(packages.slice(packages.indexOf('const sessionOriginalSwitchTab'), packages.indexOf('const sessionOriginalOpenDoc')), c)
   await c.switchTab('scrolling.typ', true, true)
-  assert.deepEqual(calls, [['scrolling.typ', true, true], true])
+  assert.deepEqual(calls, [['scrolling.typ', true, true], 'locked', true]) // no typing before the text of the proposal is there
 })
 
 test('unmodified project documents load their text before websocket sync instead of caching an empty buffer', async () => {
@@ -318,4 +320,161 @@ test('proposal picker attributes agents to their owners and keeps human names', 
   c.window.changeSession.original = true
   await c.choosePackage()
   assert.equal(items.length, 2)
+})
+
+test('ending a proposal on a file tab keeps activeFile, locks the editor, and blocks healer/onEdit/pushLocal during switchTab', async () => {
+  const downloads = fs.readFileSync('web/js/92-downloads.js', 'utf8')
+  const theme = fs.readFileSync('web/js/30-highlight-theme.js', 'utf8')
+  const sync = fs.readFileSync('web/js/40-editor-sync.js', 'utf8')
+  let healer = null, releaseSwitch, pushes = 0, fileSaves = 0, editModes = [], ydocWrites = 0, ytextValue = 'Arbeit body'
+  const c = context()
+  c.session.files = new Map([['file::sources.bib', { kind: 'file', doc_id: '', path: 'sources.bib', action: 'modify', base: '@a', content: '@b' }]])
+  c.activeFile = 'sources.bib'; c.openN = 1; c.shadow = 'Arbeit body'; c.synced = true; c.docRole = 'owner'
+  c.ytext = { length: ytextValue.length, toString: () => ytextValue }
+  c.ydoc = { transact: fn => { ydocWrites++; fn() } }
+  Object.assign(c, {
+    SAVE_MS: 2500, setInterval: fn => { healer = fn; return 1 }, tplName: '',
+    $: () => ({ onclick: null }), openExportDlg() {}, dlPdfClient() {}, dlPngClient() {}, dlSvgClient() {}, dlBlob() {},
+    closePop() {}, sessionStashTimer: 0, clearTimeout() {}, packageDraft: async () => {}, sessionStashKey: () => 'draft',
+    localStorage: { removeItem() {} }, fileCache: new Map(), tabDirty: true,
+    getT: () => '@b', setT: () => {}, queueRender() {}, queueSave() {}, queueContentRefresh() {}, queueFileSave: () => { fileSaves++ },
+    gutter() {}, reanchor() {}, refreshHl() {}, paintTabs() {}, paintFileExtras() {}, paintOutline() {}, paintSuggestionControls() {},
+    sidebar: async () => {}, loadComments: async () => {}, liveTab: () => false,
+    cm: { state: { doc: {} }, dispatch: tr => { if (tr.effects !== undefined) editModes.push(tr.effects) } },
+    editableComp: { reconfigure: mode => mode }, editMode: on => on, tabCanEdit: () => true,
+    setYText: () => { pushes++ },
+    yPush: () => { pushes++; return c.getT() },
+    sessionOriginalSwitchTab: () => new Promise(resolve => { releaseSwitch = resolve }),
+  })
+  vm.runInContext(downloads.slice(downloads.indexOf('setInterval(() => { // heals sets'), downloads.indexOf('$(\'dlZip\')')), c)
+  vm.runInContext(theme.slice(theme.indexOf('function onEdit('), theme.indexOf('let anchorT')), c)
+  vm.runInContext(sync.slice(sync.indexOf('function pushLocal('), sync.indexOf('function yPush(')), c)
+  vm.runInContext(packages.slice(packages.indexOf('async function endChangeSession'), packages.indexOf('function packageSummary')), c)
+
+  const pending = c.endChangeSession(true, true)
+  // During the async switchTab gap, the buffer still holds sources.bib while the proposal session is cleared.
+  assert.equal(c.window.changeSession, null)
+  assert.ok(c.window.sessionEnding)
+  assert.equal(c.activeFile, 'sources.bib')
+  assert.equal(c.tabDirty, false)
+  assert.deepEqual(editModes, [false])
+
+  healer()
+  c.onEdit(null, null, 0)
+  c.pushLocal()
+  assert.equal(pushes, 0)
+  assert.equal(ydocWrites, 0)
+  assert.equal(fileSaves, 0)
+
+  releaseSwitch(true)
+  assert.equal(await pending, true)
+  assert.equal(c.window.sessionEnding, null)
+  assert.deepEqual(editModes, [false, true])
+
+  // Before initial sync completes, the healer must not overwrite Y.Text either.
+  c.activeFile = ''; c.synced = false
+  healer()
+  assert.equal(pushes, 0)
+  // Once synced on the main tab with no session ending, the healer still works.
+  c.synced = true
+  healer()
+  assert.equal(pushes, 1)
+})
+
+test('real switchTab reloads the same file tab when ending a session and rejoins its live room', async () => {
+  const fileLiveSrc = fs.readFileSync('web/js/features/file-live.js', 'utf8')
+  const savedTabStates = [], docScrollSaves = [], openedLive = [], buffers = []
+  const c = context()
+  c.session.files = new Map([['file::sources.bib', { kind: 'file', doc_id: '', path: 'sources.bib', action: 'modify', base: '@old', content: '@proposed' }]])
+  Object.assign(c, {
+    activeFile: 'sources.bib', shadow: 'Arbeit body', docProject: 'p_test', openedTrashed: false,
+    tabSeq: 0, openN: 1, tabDirty: false, fileT: 0, sessionStarting: false, lastShared: [], lastFiles: [{ path: 'sources.bib', size: 10 }],
+    TEXT_EXT: /\.(typ|bib)$/i, FONT_EXT: /\.(ttf|otf)$/i, docRole: 'owner', docResReadonly: false,
+    fileLive: null, mainThreads: null, fileCache: new Map(), tabVersions: new Map(),
+    closePop() {}, sessionStashTimer: 0, clearTimeout() {}, packageDraft: async () => {}, sessionStashKey: () => 'draft',
+    localStorage: { removeItem() {} }, bibShut: () => false, loadProjectFiles: async () => true,
+    tabSaveState: k => savedTabStates.push(k), saveDocScroll: () => docScrollSaves.push(true),
+    closeFileLive() {}, dropFileLive() {}, stashFileLive: () => true, liveTab: () => false,
+    fileCommentsOk: () => false, offerFileStash() {}, tabRestoreState() {},
+    setT: (v, p) => buffers.push([v, p]), cm: { state: { doc: {} }, dispatch() {} }, editableComp: { reconfigure: m => m },
+    editMode: m => m, $: () => ({ style: {}, textContent: '', title: '' }), t: k => k,
+    paintTabs() {}, paintOwn() {}, paintShared() {}, gutter() {}, paintOutline() {}, reanchor() {},
+    refreshHl() {}, queueRender() {}, paintErr() {}, pushPresence() {}, renderPeers() {},
+    paintFileExtras() {}, paintSuggestionControls() {}, sidebar: async () => {}, loadComments: async () => {},
+    RangeSet: { of: () => ({}) }, setHl: { of: () => ({}) },
+    openFileLive: async path => {
+      openedLive.push(path)
+      return { path, synced: true, shadow: '', ytext: { toString: () => '@live' } }
+    },
+    fileRead: async () => { throw Error('should rejoin live room instead of falling back to plain fileRead') },
+  })
+  vm.runInContext(fileLiveSrc.slice(fileLiveSrc.indexOf('function canFileLive'), fileLiveSrc.indexOf('function liveTab')), c)
+  vm.runInContext(tabs.slice(tabs.indexOf('const tabCanEdit'), tabs.indexOf('const fileStashKey')), c)
+  vm.runInContext(tabs.slice(tabs.indexOf('async function switchTab('), tabs.indexOf('function offerFileStash(')), c)
+  c.sessionOriginalSwitchTab = c.switchTab
+  vm.runInContext(packages.slice(packages.indexOf('async function endChangeSession'), packages.indexOf('function packageSummary')), c)
+
+  assert.equal(await c.endChangeSession(true, true), true)
+  assert.deepEqual(savedTabStates, ['sources.bib'])
+  assert.deepEqual(docScrollSaves, [])
+  assert.deepEqual(openedLive, ['sources.bib'])
+  assert.deepEqual(buffers, [['@live', true]])
+  assert.equal(c.activeFile, 'sources.bib')
+  assert.equal(c.window.sessionEnding, null)
+})
+
+test('endChangeSession falls back to main on switch failure and does not clobber a newer tab switch', async () => {
+  const makeCtx = () => {
+    const c = context(), sets = [], modes = []
+    c.session.files = new Map([['file::sources.bib', { kind: 'file', doc_id: '', path: 'sources.bib', action: 'modify', base: '@a', content: '@b' }]])
+    Object.assign(c, {
+      activeFile: 'sources.bib', shadow: 'Arbeit body', tabSeq: 0, openN: 1, tabDirty: false,
+      closePop() {}, sessionStashTimer: 0, clearTimeout() {}, packageDraft: async () => {}, sessionStashKey: () => 'draft',
+      localStorage: { removeItem() {} }, fileCache: new Map(), setT: v => sets.push(v),
+      cm: { state: { doc: {} }, dispatch: tr => { if (tr.effects !== undefined) modes.push(tr.effects) } },
+      editableComp: { reconfigure: m => m }, editMode: m => m, tabCanEdit: () => true,
+      paintTabs() {}, paintFileExtras() {}, paintOutline() {}, reanchor() {}, gutter() {}, refreshHl() {}, queueRender() {},
+      paintSuggestionControls() {}, sidebar: async () => {}, loadComments: async () => {},
+    })
+    vm.runInContext(packages.slice(packages.indexOf('async function endChangeSession'), packages.indexOf('function packageSummary')), c)
+    return { c, sets, modes }
+  }
+
+  // Case 1: file failed to load (e.g., deleted) -> reset activeFile and restore shadow.
+  const fail = makeCtx()
+  fail.c.sessionOriginalSwitchTab = async () => { fail.c.tabSeq++; return false }
+  await fail.c.endChangeSession(true, true)
+  assert.equal(fail.c.activeFile, '')
+  assert.deepEqual(fail.sets, ['Arbeit body'])
+
+  // Case 2: user clicked another tab during the await -> keep the newer tab intact.
+  const race = makeCtx()
+  race.c.sessionOriginalSwitchTab = async () => { race.c.tabSeq += 2; race.c.activeFile = 'chapter.typ'; return false }
+  await race.c.endChangeSession(true, true)
+  assert.equal(race.c.activeFile, 'chapter.typ')
+  assert.deepEqual(race.sets, [])
+  assert.equal(race.c.window.sessionEnding, null)
+  assert.deepEqual(race.modes, [false, true])
+
+  // Case 2b: the newer switch is still loading -> show the document text, never unlock the proposal's text as the file's.
+  const loading = makeCtx()
+  loading.c.sessionOriginalSwitchTab = async () => { loading.c.tabSeq += 2; return false }
+  await loading.c.endChangeSession(true, true)
+  assert.equal(loading.c.activeFile, '')
+  assert.deepEqual(loading.sets, ['Arbeit body'])
+
+  // Case 2c: a second click on the same tab already loaded the real file -> keep it.
+  const again = makeCtx()
+  again.c.sessionOriginalSwitchTab = async () => { again.c.tabSeq += 2; again.c.cm.state.doc = {}; return false }
+  await again.c.endChangeSession(true, true)
+  assert.equal(again.c.activeFile, 'sources.bib')
+  assert.deepEqual(again.sets, [])
+
+  // Case 3: user opened another document during the await -> do not touch its editor state.
+  const switchedDoc = makeCtx()
+  switchedDoc.c.sessionOriginalSwitchTab = async () => { switchedDoc.c.docId = 'd_other'; switchedDoc.c.openN = 2; switchedDoc.c.activeFile = ''; return false }
+  await switchedDoc.c.endChangeSession(true, true)
+  assert.deepEqual(switchedDoc.sets, [])
+  assert.equal(switchedDoc.c.window.sessionEnding, null)
+  assert.deepEqual(switchedDoc.modes, [false])
 })

@@ -355,6 +355,13 @@ def _key_mode(mode: str, req: Request) -> str:
     return mode
 
 
+def _key_icon(icon: str) -> str:
+    icon = icon.strip()
+    if icon and icon != "none" and icon not in agents.ICON_IDS:
+        raise HTTPException(400, "Unknown agent icon")
+    return icon
+
+
 def _scope(user: str, path: str) -> tuple[str, str]:
     """(project id, folder) a new key is limited to; ('', '') for all projects."""
     from backend import mcp_fs
@@ -399,6 +406,7 @@ def create_key(b: KeyCreate, req: Request, authn: tuple[str, str] = Depends(me_w
     parent = getattr(req.state, "key_expires", "")  # a key minted by an expiring key never outlives it
     if parent and (not expires_at or expires_at > parent):
         expires_at = parent
+    icon = _key_icon(b.icon)
     for _ in range(2):  # hash collision retry (practically impossible, fail-closed)
         kid, full, prefix = mint_api_key()
         con = db.connect()
@@ -410,8 +418,8 @@ def create_key(b: KeyCreate, req: Request, authn: tuple[str, str] = Depends(me_w
                 raise HTTPException(400, "Key or agent name already used")
             try:
                 con.execute("INSERT INTO api_keys (id, username, name, prefix, key_hash, role, mode, expires_at, created_at, "
-                            "scope_project, scope_folder) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                            (kid, user, nm, prefix, auth.sha(full), role, mode, expires_at, db.now_iso(), scope_project, scope_folder))
+                            "scope_project, scope_folder, icon) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                            (kid, user, nm, prefix, auth.sha(full), role, mode, expires_at, db.now_iso(), scope_project, scope_folder, icon))
                 if display:
                     con.execute("INSERT INTO agent_profiles VALUES (?,?,?)", (kid, display, project_git.seal(b.webhook)))
                 con.commit()
@@ -420,7 +428,7 @@ def create_key(b: KeyCreate, req: Request, authn: tuple[str, str] = Depends(me_w
             scope = _scope_paths(con, user, [{"id": kid, "scope_project": scope_project, "scope_folder": scope_folder}]).get(kid, "")
             return {"id": kid, "name": nm, "prefix": prefix, "agent_name": display or None,
                     "has_webhook": bool(b.webhook), "webhook_host": agents.preview(b.webhook),
-                    "key": full, "role": role, "mode": mode, "expires_at": expires_at, "scope": scope}
+                    "key": full, "role": role, "mode": mode, "expires_at": expires_at, "scope": scope, "icon": icon}
         finally:
             con.close()
     raise HTTPException(500, "Key creation failed")
@@ -432,7 +440,7 @@ def list_keys(req: Request, authn: tuple[str, str] = Depends(me_with_key)) -> di
     deps.limited(req, "keys", user)
     con = db.connect()
     try:
-        rows = con.execute("SELECT id, name, prefix, role, mode, expires_at, last_used, created_at, scope_project, scope_folder, "
+        rows = con.execute("SELECT id, name, prefix, role, mode, expires_at, last_used, created_at, scope_project, scope_folder, icon, "
                            "a.display_name AS agent_name, a.webhook<>'' AS has_webhook, a.webhook AS _hook FROM api_keys k LEFT JOIN agent_profiles a ON k.id=a.key_id "
                            "WHERE username=? AND revoked=0 ORDER BY created_at", (user,)).fetchall()
         scopes = _scope_paths(con, user, rows)
@@ -449,8 +457,9 @@ def update_key(kid: str, b: KeyUpdate, req: Request,
     """Change a key's role, mode or webhook in place: the secret stays valid, no reissue."""
     user, cap = authn
     deps.limited(req, "keys", user)
-    if b.role is None and b.mode is None and b.webhook is None:
+    if b.role is None and b.mode is None and b.webhook is None and b.icon is None:
         raise HTTPException(400, "Nothing to change")
+    icon = _key_icon(b.icon) if b.icon is not None else None
     hook = b.webhook.strip() if b.webhook is not None else None
     if hook is not None:
         if cap != "owner":
@@ -464,7 +473,8 @@ def update_key(kid: str, b: KeyUpdate, req: Request,
             raise HTTPException(404, "Key gone")
         role = _key_role(b.role, cap) if b.role is not None else row["role"]
         mode = _key_mode(b.mode, req) if b.mode else row["mode"]
-        con.execute("UPDATE api_keys SET role=?, mode=? WHERE id=?", (role, mode, kid))
+        con.execute("UPDATE api_keys SET role=?, mode=?" + (", icon=?" if icon is not None else "") + " WHERE id=?",
+                    (role, mode, icon, kid) if icon is not None else (role, mode, kid))
         if hook is not None:
             if con.execute("SELECT 1 FROM agent_profiles WHERE key_id=?", (kid,)).fetchone():
                 con.execute("UPDATE agent_profiles SET webhook=? WHERE key_id=?", (project_git.seal(hook), kid))
@@ -472,6 +482,8 @@ def update_key(kid: str, b: KeyUpdate, req: Request,
                 raise HTTPException(400, "Webhooks require a key with a public agent name")
         con.commit()
         res: dict[str, object] = {"ok": True, "id": kid, "role": role, "mode": mode}
+        if icon is not None:
+            res["icon"] = icon
         if hook is not None:
             res["has_webhook"] = bool(hook)
             res["webhook_host"] = agents.preview(hook)
@@ -616,6 +628,9 @@ async def rename_me(b: NameChange, req: Request, user: str = Depends(deps.me)) -
             con.execute("UPDATE trash_entries SET owner=? WHERE owner=?", (new, user))
             con.execute("UPDATE zotero_accounts SET username=? WHERE username=?", (new, user))
             con.execute("UPDATE zotero_links SET linked_by=? WHERE linked_by=?", (new, user))
+            con.execute("UPDATE sources SET added_by=? WHERE added_by=?", (new, user))
+            con.execute("UPDATE source_marks SET username=? WHERE username=?", (new, user))
+            con.execute("UPDATE source_reading SET username=? WHERE username=?", (new, user))
             con.execute("DELETE FROM users WHERE name=?", (user,))
     except sqlite3.OperationalError as e:
         log.warning("rename_me %s -> %s busy: %s", user, new, e)
@@ -751,6 +766,9 @@ async def delete_me(b: PwOnly, req: Request, res: Response, user: str = Depends(
             with db.tx() as con:
                 con.execute("DELETE FROM comments WHERE username=? AND parent_id IS NOT NULL", (user,))
                 con.execute("UPDATE comments SET username='[deleted]', author='' WHERE username=?", (user,))
+                con.execute("UPDATE sources SET added_by='[deleted]' WHERE added_by=?", (user,))
+                con.execute("UPDATE source_marks SET username='[deleted]' WHERE username=?", (user,))
+                con.execute("DELETE FROM source_reading WHERE username=?", (user,))
                 con.execute("DELETE FROM users WHERE name=?", (user,))
             zotero_svc.abort_writes(user=user)
     except sqlite3.OperationalError as e:

@@ -60,8 +60,9 @@ function spellSettingsSec() { // account preference
     catch (e) { sel.setValue(spellStored()); toast(e.message) } finally { sel.disabled = false }
   })
   sel.id = 'spellSel'
-  row.append(lab, sel)
-  sec.append(row) // no hint: kept the UI quiet per user feedback (browser-dictionary limit stays in review notes)
+  const help = settingHelp('spellHelpCard', t('editor.spellGrammarAbout'), 'https://languagetool.org/', 'languagetool.org', t('editor.spellGrammar')) // show the address itself, not just a linked name
+  row.append(lab, help, sel)
+  sec.append(row)
   return sec
 }
 new MutationObserver(applySpell).observe($('title'), { childList: true, characterData: true, subtree: true })

@@ -21,6 +21,7 @@
   "settableParam": "Można ustawić przez #set",
   "showSelector": "Selektor reguły show",
   "spell": "Sprawdzanie pisowni",
+  "spellGrammar": "Do gramatyki i przecinków dodaj to rozszerzenie przeglądarki:",
   "spellAuto": "Domyślny język przeglądarki",
   "spellEnglish": "Angielski",
   "spellGerman": "Niemiecki",
@@ -41,7 +42,6 @@
   "invalidData": "Nieprawidłowe dane: {msg}",
   "emptyEntries": "Nie ma jeszcze wpisów",
   "deleteEntry": "Usuń wpis .bib",
-  "searchEntries": "Szukaj wpisów",
   "addField": "Dodaj pole",
   "fieldNamePh": "np. isbn",
   "fieldNameInvalid": "Używaj tylko liter, cyfr oraz znaków - i _",
@@ -131,5 +131,6 @@
   "spellFrench": "Francuski",
   "spellItalian": "Włoski",
   "spellDutch": "Niderlandzki",
-  "spellPolish": "Polski"
+  "spellPolish": "Polski",
+  "spellGrammarAbout": "Gramatyka z LanguageTool"
 }

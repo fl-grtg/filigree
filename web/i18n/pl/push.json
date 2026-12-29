@@ -1,6 +1,6 @@
 {
   "title": "Powiadomienia przeglądarki",
-  "about": "Wymagania dotyczące powiadomień push",
+  "about": "Informacje o powiadomieniach przeglądarki",
   "hint": "Otrzymuj powiadomienia o nowych pozycjach w skrzynce odbiorczej nawet po zamknięciu edytora. To ustawienie działa w tej przeglądarce do wylogowania.",
   "blocked": "Powiadomienia są zablokowane. Zezwól na nie w ustawieniach witryny w przeglądarce.",
   "unsupported": "Powiadomienia push wymagają HTTPS i obsługiwanej przeglądarki. Na iPhonie lub iPadzie dodaj edytor do ekranu początkowego i otwórz go stamtąd.",

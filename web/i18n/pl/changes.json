@@ -6,9 +6,12 @@
   "bytes": "{n} B",
   "deleted": "usunięty",
   "expand": "Pokaż ukryte wiersze ({n})",
-  "files": "Zmienione pliki: {n}",
   "lastSeen": "Ostatnie wyświetlenie",
   "none": "Brak różnic.",
   "since": "Zmiany od",
-  "title": "Zmiany"
+  "title": "Zmiany",
+  "code": "Kod",
+  "preview": "Podgląd",
+  "filesOne": "1 zmieniony plik",
+  "filesMany": "{n} zmienione pliki"
 }

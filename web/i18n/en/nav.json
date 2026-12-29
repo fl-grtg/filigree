@@ -33,8 +33,6 @@
   "missing": "No matching project definition at the cursor.",
   "done": "Changes saved in {n} files.",
   "current": "Current version",
-  "pdf": "PDF preview",
-  "code": "Source",
   "rendering": "Rendering PDF…",
   "page": "Page {n} of {total}",
   "prev": "Previous page",

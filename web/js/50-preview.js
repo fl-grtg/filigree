@@ -95,6 +95,10 @@ onmessage = function (e) {
     })
     return
   }
+  if (j.cmd === 'deck') { // slides and speaker notes of a presentation, from the files of the last compile
+    (T ? deckMarks(T, j.file, j.source) : Promise.resolve([])).catch(function () { return [] }).then(function (marks) { postMessage({ kind: 'deck', marks: marks }) })
+    return
+  }
   if (j.cmd === 'work' && !T && !initFailed) { queued.push(j); return } // first render before the compiler is up: wait for it instead of failing
   if (j.cmd !== 'work' || !T) { // pre-init work: fail the job (bare return would stall the pvTail queue forever)
     if (j.cmd === 'work' && j.id != null) postMessage({ kind: 'done', id: j.id, fail: 'init' })
@@ -326,7 +330,7 @@ const PV_RASTER_MAX_PX = 12e6, PV_RASTER_BUDGET_PX = 24e6, PV_RESCALE_MS = 100 /
 let pvScale = 2, pvPageSize = null, pvSlots = [], pvObs = null, pvRescaleT = 0 // virtual list: one slot per page, only visible ones rasterized
 function pvRasterScale(w, h) {
   const dpr = (window.pvWinDoc?.defaultView || window).devicePixelRatio || 1
-  const target = (pvZoom / 100) * dpr
+  const target = window.Present?.isOn() ? window.Present.scale(w, h) : (pvZoom / 100) * dpr
   const floor = dpr > 1 ? 2 : 1.5
   return Math.min(Math.max(floor, target), Math.sqrt(PV_RASTER_MAX_PX / Math.max(1, w * h)))
 }
@@ -397,7 +401,7 @@ function pvEnsureWorker() { // compile worker (Blob URL: no shell/backend change
   if (pvWorker || pvWorkerFail) return pvWorker
   let w = null, blobUrl = ''
   try {
-    blobUrl = URL.createObjectURL(new Blob([pkgLoader + '\n', PV_WORKER_SRC], { type: 'text/javascript' }))
+    blobUrl = URL.createObjectURL(new Blob([pkgLoader + '\n', deckMarks + '\n', PV_WORKER_SRC], { type: 'text/javascript' }))
     w = new Worker(blobUrl, { type: 'module' })
   } catch (e) { if (blobUrl) URL.revokeObjectURL(blobUrl); pvWorkerFail = true; return null } // no Worker (exotic browser): main-thread fallback below
   const dropWorker = () => { try { w.terminate() } catch (_) {} if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = '' } }
@@ -417,6 +421,7 @@ function pvEnsureWorker() { // compile worker (Blob URL: no shell/backend change
       return
     }
     if (m.kind === 'pkgFailed') { pvPkgAt = Date.now(); pkgRetryLater(); return }
+    if (m.kind === 'deck') { deckEnd?.(m.marks); return }
     if (m.kind === 'map') { paperMapped(m.id, m.map); return }
     if (m.kind !== 'done') return
     const j = pvJobs.get(m.id)
@@ -430,6 +435,7 @@ function pvEnsureWorker() { // compile worker (Blob URL: no shell/backend change
     if (pvEnsureWorker.crashes >= 3) pvWorkerFail = true
     dropWorker()
     pvWorker = null; pvWorkerOk = false; pvResetShadowState(); pvSentFontSig = '|'
+    deckEnd?.([])
     for (const [, j] of pvJobs) j.bad(new Error(t('preview.compileFailed')))
     pvJobs.clear()
     if (docId) render()
@@ -550,18 +556,23 @@ async function pvFiles() { // stale list after a co-editor deleted a file: refre
 }
 async function loadProjectFiles(force) { // the project file list (compile root of the open document); false = another document is open
   if (!docId || !docProject) return true
-  if (!force && !filesDirty && Date.now() - filesAt < FILES_TTL) return true // list only when changed/stale, not per keystroke
-  return filesFlight = fetchProjectFiles(++filesLoadN)
+  if (!force && !filesDirty) { // list only when changed/stale, not per keystroke
+    if (filesFlight) return filesFlight
+    if (Date.now() - filesAt < FILES_TTL) return true
+  }
+  filesDirty = false // from here on: a change while the list is on its way asks for another one
+  const flight = filesFlight = fetchProjectFiles(++filesLoadN).finally(() => { if (filesFlight === flight) filesFlight = null })
+  return flight
 }
 async function fetchProjectFiles(n) {
   const id = docId, epoch = openN
   let r
   try { r = await api('GET', `/api/projects/${docProject}/files`) }
-  catch (e) { console.warn('file list stale, using cache', e); return id === docId && epoch === openN } // 429/offline: reuse lastFiles, no wipe
+  catch (e) { console.warn('file list stale, using cache', e); filesDirty = true; return id === docId && epoch === openN } // 429/offline: reuse lastFiles, no wipe
   if (id !== docId || epoch !== openN) return false
-  if (n !== filesLoadN) return filesFlight // a newer load took over: wait for its list. Giving up made the preview start again, overtake the next load and never finish on a slow connection
+  if (n !== filesLoadN) return filesFlight || true // a newer load took over: wait for its list. Giving up made the preview start again, overtake the next load and never finish on a slow connection
   lastFiles = r.files; docResReadonly = r.readonly !== false
-  filesDirty = false; filesAt = Date.now()
+  filesAt = Date.now()
   const sig = docResReadonly + '|' + lastFiles.map(f => f.path + ':' + f.version).join('|')
   if (sig !== lastMedia) { lastMedia = sig; renderMediaChips(lastFiles); tabSig = ''; queueTabs(); globalThis.zoteroFollowTab?.() } // manager chips and tabs only on change
   return true
@@ -1324,20 +1335,69 @@ function smoothFollow(el, y, omega) { // cursor/scroll follow: new targets keep 
 function pvScrollStop() { try { smoothStop($('preview')) } catch (e) {} } // any deliberate scroll wins over a jump still in flight
 function pvScrollTo(pv, y) { smoothScroll(pv, y) }
 const pvBox0 = $('preview') // guarded: unit tests slice this file with a bare $ stub
+function pvZoomAt(newZoom, clientX, clientY, target) { // zoom so the point under the cursor stays under it
+  const pv = pvBox0, oldZoom = pvZoom
+  let el = null, fx = 0, fy = 0, cx = 0, cy = 0, mx = 0, my = 0, anchored = false
+  if (pv && Number.isFinite(clientX) && Number.isFinite(clientY)) {
+    const r = pv.getBoundingClientRect()
+    mx = clientX - r.left; my = clientY - r.top
+    if (mx >= 0 && my >= 0 && mx <= r.width && my <= r.height) {
+      anchored = true
+      cx = pv.scrollLeft + mx; cy = pv.scrollTop + my // fallback over gaps/padding: scale the scroll offset
+      let t = target && target.closest ? target : null
+      if (!t || !(t.closest('.pvPage') || t.tagName === 'CANVAS')) { // keyboard zoom: resolve what is under the cursor now
+        const hit = document.elementFromPoint(clientX, clientY)
+        if (hit && pv.contains(hit)) t = hit; else if (!t) anchored = false // cursor over an overlay above the preview: no anchor
+      }
+      el = t && t.closest ? (t.closest('.pvPage') || (t.tagName === 'CANVAS' ? t : null)) : null
+      if (el) {
+        const er = el.getBoundingClientRect()
+        if (er.width > 0 && er.height > 0) { fx = (clientX - er.left) / er.width; fy = (clientY - er.top) / er.height } else el = null
+      }
+    }
+  }
+  setPv(newZoom)
+  if (!anchored) return
+  if (el && el.isConnected) { // same fraction of the resized page back under the cursor (centering/margins included)
+    const er = el.getBoundingClientRect()
+    pv.scrollLeft += (er.left + fx * er.width) - clientX
+    pv.scrollTop += (er.top + fy * er.height) - clientY
+  } else {
+    const ratio = oldZoom > 0 ? pvZoom / oldZoom : 1
+    pv.scrollLeft = cx * ratio - mx
+    pv.scrollTop = cy * ratio - my
+  }
+  pvSelfWrite(pv)
+}
+let pvMousePos = null // last cursor spot over the preview (keyboard zoom anchors there too)
+function pvStepAtMouse(d) {
+  if (typeof setPv !== 'function') return
+  if (pvMousePos) pvZoomAt(pvZoom + d, pvMousePos.x, pvMousePos.y, null)
+  else setPv(pvZoom + d)
+}
 if (pvBox0 && pvBox0.addEventListener) {
+  pvBox0.addEventListener('pointermove', e => { pvMousePos = { x: e.clientX, y: e.clientY } })
+  pvBox0.addEventListener('pointerleave', () => { pvMousePos = null })
+  let pvPinch = 0 // zoom of a trackpad pinch with its fraction: pvZoom itself is a whole number
   pvBox0.addEventListener('wheel', e => {
     pvScrollStop()
-    if (e.ctrlKey && typeof setPv === 'function') {
-      e.preventDefault()
-      const factor = Math.exp(-e.deltaY * 0.008)
-      setPv(pvZoom * factor)
+    if (!e.ctrlKey || typeof setPv !== 'function') return
+    e.preventDefault()
+    const d = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 100 : 1) // one notch: ~66-120px, 3 lines, or 1 page
+    if (Math.abs(d) >= 50) { // mouse wheel: whole steps
+      const steps = Math.sign(d) * Math.max(1, Math.round(Math.abs(d) / 100))
+      pvZoomAt(pvZoom - steps * PV_STEP, e.clientX, e.clientY, e.target)
+    } else if (d) { // trackpad pinch: many small deltas, the zoom follows the fingers (browsers send -100 * ln(scale))
+      if (Math.round(pvPinch) !== pvZoom) pvPinch = pvZoom
+      pvPinch = Math.max(PV_MIN, Math.min(PV_MAX, pvPinch * Math.exp(-d / 100)))
+      if (Math.round(pvPinch) !== pvZoom) pvZoomAt(pvPinch, e.clientX, e.clientY, e.target)
     }
   }, { passive: false }) // non-passive: trackpad pinch zoom scales preview instead of the whole UI
   let pvGestBase = 0
   pvBox0.addEventListener('gesturestart', e => { e.preventDefault(); pvGestBase = typeof pvZoom === 'number' ? pvZoom : 1 }, { passive: false })
   pvBox0.addEventListener('gesturechange', e => {
     e.preventDefault()
-    if (pvGestBase && typeof setPv === 'function' && Number.isFinite(e.scale)) setPv(pvGestBase * e.scale)
+    if (pvGestBase && typeof setPv === 'function' && Number.isFinite(e.scale)) pvZoomAt(pvGestBase * e.scale, e.clientX, e.clientY, e.target)
   }, { passive: false })
   pvBox0.addEventListener('gestureend', e => { e.preventDefault(); pvGestBase = 0 }, { passive: false })
 }
@@ -1534,9 +1594,11 @@ if (pvBox0 && pvBox0.addEventListener) pvBox0.addEventListener('click', e => { /
   const slot = a.closest('.pvPage'), pi = slot ? +slot.dataset.page - 1 : -1
   const L = pi >= 0 ? (pvLinks[pi] || [])[+a.dataset.pvLink] : null
   if (!L || !L.dest) return
-  const point = pvGotoTarget(L.dest)
-  pvSyncDest(L.dest).then(moved => {
-    if (moved && point) syncReadingPoint(pvBox0, point.y, point.top, -1)
+  const r = slot.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height
+  openPaperCite(pi, x, y, L.dest).catch(() => false).then(async cited => { // a citation leads to its source, any other link to its place in the document
+    if (cited) return
+    const point = pvGotoTarget(L.dest)
+    if (await pvSyncDest(L.dest) && point) syncReadingPoint(pvBox0, point.y, point.top, -1)
   }).finally(pvClicked)
 })
 function pvClicked() { window.__pvClicks = (window.__pvClicks || 0) + 1 } // test hook: a preview click or link jump finished moving the cursor
@@ -2004,7 +2066,7 @@ function showErrList() { // click badge: list errors, click row jumps to the exa
       body.appendChild(el('span', hint ? 'errHint' : null, text.replace(/ · (line|Zeile) \d+(:\d+)?$/, '')))
     }
     r.appendChild(body)
-    if (!e.line && e.tab != null) r.onclick = async () => { await switchTab(e.tab); if (e.jl && e.jl <= cm.state.doc.lines) { const p = cm.state.doc.line(e.jl).from; cm.dispatch({ selection: { anchor: p } }); cmGlide(p); cm.focus() } }
+    if (!e.line && e.tab != null) r.onclick = async () => { if (/\.bib$/i.test(e.tab) && bibAlone()) { const entry = await srcEntryIn(e.tab, posOfLine(cachedText(e.tab), e.jl || 1)); return entry ? openSourceEntry(entry) : showBibSources(e.tab) } await switchTab(e.tab); if (e.jl && e.jl <= cm.state.doc.lines) { const p = cm.state.doc.line(e.jl).from; cm.dispatch({ selection: { anchor: p } }); cmGlide(p); cm.focus() } }
     if (e.line) r.onclick = () => { const p = errLivePos(e); cm.dispatch({ selection: { anchor: Math.max(0, Math.min(cm.state.doc.length, p)) } }); cmGlide(p); cm.focus() } // list stays open: only the x closes it
     box.appendChild(r)
   })

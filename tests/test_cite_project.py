@@ -55,6 +55,36 @@ def test_appends_once_with_a_free_key(c, pid):
     assert disk(pid).startswith(text + b"\n@article{lecun2015b,")
 
 
+def test_a_title_makes_an_entry_when_no_catalogue_knows_the_work(c, pid, monkeypatch):
+    def add(**body):
+        r = c.post(f"/api/projects/{pid}/cite", json={"bib_path": "refs.bib", **body})
+        assert r.status_code == 200, r.text
+        return r.json()["key"]
+
+    assert add(title="Rain & Snow") == "rain"
+    assert disk(pid) == b"@misc{rain,\n  title = {Rain \\& Snow},\n}\n"
+    assert add(title="Rain & Snow") == "raina"  # another work: the title alone says too little
+    code = "not_found"
+
+    async def fails(q: str) -> dict[str, Any]:
+        raise cite_lookup._error(404 if code == "not_found" else 502, code, "no")
+
+    monkeypatch.setattr(cite_lookup, "lookup", fails)
+    assert add(q="10.1/misread", title="Fog") == "fog"
+    assert b"misread" not in disk(pid)
+    code = "unavailable"
+    assert add(q="10.1/right", title="Dew") == "dew"
+    assert b"doi = {10.1/right}" in disk(pid)
+    assert cite(c, pid).status_code == 502  # without a title nothing is made up
+    assert c.post(f"/api/projects/{pid}/cite", json={"bib_path": "refs.bib", "title": " "}).status_code == 400
+    assert c.put(f"/api/projects/{pid}/source-pdfs?key=Ice", content=b"%PDF-1.7\n").status_code == 200
+    assert add(title="Ice") == "icea"  # a PDF without an entry has that key
+    assert add(title="Wind", key="My:wind-1") == "My:wind-1"
+    taken = c.post(f"/api/projects/{pid}/cite", json={"bib_path": "refs.bib", "title": "Wind", "key": "my:wind-1"})
+    assert (taken.status_code, taken.json()["detail"]["code"]) == (409, "key_used")
+    assert c.post(f"/api/projects/{pid}/cite", json={"bib_path": "refs.bib", "title": "Wind", "key": "a}b"}).status_code in (400, 422)
+
+
 @pytest.mark.parametrize("bib, same", [
     (b"@article{x, title={Deep {Learning}}, author={LeCun, Yann and Bengio, Yoshua and Hinton, Geoffrey}, year=2015}", True),
     (b"@article{x, doi={https://doi.org/10.1038/NATURE14539}}", True),
@@ -261,3 +291,31 @@ def test_stray_text_between_entries_is_skipped():
 
     found = zotero_bib.parse("@ " * 200_000 + "note @book{a, title={A}} rest\n@book{b, title={B}}\r\nx@y @book{c, title={C}}")
     assert [e["key"] for e in found] == ["a", "b", "c"]
+
+
+def test_an_entry_is_copied_into_the_file_of_the_document(c, pid):
+    def copy_to(key: str, target: str = "refs.bib"):
+        return c.post(f"/api/projects/{pid}/cite", json={"bib_path": target, "copy_from": "two.bib", "copy_key": key})
+
+    assert put_file(c, pid, "refs.bib", b"@book{a, title={Fog}}\n").status_code == 200
+    assert put_file(c, pid, "two.bib", b"@string{p = {X}}\n@book{a, title={Dew},\n  note={keep}}\n\n@book{b, title={Ice}}\n@book{m, publisher=p}\n").status_code == 200
+    assert copy_to("b").json()["key"] == "b"
+    assert copy_to("a").json()["key"] == "aa"  # another work has the key
+    assert disk(pid) == b"@book{a, title={Fog}}\n\n@book{b, title={Ice}}\n\n@book{aa, title={Dew},\n  note={keep}}\n"
+    assert copy_to("m").status_code == 409  # its @string stays behind
+    assert copy_to("none").status_code == 404
+
+
+def test_pasted_bibtex_adds_what_is_new(c, pid):
+    def paste(text, path="refs.bib"):
+        return c.post(f"/api/projects/{pid}/cite", json={"bibtex": text, "bib_path": path})
+    one = "@article{hill2019,\n  title = {Green Roofs},\n  author = {Hill, Ann},\n  year = {2019},\n  doi = {10.1/x},\n}"
+    first = paste(one + "\n\n@book{b, title={Two}, author={Lee, Cy}, year=2001}\n").json()
+    assert (first["keys"], first["added"]) == (["hill2019", "b"], True)
+    assert disk(pid).decode() == one + "\n\n@book{b, title={Two}, author={Lee, Cy}, year=2001}\n"
+    again = paste("@misc{other, title={Green Roofs}, doi={10.1/X}}", "more.bib").json()
+    assert (again["keys"], again["added"], again["bib_path"]) == (["hill2019"], False, "refs.bib")
+    assert paste("@book{b, title={Three}, author={Kim, Bo}, year=2005}").json()["keys"] == ["ba"]
+    before = disk(pid)
+    assert [paste(x).json()["detail"]["code"] for x in ("@book{k, title={Lost}", "@string{a = {B}}\n@book{k, title=a}", "only words")] == ["bib_invalid", "bib_macros", "bib_invalid"]
+    assert disk(pid) == before

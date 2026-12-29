@@ -9,8 +9,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from backend import db, deps
 from backend.schemas import AnchorSet, CommentEdit, CommentNew, ResolveSet, SuggestionBatch, SuggestionNew
+from backend.services import agents, notifications, project_files, projects
 from backend.services import change_packages as packages
-from backend.services import notifications, project_files, projects
 from backend.services.sidebar import emit_doc
 
 router = APIRouter()
@@ -37,13 +37,13 @@ def _need_package(con: sqlite3.Connection, doc_id: str, package_id: str, user: s
     return row
 
 
-def _file_scope(con: sqlite3.Connection, doc_id: str, path: str, user: str) -> str:
-    """A module file of this document's project: comments on it are for project members only."""
+def _file_scope(con: sqlite3.Connection, doc_id: str, path: str, user: str, package_id: str = "") -> str:
+    """A module file of this document's project, or one the proposal adds: comments on it are for project members only."""
     d = con.execute("SELECT project_id FROM docs WHERE id=?", (doc_id,)).fetchone()
     if not d or not d["project_id"]:
         raise HTTPException(404, "File not found")
     projects.require(con, d["project_id"], user)
-    if not con.execute("SELECT 1 FROM project_files WHERE project_id=? AND path=?", (d["project_id"], path)).fetchone():
+    if not packages.has_file(con, d["project_id"], path, packages.get(con, d["project_id"], package_id)["files"] if package_id else []):
         raise HTTPException(404, "File not found")
     return d["project_id"]
 
@@ -140,13 +140,15 @@ def project_comments(project_id: str, req: Request, user: str = Depends(deps.me)
                   SELECT 1 FROM project_files f WHERE f.project_id=d.project_id AND f.path=c.path)))
             ORDER BY c.created_at
         """, (project_id,))
+        icons = agents.agent_icon_map(con)
         tops = []
         replies: dict[str, list] = {}
         for row in rows:
+            item = {**dict(row), "icon": icons.get((row["username"], row["author"]), agents.icon_for_name(row["author"]))}
             if row["parent_id"]:
-                replies.setdefault(row["parent_id"], []).append(dict(row))
+                replies.setdefault(row["parent_id"], []).append(item)
             else:
-                tops.append(dict(row))
+                tops.append(item)
         for thread in tops:
             thread["replies"] = replies.get(thread["id"], [])
         return {"comments": tops}
@@ -163,19 +165,20 @@ def list_comments(doc_id: str, req: Request, package_id: str = "", path: str = "
     con = db.connect()
     try:
         if path:  # a module file: its comments from every document of the project
-            project_id = _file_scope(con, doc_id, path, user)
-            rows = con.execute(f"SELECT {_COLS} FROM comments WHERE path=? AND package_id='' AND doc_id IN "
-                               "(SELECT id FROM docs WHERE project_id=?) ORDER BY created_at", (path, project_id)).fetchall()
-            pkg = ""
+            project_id = _file_scope(con, doc_id, path, user, pkg)
+            rows = con.execute(f"SELECT {_COLS} FROM comments WHERE path=? AND package_id=? AND doc_id IN "
+                               "(SELECT id FROM docs WHERE project_id=?) ORDER BY created_at", (path, pkg, project_id)).fetchall()
         else:
             _need_package(con, doc_id, pkg, user)
             rows = con.execute(f"SELECT {_COLS} FROM comments WHERE doc_id=? AND package_id=? AND path='' ORDER BY created_at",
                                (doc_id, pkg)).fetchall()
+        icons = agents.agent_icon_map(con)
         tops = []
         reps: dict[str, list] = {}
         changes = []
         for r in rows:
             d = _suggestion_view(r)
+            d["icon"] = icons.get((r["username"], r["author"]), agents.icon_for_name(r["author"]))
             d["deleted"] = bool(d["deleted"])
             if d["replaces_id"]:
                 changes.append(d)
@@ -207,14 +210,14 @@ def add_comment(doc_id: str, b: CommentNew, req: Request, user: str = Depends(de
     cid = db.new_id("c_")
     ref = cid
     pkg = b.package_id.strip()
-    if b.path and (pkg or b.replaces_id):
-        raise HTTPException(400, "Module comments are live comments")
     if b.replaces_id:
         if not pkg or b.parent_id:
             raise HTTPException(400, "Comment changes belong to a proposal")
         with db.tx() as con:
             role = deps._tx_role(con, user, doc_id)
             row = _need_package(con, doc_id, pkg, user, write=True)
+            if b.path:
+                doc_id = _home(con, doc_id, b.replaces_id, user)
             if not row or row["author"] != user:
                 raise HTTPException(403, "Only the proposal's author proposes comment changes")
             change = packages.stage_comment_change(con, user, role, pkg, doc_id, b.replaces_id, text, b.resolved, b.deleted, b.base)
@@ -227,7 +230,7 @@ def add_comment(doc_id: str, b: CommentNew, req: Request, user: str = Depends(de
         deps._tx_role(con, user, doc_id)  # the role on this write tx: an unshare or trash after the early check must not let it commit
         if path and not b.parent_id:
             path = project_files.clean(path, new=False)
-            _file_scope(con, doc_id, path, user)
+            _file_scope(con, doc_id, path, user, pkg)
         if b.parent_id:
             doc_id = _home(con, doc_id, b.parent_id, user)  # a reply lives next to its thread
             p = con.execute("SELECT parent_id, package_id, replaces_id, path FROM comments WHERE id=? AND doc_id=?",

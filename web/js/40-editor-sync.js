@@ -29,7 +29,7 @@ function setYText(v, yd = ydoc, yt = ytext) { // replace Y content with minimal 
   }, 'local')
 }
 function pushLocal(changes, oldLen) {
-  if (window.suggestionDraft || window.changeSession) return
+  if (window.suggestionDraft || window.changeSession || window.sessionEnding) return
   shadow = yPush(ydoc, ytext, shadow, changes, oldLen)
 }
 function yPush(yd, yt, base, changes, oldLen) { // editor changes -> Y text; base: the text editor and Y shared before this edit

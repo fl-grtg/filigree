@@ -69,15 +69,16 @@ window.canSaveNow = () => !!(window.changeSession || window.suggestionDraft ||
   (!cm.state.readOnly && (tplName || (docId && !openedTrashed && docRole !== 'reviewer'))))
 window.navAvailable = id => {
   if (!scAppOn() || scModalOpen() || document.querySelector('.chgOverlay, dialog[open]')) return false
-  if (id === 'commands' || id === 'files' || id === 'renderPerf') return true
+  if (id === 'quick' || id === 'commands' || id === 'files' || id === 'renderPerf') return true
   if (id === 'docSymbols') return !!docId && !tplName
   const p = projects.find(p => p.id === docProject)
   return !!p && p.role !== 'guest' && !openedTrashed && !window.changeSession && !window.suggestionDraft &&
     (id !== 'rename' || projectEditable(p))
 }
 const SC_ACTIONS = [
-  { id: 'commands', cat: 'nav', label: 'nav.commands', def: 'mod+shift+p', when: () => window.navAvailable('commands'), run: () => commandPalette() },
-  { id: 'files', cat: 'nav', label: 'nav.files', def: 'mod+p', when: () => window.navAvailable('files'), run: () => quickFiles() },
+  { id: 'quick', cat: 'nav', label: 'quick.title', def: 'mod+k', when: () => window.navAvailable('quick'), run: () => quickOpen() },
+  { id: 'commands', cat: 'nav', label: 'nav.commands', def: 'mod+shift+p', when: () => window.navAvailable('commands'), run: () => quickOpen('>') },
+  { id: 'files', cat: 'nav', label: 'nav.files', def: 'mod+p', when: () => window.navAvailable('files'), run: () => quickOpen() },
   { id: 'docSymbols', cat: 'nav', label: 'nav.docSymbols', def: 'mod+shift+o', when: () => window.navAvailable('docSymbols'), run: () => projectTools('docSymbols') },
   { id: 'projectSymbols', cat: 'nav', label: 'nav.projectSymbols', def: 'alt+shift+y', when: () => window.navAvailable('symbols'), run: () => projectTools('symbols') },
   { id: 'replace', cat: 'nav', label: 'nav.replace', def: 'mod+shift+f', when: () => window.navAvailable('replace'), run: () => $('wsSearch').contains(document.activeElement) ? scClick('wsQDetails') : projectTools('replace') },
@@ -90,9 +91,10 @@ const SC_ACTIONS = [
   { id: 'allProjects', cat: 'nav', label: 'shortcuts.allProjects', def: 'alt+shift+p', run: () => { if (!scAppOn()) return false; return scClick(document.querySelector('.sbRail>[data-rail="docs"]')) } },
   { id: 'currentProject', cat: 'nav', label: 'shortcuts.currentProject', def: 'alt+shift+o', run: () => { if (!scAppOn()) return false; return scClick(document.querySelector('.sbRail>[data-rail="ws"]')) } },
   { id: 'projectComments', cat: 'nav', label: 'comments.projectTitle', def: 'alt+shift+r', run: () => { if (!scAppOn()) return false; return scClick(document.querySelector('.sbRail>[data-rail="review"]')) } },
+  { id: 'sources', cat: 'nav', label: 'sources.title', def: 'alt+shift+q', run: () => { if (!scAppOn()) return false; return scClick(document.querySelector('.sbRail>[data-rail="sources"]')) } },
   { id: 'modules', cat: 'nav', label: 'shortcuts.modules', def: 'alt+shift+m', run: () => { if (!scAppOn()) return false; return scClick(document.querySelector('.sbRail>[data-rail="modules"]')) } },
   { id: 'trash', cat: 'nav', label: 'shortcuts.trash', def: 'alt+shift+t', run: () => { if (!scAppOn()) return false; return scClick(document.querySelector('.sbRail>[data-rail="trash"]')) } },
-  { id: 'search', cat: 'nav', label: 'shortcuts.search', def: 'mod+k', run: () => scAppOn() && scFocusSidebarSearch() },
+  { id: 'search', cat: 'nav', label: 'shortcuts.search', def: 'alt+shift+k', run: () => scAppOn() && scFocusSidebarSearch() },
   { id: 'nextTab', cat: 'nav', label: 'shortcuts.nextTab', def: 'mod+alt+pagedown', run: () => { if (!scAppOn()) return false; cycleTab(1); return true } },
   { id: 'prevTab', cat: 'nav', label: 'shortcuts.prevTab', def: 'mod+alt+pageup', run: () => { if (!scAppOn()) return false; cycleTab(-1); return true } },
   { id: 'settings', cat: 'nav', label: 'shortcuts.settings', def: 'mod+,', run: () => { if (!scAppOn()) return false; return scClick('userMain') } },
@@ -134,8 +136,8 @@ const SC_ACTIONS = [
   { id: 'foldAll', cat: 'editor', label: 'shortcuts.foldAll', def: '', typing: true, when: () => cm.hasFocus, run: () => foldAll(cm) },
   { id: 'unfoldAll', cat: 'editor', label: 'shortcuts.unfoldAll', def: '', typing: true, when: () => cm.hasFocus, run: () => unfoldAll(cm) },
   // Preview: zoom and follow helpers
-  { id: 'zoomIn', cat: 'preview', label: 'shortcuts.zoomIn', def: 'mod+plus', run: () => { if (!scAppOn()) return false; stepPv(PV_STEP); return true } },
-  { id: 'zoomOut', cat: 'preview', label: 'shortcuts.zoomOut', def: 'mod+minus', run: () => { if (!scAppOn()) return false; stepPv(-PV_STEP); return true } },
+  { id: 'zoomIn', cat: 'preview', label: 'shortcuts.zoomIn', def: 'mod+plus', run: () => { if (!scAppOn()) return false; if (typeof pvStepAtMouse === 'function') pvStepAtMouse(PV_STEP); else stepPv(PV_STEP); return true } },
+  { id: 'zoomOut', cat: 'preview', label: 'shortcuts.zoomOut', def: 'mod+minus', run: () => { if (!scAppOn()) return false; if (typeof pvStepAtMouse === 'function') pvStepAtMouse(-PV_STEP); else stepPv(-PV_STEP); return true } },
   { id: 'zoomReset', cat: 'preview', label: 'shortcuts.zoomReset', def: 'mod+0', run: () => {
     if (!scAppOn()) return false
     if (typeof pvModeSet === 'function') pvModeSet('pct')
@@ -364,8 +366,9 @@ let scRecordingId = '', scNotice = null, scHelpPrev = null, scQuery = '', scQuer
 function scBinding(id) {
   const a = SC_ACTIONS.find(x => x.id === id)
   if (!a) return ''
-  const v = Object.prototype.hasOwnProperty.call(scCustom, id) ? scCustom[id] : a.def
-  return v ? scCanon(v) : ''
+  if (Object.prototype.hasOwnProperty.call(scCustom, id)) return scCustom[id]
+  const def = scCanon(a.def)
+  return Object.values(scCustom).includes(def) ? '' : def // a key someone chose earlier wins over a default added later
 }
 function scSaveCustom() {
   try {
@@ -404,6 +407,7 @@ const SC_TIPS = [
   ['.sbRail>[data-rail="toggle"],#navToggle', 'toggleSidebar'],
   ['.sbRail>[data-rail="ws"]', 'currentProject'],
   ['.sbRail>[data-rail="review"]', 'projectComments'],
+  ['.sbRail>[data-rail="sources"]', 'sources'],
   ['.sbRail>[data-rail="docs"]', 'allProjects'],
   ['.sbRail>[data-rail="modules"]', 'modules'],
   ['.sbRail>[data-rail="trash"]', 'trash'],
@@ -608,7 +612,7 @@ function scEditorTab(combo) { // fixed editor keys: completion first, indentatio
 }
 
 function scCloseLayer() {
-  if ($('reviewMenu')?.matches(':popover-open')) { $('reviewMenu').hidePopover(); $('reviewFilterBtn').focus(); return true }
+  for (const name of ['review', 'src']) if ($(name + 'Menu')?.matches(':popover-open')) { $(name + 'Menu').hidePopover(); $(name + 'FilterBtn').focus(); return true }
   if ($('keySecret')) return true // the one-time key dialog deliberately swallows Escape
   const search = $('setPop').querySelector('[data-shortcut-search]')
   if (search && document.activeElement === search && search.value) { // Esc clears the filter before closing settings
@@ -620,6 +624,7 @@ function scCloseLayer() {
   if (help && help.style.display !== 'none') { closeHelp(); return true }
   if ($('modal').style.display !== 'none') { if (!$('menu').hidden && window.closeMenu) { window.closeMenu(true); return true } $('mNo').click(); return true } // open dropdown: Escape closes only it, not the dialog
   if ($('keyHookPop')) { $('keyHookPop')._close?.(true); return true }
+  if ($('keyIconPop')) { $('keyIconPop')._close?.(true); return true }
   if (!$('menu').hidden && window.closeMenu) { window.closeMenu(true); return true } // open menu: close and focus its trigger
   if (document.querySelector('.chgOverlay')) return false
   if ($('setPop').style.display !== 'none') {

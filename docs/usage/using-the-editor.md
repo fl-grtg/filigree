@@ -18,7 +18,14 @@ Use Ctrl+Space for suggestions, including imported functions and their named arg
 
 Choose **New project** to start blank or from a template. **More templates** searches the templates of Typst Universe and shows author and license before you create the project. To start from your own work, choose **Upload a file** or drop a `.typ` file or project ZIP anywhere on the dialog. For a ZIP, select which Typst files should open as documents. The rest stay in the project as files.
 
-The same dialog imports a Word file (`.docx`) or a Markdown file (`.md`) and converts it to an editable Typst document. To include the pictures of a Markdown file, choose a ZIP with the file and its pictures. Headings, lists, tables, pictures, equations, footnotes, links and citations are kept. Fonts, colors, margins and page layout are not. If something was left out or needs a check, a short summary lists it after the import. You can open it again in the same browser with **Import summary** in the **File** menu. A Word or Markdown file chosen with **Upload file** in the **File** menu is always converted into a new project. To keep it unchanged, drop it on a project or folder in the sidebar: files dropped there are never converted. A ZIP with Git history is not converted either, it becomes a project that keeps the history.
+The same dialog imports a Word file (`.docx`), a LaTeX file (`.tex`) or a Markdown file (`.md`) and converts it to an editable Typst document. To include the pictures of a Markdown file, choose a ZIP with the file and its pictures. Headings, lists, tables, pictures, equations, footnotes, links and citations are kept. Fonts, colors, margins and page layout are not. If something was left out or needs a check, a message says so after the import, and **Show** lists the places. The same list is under **Import summary** in the **File** menu of the same browser. A Word, LaTeX or Markdown file chosen with **Upload file** in the **File** menu is always converted into a new project. To keep it unchanged, drop it on a project or folder in the sidebar: files dropped there are never converted. A ZIP with Git history is not converted either, it becomes a project that keeps the history.
+
+For a LaTeX project with several files, choose a ZIP with all of them, for example the one that Overleaf offers with **Download source**. The result is one Typst document with your pictures and a cleaned `references.bib` that holds only the sources you cite. If the ZIP has several documents and it is not clear which one is the main one, the dialog asks.
+
+- Take the result as a draft and compare it with your PDF. A formula can look different from the original without a warning.
+- What could not be converted, for example TikZ drawings, EPS pictures and rare macros, is marked in yellow in the text. Search for `#todo` to go from one place to the next.
+- Text, headings, numbered formulas, theorems, figures, tables, lists, footnotes, citations and references are kept, and so are your own macros. The page layout of the class or journal is not: the document has one column and a plain look.
+- The LaTeX sources are not copied into the project. Keep your ZIP.
 
 **Remove** returns to the previous template without losing a project name you typed.
 
@@ -43,6 +50,12 @@ Packages from the Typst package registry (`#import "@preview/..."`) are loaded t
 
 Reloading the page reopens the document you had open. A new browser tab starts on the start page.
 
+### Quick search
+
+**Ctrl+K** (Cmd+K on macOS), or **Quick search** in the **Edit** menu, opens one field that finds files, projects, the headings of the open document, the sources in the `.bib` files of the project, and the commands and settings that are available right now. Letters may be skipped: `mthds` finds `methods.typ`. Choose with the arrow keys and Enter; Esc goes back to where you were. Before you type, it lists what you used last in this browser. Start with `>` to see only commands (Ctrl+Shift+P opens the field this way), with `@` to see only headings.
+
+The last row searches inside all files. Headings of other files appear once the editor has read these files, for example for the completion list. The search box in the sidebar has the shortcut Alt+Shift+K. If you gave Ctrl+K to another action, it stays there.
+
 ### Search
 
 The search box at the top of the sidebar matches names and file contents. A number next to a row counts the hits inside it; clicking the row opens it with the first hit selected. The filter icon next to the box chooses where to search: projects, modules, shared projects, trash, the outline of the open document and file contents.
@@ -50,6 +63,10 @@ The search box at the top of the sidebar matches names and file contents. A numb
 ### Tables from a spreadsheet
 
 Copy cells in Excel, LibreOffice Calc or Google Sheets and paste them into a Typst file: they become a `#table` with merged cells, line breaks and bold text. Columns of numbers are aligned right. Tables from Word, web pages and mails are pasted as text. Press Ctrl+Z once to get the plain text instead, or paste with Ctrl+Shift+V (Cmd+Shift+V on macOS). In formulas, comments, strings and raw text, and for more than 10,000 cells, the text is pasted as it is.
+
+### Links
+
+Select a word and paste a web link: the word becomes a `#link` with that address. Press Ctrl+Z once to get the plain address instead.
 
 ### Selecting several entries
 
@@ -62,7 +79,7 @@ Files, documents and folders in the sidebar can be selected together, also acros
 ### Global modules and trash
 
 - **Global modules** are your own reusable Typst snippets, available in every project. Save the editor text as a global module and insert it at the cursor in any document.
-- Deleted documents, files and modules go to the trash first and can be restored from there.
+- Deleted documents, files, modules and sources go to the trash first and can be restored from there.
 - Trash shows the most recent deletions first. Individual files, documents and modules have their own rows. A deleted folder or project appears as one expandable row: preview the contents, then restore or permanently delete the whole item. Deleting an archived project permanently removes all its files.
 
 ## Roles
@@ -108,25 +125,69 @@ The project owner can turn on **Save versions as Git commits** in the version se
 - Deleting or renaming a version does not change commits that already exist.
 - Uploading such a ZIP as a new project keeps its Git history and fills in the remote and branch; only the access token has to be entered again. Hooks and the repository config from the ZIP are never used.
 
+## Sources: find papers, read them, quote them
+
+The book icon in the left bar opens **Sources** (on a phone: the menu).
+
+- **The list** shows the entries of all `.bib` files of the project, and PDFs that have no entry yet. The number at an entry counts its highlights and notes. A click on an entry opens its PDF where you left it, or its details if there is no PDF, and unfolds its notes; the arrow only folds and unfolds. A click on a note opens the PDF at that place. **Edit details** in the menu shows every field with its name: click one to change it, or the **+** to add one. **Custom field** there adds a field with a name of your own. **File** names the `.bib` files the source stands in: choose one or several. What you change in the details then changes in all of them. A new citation key also changes every citation of it in the project. The braces **{ }** above it show the entry as BibTeX, for rare fields. It is saved only when it is valid; until then your text stays as a draft in this browser. **Remove source** takes the entry out of the `.bib` file together with its PDF and notes; Ctrl+Z in the list or **Undo** in the message brings all of it back, and it stays in the **Trash** of the project's owner until that is emptied. If another source has taken its key meanwhile, it comes back under a new one. The trash marks whether it holds the whole source or only its PDF. A click on a `.bib` file in the project opens this list with only the sources of that file; there is no text editor for the whole file. The menu of an entry also has **Duplicate** (a second source under a new key), **Copy to** and **Move to**: another `.bib` file, or another project. In another project the source gets its own copy of the PDF with your notes; the notes of others stay behind, after a move in the trash. If that project has the work already, it is not added twice. Point at an entry and choose the quotation mark to cite it at the cursor. The `.bib` files stay the only list of sources: a work that several of them hold, with the same DOI or with the same key and title, is one row with one PDF and one set of notes.
+- **Mistakes**: a source whose entry is broken, for example by a lost bracket from an import, keeps its place in the list with a red warning sign that names the line. A click on it opens the text of that one entry to repair it. Two entries with one key in a file get the same sign. Typst refuses a file with such a mistake, so the citations of the whole document fail until it is repaired.
+- **Search and filter**: the search field looks through authors, titles, tags and notes, and through the text of all PDFs of the project. Passages from the PDFs stand below their source; a click opens the PDF at that place. The first search in a new PDF takes a moment. **Filters** below the field narrows the list to entries that are cited or not cited yet, to entries with notes, highlights or a PDF, to a reading status or a tag, and to what certain people wrote.
+- **Reading status and tags**: the menu of an entry marks a source as **To read**, **Reading**, **Read** or **Not relevant**; the bar of an open PDF has a button for it, and one for tags. Only you see your status. **Tags** in the menu are for everyone in the project; click a tag again to take it off the source, and a tag that no source has any more is gone: they stand in the `keywords` field of the entry, so other reference managers read them too.
+- **Add sources**: the plus at the top opens the paper search. Type a topic, title, DOI, arXiv ID or ISBN, or upload a PDF you already have: choose the field below or drop the file on it. The results come while you type; press Enter for a DOI, arXiv ID or ISBN. The funnel next to the field sorts the results and narrows them by year, author, citations, language, type, words in the title and free PDF. A click on a result shows its abstract, and **Add a source** puts it on top of the list right away, into the `.bib` file named at the top of the dialog, which you can change there (first the one the open document reads, or a new `references.bib`), and fetches its free PDF when there is one. With the keyboard, the arrow keys walk through the results and Enter adds the chosen one. The dialog stays open for the next one. If you connected Zotero, items of your libraries appear in the same list. For a source no catalogue knows, choose **Enter it yourself** in the empty dialog or below the results. In the empty dialog you give a title and the citation key; the key is suggested from the title. Then fill in the other fields. BibTeX can be pasted into the search field, and a `.bib` file can be dropped on the list or the dialog: sources the project has already are not added twice. **Insert citation** uses the same field, with the sources of the project at the top; Enter cites the first of them.
+- **PDFs**: drop a PDF onto a source, or click the icon on its left to upload one or to fetch the free PDF. A PDF dropped beside the entries, or uploaded in the paper search, joins the source with the same DOI or title; **Assign to another source** in the message corrects that. If there is none, it becomes a new source, with the data of its DOI when the PDF names one. While you work on a proposal it stands alone in the list, because the `.bib` files stay as they are. The PDF opens as a tab next to the text, and the preview stays visible.
+- **Highlight, note, quote**: select text in the PDF. **Highlight** marks it pink, **Note** marks it yellow and adds your comment, **Quote** marks it green and adds the quote with citation and page at the last cursor position, for example `"..." @key[p. 4]`; quotes of more than 40 words become a block quote. To cite only the page, for what you put in your own words, choose **Cite page** in the menu of a highlight. If the PDF does not show its page numbers, the number in the new quote is selected so that you can correct it. The editor then shows the new quote.
+- **Search in one PDF**: Ctrl+F (Cmd+F on a Mac) searches the PDF on screen, with the same bar and keys as in the text. It starts at the page you are reading, marks every hit and also finds words that a line end splits.
+- **From paper to paper**: click a citation in a PDF, such as `[12]` or `Kim et al. 2021`, or an entry of its reference list, to see the paper behind it with its authors and abstract. If the project has it, the card opens its PDF. If not, **Add and read** adds it, with its free PDF when there is one, and opens it; **Read later** adds it with the status **To read**. The arrow at the left of the bar (Alt+Left) leads back to where you were, also through several papers. Web links in the PDF open in a new tab. Scanned pages without text have nothing to click.
+- Everyone in the project sees all highlights and notes, with the name of the author. Only the author can edit a note; the author and the project owner can delete it. Reviewers can highlight and write notes too. A deleted highlight or note of your own comes back with Ctrl+Z or **Undo**. They are kept when you replace a PDF, and go to the trash with it.
+- **Comments and suggestions**: the bar above the details of a source has the same buttons as the text. Mark some words, or only click a part, and choose **Comment**: the comment stands at these words. With **Suggest** on, what you change in the details turns purple and waits in your proposal, and so do comments, highlights and notes. The people who review it see them at the source and in the PDF. A highlight or note joins the project when it is accepted, alone or with the whole proposal, and a rejected one is deleted. Comments stay with the proposal, as they do for the text. Uploading and removing PDFs, and moving or copying a source, are not part of a proposal and need the right to edit.
+- Citing works from every `.bib` file of the project. If the document does not read that file yet, it joins the document's `#bibliography(...)`; if both files use the same key, which Typst does not allow, the entry is copied into the document's own file instead.
+- Ctrl+click (Cmd+click on a Mac) on a citation opens its PDF, at the cited page if there is one.
+
+The PDFs belong to the project and count towards the storage of its owner. They are not part of the project ZIP, Git, versions or exports, and copying a project does not copy them. The server searches [OpenAlex](https://openalex.org/) and sends only the search words and filters, or the title or DOI of a reference you click in a PDF; a DOI or ISBN goes to the registries named below. It downloads a free PDF only when you add a source from the search or ask for it. Scanned pages without text cannot be quoted.
+
 ## Add references by DOI, arXiv ID or ISBN
 
-No reference manager needed: open a `.bib` file and use the plus with the small **DOI** in its toolbar, or the **DOI / ISBN** tab when you insert a citation. Paste a DOI, an arXiv ID, an ISBN or a link to doi.org or arXiv, check the entry, and add it.
+No reference manager needed: paste a DOI, an arXiv ID, an ISBN or a link to doi.org or arXiv into the search of **Sources** or **Insert citation**, check the entry, and add it. A global `.bib` module has its own button for this, the plus with the small **DOI** in its toolbar.
+
+You can also paste the identifier or its link straight into the text of a `.typ` file. It is pasted as it is, with the offer **Insert as citation** below it. Enter or a click looks it up, adds the entry to the project's `.bib` and puts the citation in place of the pasted text. A source that is already in the project is only cited. Typing on or Esc removes the offer, and nothing is looked up before you accept. Ctrl+Z brings the pasted text back; the entry stays in the `.bib`. In code, formulas, raw text, strings and comments, and while you work on a proposal, there is no offer. An ISBN-10 needs its hyphens or the word ISBN in front, because without them it looks like a phone number.
 
 - Entries already in the file are recognized by DOI, arXiv ID or ISBN, and a taken citation key gets a letter (`lecun2015a`).
-- For a preprint with a known journal version, the dialog offers the published version.
+- For a preprint with a known journal version, the dialog of a global `.bib` module offers the published version.
 - The server asks Crossref, DataCite, Open Library and doi.org (with the registries behind it) and sends only the identifier. Its outgoing connections need direct access to these hosts; an HTTP proxy is not used.
-- Open Library lists editors as authors, so check books without a DOI. A `.bib` file linked to Zotero has no lookup button: add the item in Zotero.
+- Open Library lists editors as authors, so check books without a DOI.
 
 ## Zotero
 
 [Zotero](https://www.zotero.org/) is a free tool to collect and organize research sources. Typst Editor reads your Zotero libraries through the Zotero Web API, and writes to them only for files you sync both ways. This is not an official Zotero integration.
 
 - **Connect**: create a private key on [zotero.org/settings/keys/new](https://www.zotero.org/settings/keys/new) and paste it under Settings → Integrations. Read access to your library and groups is enough, unless you want two-way sync (below). Your Zotero user ID is detected automatically. The key is stored encrypted and never sent back to the browser; every Zotero request goes through the server. If Zotero rejects the key later, the settings say so.
-- **Import a library**: the **+** on a project or folder offers **Import from Zotero**. Pick your own library or a group library, optionally a collection, and a target `.bib` file. The file stays linked and mirrors Zotero: the server syncs it every 5 minutes, and the badge next to the file syncs it right away. The badge turns red when a sync failed or is paused; its tooltip says why. All Zotero actions of the file (sync, replace with Zotero, sync settings, unlink) are in its file menu under **Zotero** and behind the Zotero button in its toolbar.
+- **Connect a collection**: **Connect a Zotero collection** in the plus of **Sources**, or **Import from Zotero** in the **+** on a project or folder. Pick your own library or a group library, optionally a collection, and a target `.bib` file. The file stays linked and mirrors Zotero: the server syncs it every 5 minutes, and the badge next to the file syncs it right away. The badge turns red when a sync failed or is paused; its tooltip says why. Its sources stand in the same list with a small Z, and their fields are changed in Zotero unless the file syncs both ways. All Zotero actions of the file (sync, replace with Zotero, sync settings, unlink) are in its file menu under **Zotero** and behind the Zotero button in its toolbar.
 - **Sync settings**: **Sync settings…** in that menu turns the automatic sync off or on and sets the direction. *Zotero to this file* (default) never overwrites edits made here: they pause the sync until you choose **Replace with Zotero**. *Both ways* writes edits made here back to Zotero (changed fields and new entries; an entry removed here only leaves a linked collection, deleting items is done in Zotero). It needs a key with write access. An edit Zotero has no field for, an entry changed on both sides or a file that does not parse stops the sync with a message instead of losing either side. Only the member who linked a file can change its sync settings.
-- **Add single entries**: the **+** with the red Z in the toolbar of a `.bib` file searches Zotero and appends the chosen entry. This works in unlinked `.bib` files and in global `.bib` modules; a linked file gets its entries from Zotero. **Cite from library** (the book icon in the toolbar of a document) has a Zotero tab: an entry that is already in the project is cited directly, any other is added to an unlinked `.bib` of the project. The `.bib` joins the document's `#bibliography(...)` list if needed.
+- **Add single entries**: the search in **Sources** and in **Insert citation** also looks through your Zotero libraries. An entry that is already in the project is cited directly, any other is copied into an unlinked `.bib` of the project. In global `.bib` modules, use the **+** with the red Z in the toolbar. The `.bib` joins the document's `#bibliography(...)` list if needed.
 - **Shared projects**: every member connects their own key. A linked file always syncs with the key of the member who linked it, whoever starts the sync, so every editor can sync it; with *Both ways*, every editor's edits reach that member's Zotero library.
 - Changes from Zotero go straight into the project files, so the Zotero actions are not available while you work on a proposal.
+
+## Presenting
+
+The play button at the preview starts the presentation: one page at a time, in full screen. Move the mouse to the bottom edge for the bar, or press **?** for all keys.
+
+- **Presenter view** (S) needs a second screen or a projector. This window shows the current and the next slide, your notes, the time of day and a timer; a second window shows the audience only the slide. In Chromium-based browsers the window can go to the other screen by itself after you allow it once. Otherwise drag it there and click the button at its top, or press F. Allow pop-ups for your server if the browser blocks the window.
+- **All slides** (O or G) is an overview to jump to a slide.
+- **Laser pointer** (L) and **pen** (P): hold L, or press on the slide, to point only that long. U undoes a stroke, E clears the slide. Drawings belong to their slide, stay until you close or reload the tab and never go into the document.
+- **Black screen** (B) or white (W): the same key or the next slide ends it.
+- **Phone as remote**: scan the code on your phone and sign in with the same account. The phone shows your notes, the next slide and the timer, with large buttons to go on and back. The link itself gives access to nothing: only the account that presents can see and control the presentation, and only while it can read the document.
+
+When the document changes during the talk, the page stays. In the presenter view, Esc ends the talk only when pressed twice. Start again within a minute and slide and timer go on where they stopped.
+
+### Speaker notes
+
+Notes of [Touying](https://typst.app/universe/package/touying) (`#speaker-note[...]`), [Polylux](https://typst.app/universe/package/polylux) and other packages that write notes for pdfpc appear by themselves. Without a package, write this anywhere on the slide:
+
+```typst
+#metadata[Greet everyone, then ask the first question.] <note>
+```
+
+It is not printed. With these packages, the animation steps of a slide count as one slide.
 
 ## Export
 
@@ -139,7 +200,7 @@ No reference manager needed: open a `.bib` file and use the plus with the small 
 
 ## Account settings
 
-Under **Settings > Appearance > Language**, choose Deutsch, English, Español, Français, Italiano, Nederlands or Polski. The editor starts in your browser language if supported, otherwise in English. Changes take effect immediately and are remembered in this browser. The spell-check language is a separate account setting that uses your browser's dictionaries.
+Under **Settings > Appearance > Language**, choose Deutsch, English, Español, Français, Italiano, Nederlands or Polski. The editor starts in your browser language if supported, otherwise in English. Changes take effect immediately and are remembered in this browser. The spell-check language is a separate account setting that uses your browser's dictionaries. For grammar and commas, install the browser extension [LanguageTool](https://languagetool.org/). It works in the editor; by default it sends the text to the servers of LanguageTool. With the spell check set to **Off** the extension stays off too.
 
 In the settings you can change your password (if you forgot it, your administrator can set a new one, see [Installation](../self-hosting/installation.md#forgotten-passwords)), upload an avatar, manage API keys for agents (see [Agents and MCP](agents-and-mcp.md)) and adjust editor preferences such as the spell-check language.
 

@@ -33,8 +33,6 @@
   "missing": "Nessuna definizione del progetto corrisponde alla posizione del cursore.",
   "done": "Modifiche salvate in {n} file.",
   "current": "Versione corrente",
-  "pdf": "Anteprima PDF",
-  "code": "Sorgente",
   "rendering": "Rendering del PDF…",
   "page": "Pagina {n} di {total}",
   "prev": "Pagina precedente",

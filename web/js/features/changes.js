@@ -122,9 +122,10 @@ async function openChanges({ url, sid, after = 'current', list = [], onClose = n
   if (!before.has(sid)) before.set(sid, '…')
   const sel = versionButton('chgSince', t('nav.before'), before, sid)
   const x = icoBtn(null, ICO_X); x.title = t('common.close'); x.setAttribute('aria-label', t('common.close')); x.onclick = e => { e.stopPropagation(); close() }
-  const modes = el('div', 'chgModes'), codeMode = el('button', null, t('nav.code')), pdfMode = el('button', null, 'PDF')
+  const modes = el('div', 'chgModes'), codeMode = el('button', null, t('changes.code')), pdfMode = el('button', null, t('changes.preview'))
   codeMode.prepend(navGlyph(navIcons.editor)); pdfMode.prepend(navGlyph(navIcons.preview))
-  pdfMode.title = t('nav.pdf')
+  modes.style.cssText = 'display:flex' // CSS anchors the switcher absolutely; mobile keeps it in flow
+  for (const b of [codeMode, pdfMode]) b.style.cssText = 'display:flex;align-items:center;gap:6px;padding:0 10px;min-height:26px'
   modes.append(codeMode, pdfMode)
   const pair = el('div', 'chgPair')
   const against = versionButton('chgAgainst', t('nav.after'), new Map([['current', t('nav.current')], ...versions]), after)
@@ -154,7 +155,7 @@ async function openChanges({ url, sid, after = 'current', list = [], onClose = n
     showPdf()
     const changes = s.changes.map(c => ({ ...c, ops: c.binary ? [] : markInline(lineOps(c.before, c.after)) }))
     const total = changes.reduce((a, c) => { const st = opStats(c.ops); return { add: a.add + st.add, del: a.del + st.del } }, { add: 0, del: 0 })
-    sum.replaceChildren(el('span', null, t('changes.files', { n: changes.length })), el('span', 'plus', ' +' + total.add), el('span', 'minus', ' −' + total.del))
+    sum.replaceChildren(el('span', null, t(changes.length === 1 ? 'changes.filesOne' : 'changes.filesMany', { n: changes.length })), el('span', 'plus', '+' + total.add), el('span', 'minus', '−' + total.del))
     files.append(sum)
     if (!changes.length) { view.replaceChildren(el('div', 'chgEmpty', t('changes.none'))); return }
     const cards = changes.map(c => {
@@ -163,17 +164,18 @@ async function openChanges({ url, sid, after = 'current', list = [], onClose = n
       const bar = el('span', 'chgBar')
       const unit = Math.max(1, st.add + st.del)
       for (let i = 0; i < 5; i++) bar.appendChild(el('i', i < Math.round(st.add / unit * 5) ? 'a' : i < Math.round(st.add / unit * 5) + Math.round(st.del / unit * 5) ? 'd' : ''))
-      hd.append(el('span', 'chev', '▾'), el('span', 'dir', cut >= 0 ? c.name.slice(0, cut + 1) : ''), el('b', null, c.name.slice(cut + 1)),
+      const chev = el('span', 'chev'); chev.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 5.75 8 10.25 12.5 5.75"/></svg>' // CSS rotates it to > when collapsed, same box and center
+      hd.append(chev, el('span', 'dir', cut >= 0 ? c.name.slice(0, cut + 1) : ''), el('b', null, c.name.slice(cut + 1)),
         c.status === 'modified' ? el('span') : el('span', 'badge ' + c.status, t(c.status === 'added' ? 'changes.added' : 'changes.deleted')),
         el('span', 'sp'), el('span', 'plus', '+' + st.add), el('span', 'minus', '−' + st.del), bar)
       const code = el('div', 'chgCode')
       if (c.binary) code.appendChild(el('div', 'chgNote', c.status === 'added' ? t('changes.binAdded', { b: chgSizeText(c.after_size) }) : c.status === 'deleted' ? t('changes.binDeleted', { a: chgSizeText(c.before_size) }) : t('changes.binChanged', { a: chgSizeText(c.before_size), b: chgSizeText(c.after_size) })))
       else renderOps(code, c.ops)
-      hd.onclick = () => { const open = hd.getAttribute('aria-expanded') !== 'true'; hd.setAttribute('aria-expanded', String(open)); code.hidden = !open; hd.querySelector('.chev').textContent = open ? '▾' : '▸' }
+      hd.onclick = () => { const open = hd.getAttribute('aria-expanded') !== 'true'; hd.setAttribute('aria-expanded', String(open)); code.hidden = !open } // the chevron direction follows aria-expanded in CSS
       box.append(hd, code)
       const item = el('button', 'chgItem'); item.type = 'button'; item.title = c.name
       item.append(el('i', 'st ' + c.status), el('span', 'nm', c.name.slice(cut + 1)), el('span', 'cnt'))
-      item.lastChild.append(el('span', 'plus', '+' + st.add), document.createTextNode(' '), el('span', 'minus', '−' + st.del))
+      item.lastChild.append(el('span', 'plus', '+' + st.add), el('span', 'minus', '−' + st.del)) // flex gap keeps both count columns aligned with the summary
       item.onclick = () => flyToFile(view, box)
       files.appendChild(item)
       return box

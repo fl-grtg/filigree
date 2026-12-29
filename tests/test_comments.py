@@ -1,7 +1,12 @@
+import base64
+from datetime import UTC, datetime, timedelta
+
 from conftest import login, make_doc, project_of, put_file, register_user
+from pycrdt import Assoc, Doc, Text
 
 from backend import db
 from backend.mcp_fs import open_comments
+from backend.services import lost_comments
 
 
 def _setup(c):
@@ -153,7 +158,7 @@ def test_package_scoped_comments_isolated_and_cleaned(c):
     # live comments never include package comments, and vice versa
     live, = c.get(f"/api/docs/{did}/comments").json()["comments"]
     assert (live["id"], live["quote"], live["anchor_quote"], live["anchor_range"], live["occurrence"]) == (live_id, "GAMMA", "beta", "AQI=.AwQ=", 2)
-    assert [t["id"] for t in open_comments(did)] == [live_id]
+    assert [t["id"] for t in open_comments({"kind": "doc", "doc_id": did})] == [live_id]
     assert [(t["id"], t["occurrence"]) for t in c.get(f"/api/projects/{pid}/comments").json()["comments"]] == [(live_id, 2)]
     assert c.post(f"/api/docs/{did}/comments", json={"anchor": 1, "text": "x", "occurrence": -1}).status_code == 400
     pkg_list = c.get(f"/api/docs/{did}/comments", params={"package_id": pkg}).json()["comments"]
@@ -563,3 +568,29 @@ def test_comment_writes_recheck_access_inside_their_transaction(c, monkeypatch):
     assert c.post(f"/api/docs/{did}/comments", json={"anchor": 1, "text": "late"}).status_code == 410
     assert c.post(f"/api/docs/{did}/comments/{cid}/edit", json={"text": "late"}).status_code == 410
     assert c.post(f"/api/docs/{did}/comments/{cid}/resolve", json={"resolved": True}).status_code == 410
+
+
+def test_a_comment_goes_a_day_after_its_passage(c):
+    did, plain = _setup(c)
+    url = f"/api/docs/{did}/comments"
+    text = Text("Alpha beta gamma")
+    doc = Doc({"typst": text})
+    ends = [text.sticky_index(at, assoc).encode() for at, assoc in ((6, Assoc.AFTER), (10, Assoc.BEFORE))]
+    edited = c.post(url, json={"anchor": 1, "text": "x", "quote": "beta", "anchor_range": ".".join(base64.b64encode(e).decode() for e in ends)}).json()["id"]
+    gone = c.post(url, json={"anchor": 1, "text": "x", "quote": "fghgf"}).json()["id"]
+    c.post(url, json={"anchor": 0, "text": "reply", "parent_id": gone})
+    with doc.transaction():
+        text.insert(8, "XX")  # beXXta: other words, the same place
+    with db.tx() as con:
+        con.execute("UPDATE docs SET content=?, yjs=? WHERE id=?", (str(text), doc.get_update(), did))
+    now = datetime.now(UTC)
+    ids = lambda: {t["id"] for t in c.get(url).json()["comments"]}  # noqa: E731
+    assert (lost_comments.sweep(now), lost_comments.sweep(now + timedelta(hours=23)), ids()) == (0, 0, {plain, edited, gone})
+    with db.tx() as con:
+        con.execute("UPDATE docs SET content='Alpha fghgf' WHERE id=?", (did,))
+    lost_comments.sweep(now + timedelta(hours=24))  # it came back in time
+    with db.tx() as con:
+        con.execute("UPDATE docs SET content=? WHERE id=?", (str(text), did))
+    assert lost_comments.sweep(now + timedelta(hours=25)) == 0
+    assert lost_comments.sweep(now + timedelta(hours=50)) == 1
+    assert ids() == {plain, edited}
