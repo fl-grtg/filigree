@@ -156,13 +156,12 @@ class View:
             if (kind and kind != n["kind"]) or (prefix and name != prefix and not name.startswith(prefix + "/")):
                 continue
             text = fs.read_bytes(n).decode(errors="replace") if n["kind"] == "doc" or fs.is_text(name) else ""
-            for i, line in enumerate([name, *text.splitlines()]):
-                if query.casefold() in line.casefold():
-                    hits.append({"path": n["path"], "kind": n["kind"], "line": i, "snippet": line[:300]})
-                    break
+            found = fs.matching_lines(text, query.strip())
+            if found or query.strip().lower() in name.lower():
+                hits.append({"path": n["path"], "kind": n["kind"], **(found[0] if found else {"line": 0, "snippet": name}), "more": found[1:]})
             if len(hits) == fs.SEARCH_MAX:
                 break
-        return {"hits": hits, **self.meta}
+        return {"hits": fs.limit_lines(hits), **self.meta}
 
     def source(self, node, cap):
         data = fs.read_bytes(node)

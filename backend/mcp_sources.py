@@ -26,6 +26,7 @@ from backend.services import (
 )
 
 TEXT_MAX = 60_000  # characters of one answer
+ABSTRACT_MAX = 300
 READ_TIME = 20  # seconds that one search may spend on PDFs nobody has searched yet
 Work = dict[str, Any]
 
@@ -39,6 +40,7 @@ class PaperFilter(BaseModel):
     language: str = Field(default="", description="Two letters", pattern="^([a-z]{2})?$")
     title_only: bool = False
     free_pdf: bool = False
+    full_abstracts: bool = False
     sort: Literal["", "cited", "new"] = ""
     page: int = Field(default=1, ge=1, le=paper_search.MAX_PAGE)
 
@@ -192,6 +194,8 @@ async def look(c: fs.Ctx, base: str, project: str, action: str, source: str, que
     if action == "find":
         f = filters or PaperFilter()
         found = await paper_search.search(query, paper_search.Filters(f.year_from, f.year_to, tuple(f.types), f.author, f.cited, f.language, f.title_only, f.free_pdf, f.sort), f.page)
+        if not f.full_abstracts:
+            found = {**found, "papers": [{**p, "abstract": fs.clip(p.get("abstract", ""), 0, ABSTRACT_MAX)} for p in found["papers"]]}
         return {**found, "hint": "source_edit(action='add', query=<id or doi>) puts one into the project"}
     node = _node(c, project)
     pid = node["project_id"]

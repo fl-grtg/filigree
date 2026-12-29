@@ -158,11 +158,14 @@ def test_find_passes_the_filters(lab, monkeypatch):
 
     async def search(q: str, f: paper_search.Filters, page: int) -> dict[str, Any]:
         asked.append((q, f.year_from, f.types, f.free_pdf, page))
-        return {"papers": [{"id": "W1"}], "total": 1, "more": False}
+        return {"papers": [{"id": "W1", "abstract": "word " * 400}], "total": 1, "more": False}
 
     monkeypatch.setattr(paper_search, "search", search)
-    assert a("sources", action="find", query="rain", filters={"year_from": 2020, "types": ["review"], "free_pdf": True, "page": 2})["papers"] == [{"id": "W1"}]
+    paper, = a("sources", action="find", query="rain", filters={"year_from": 2020, "types": ["review"], "free_pdf": True, "page": 2})["papers"]
+    assert paper["id"] == "W1" and len(paper["abstract"]) < 310  # ten long abstracts would fill the agent's context
     assert asked == [("rain", 2020, ("review",), True, 2)]
+    paper, = a("sources", action="find", query="rain", filters={"full_abstracts": True})["papers"]
+    assert len(paper["abstract"]) == 2000
 
 
 def test_a_passage_is_found_across_spaces_and_hyphens():

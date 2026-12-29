@@ -81,7 +81,7 @@ Register a Streamable HTTP MCP server with the URL above and the `Authorization`
 
 ## The skill
 
-[`skills/typst-editor/SKILL.md`](../../skills/typst-editor/SKILL.md) is a short skill that teaches an agent the workflow and rules of this server. Copy the `skills/typst-editor` folder into your client's skills directory (for Claude Code, for example `~/.claude/skills/`).
+[`skills/typst-editor/SKILL.md`](../../skills/typst-editor/SKILL.md) is a short skill that teaches an agent the workflow, the writing rules and recipes for common tasks such as proofreading or finding a source for a claim. Copy the `skills/typst-editor` folder into your client's skills directory (for Claude Code, for example `~/.claude/skills/`). Copy it again after an update of the server.
 
 ## Tools
 
@@ -90,15 +90,15 @@ The server describes its tools to the client. Overview:
 | Tool | Purpose |
 |---|---|
 | `ls` | List projects, folders, documents and files. |
-| `read` | Read a document or file, optionally with an outline of imports and open comments. |
+| `read` | Read a document or file with its open comments; `offset` and `limit` read a part. `outline=true` adds headings, labels and imports, `outline="only"` returns them without the text. |
 | `write` | Create or overwrite a document or file. |
-| `edit` | Replace exact text passages; all edits of one call apply atomically. |
+| `edit` | Replace exact text passages; all edits of one call apply atomically. `check` compiles a document afterwards and returns its errors. |
 | `move` | Rename or move documents, files, folders and projects, rewriting references. |
 | `delete` | Move something to the trash. |
-| `search` | Search across projects. |
+| `search` | Search across projects; every matching line is listed with its number, up to 20 per file (100 when `path` names one file). |
 | `render` | Compile a document and return errors, or images of selected pages. |
-| `export` | Export as PDF, SVG, PNG, ZIP, Word or LaTeX; returns a download link valid for 5 minutes. For Word and LaTeX, `issues` lists what to check; the code `text` means that words are missing and comes with samples. |
-| `upload` | Get a one-time curl link for large files. |
+| `export` | Export as PDF, SVG, PNG, ZIP, Word or LaTeX; returns a download link valid for 5 minutes, and with `inline=true` also the content of small files. For Word and LaTeX, `issues` lists what to check; the code `text` means that words are missing and comes with samples. |
+| `upload` | Get a one-time curl link for large files. With `convert` the file is a Word, Markdown or LaTeX file, or a ZIP with one, and becomes a new project. |
 | `comment` | Add, answer, edit, resolve or delete comments, on documents and on text files such as `.typ` and `.bib`. |
 | `propose` | Hand in several changes as one proposal package. |
 | `inbox` | Wait for mentions and review results, and acknowledge them. |
@@ -107,7 +107,7 @@ The server describes its tools to the client. Overview:
 | `review`, `merge`, `suggestion` | Discuss packages, preview or accept a selection, decide standalone suggestions. |
 | `fonts`, `library` | Inspect fonts and copy modules with dependencies. |
 | `git`, `share` | Manage a GitHub mirror, commits, pushes, project membership and invitations. |
-| `sources` | List the sources of a project with their citations, PDFs and notes; search for papers; read the text of a PDF, or search in one or in all of them; look at its pages; download it. |
+| `sources` | List the sources of a project with their citations, PDFs and notes; search for papers (with the start of each abstract, `full_abstracts` for all of it); read the text of a PDF, or search in one or in all of them; look at its pages; download it. |
 | `source_edit` | Add sources (by DOI, arXiv ID, ISBN or title), fetch or upload their PDFs, assign and remove them, rename, move, copy, duplicate, remove and restore sources, also into other projects, change a citation key with all its citations, highlight passages and write notes on them, and set the reading status, which only you see. An agent may do what its key and its user may: with a key that proposes, adding, renaming and removing become a proposal; `package` puts these and notes into an open proposal, and `accept_note` takes a proposed note into the project. PDFs, moves and copies need a key with direct editing. Both tools need a key that is not limited to a folder. |
 | `zotero` | Search connected libraries and retrieve items with an unscoped key. Link, cite and sync operations affect live bibliographies; use item data in a proposal instead for review. |
 

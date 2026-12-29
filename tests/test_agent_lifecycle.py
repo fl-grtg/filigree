@@ -206,7 +206,7 @@ def test_binary_version_and_conversion_upload(team):
     v = author("read", **image)["version"]
     author("write", **image, content_base64="ZGVm", base_version=v)
     assert author.fail("write", **image, content_base64="Z2hp", base_version=v)["code"] == "stale_version"
-    assert author("export", **image)["content_base64"] == "ZGVm"
+    assert author("export", **image, inline=True)["content_base64"] == "ZGVm"
     current = author("read", **image)["version"]
     author("delete", **image)
     assert author.fail("write", **image, content_base64="Z2hp", base_version=current)["code"] == "stale_version"

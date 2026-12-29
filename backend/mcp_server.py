@@ -38,7 +38,7 @@ INSTRUCTIONS = """Typst documents in projects. Each project is one file tree: do
 its title) and files at their paths (/P/Chapters/part.typ, /P/img/a.png). Quoted paths in a document or .typ file are
 relative to its folder ("../img/a.png"; "/img/a.png" from the project root). Proposals live under /P/.proposals/, private
 templates under /.templates/, deleted things under /.trash/. Foreign projects are "Title@owner". Start with ls.
-Work: ls -> read(outline=true) -> edit/write -> render (errors) -> render(pages=...) to look -> export.
+Work: ls -> read(outline="only") -> read the part -> edit/write -> render (errors) -> render(pages=...) to look -> export.
 Check capabilities(project) before writing. Pass base_version when overwriting. Keep related changes in ONE proposal.
 Use package=<id> on ls/read/search/render/export and edits to inspect and improve it before review. Use snapshot=<id>
 from history(project) for old project states. Review changes with diff; merge only the reviewed revision. You may delete your own
@@ -145,8 +145,8 @@ async def ls(path: str = "/", depth: int = 1, versions: bool = False, package: s
 
 
 @mcp.tool(annotations=READ_ONLY, output_schema=None)
-async def read(path: str, offset: int = 1, limit: int = 0, outline: bool = False, version: str = "", package: str = "", snapshot: str = "") -> ToolResult | dict:
-    """Read a document, text file, template or proposal. Returns content, version (pass it as base_version when writing), total_lines and the open comments (id, line, quote, text). outline=true adds headings, labels, #let names and imports with what they resolve to. version=<snapshot id> reads an older document version. Images come back as images."""
+async def read(path: str, offset: int = 1, limit: int = 0, outline: bool | Literal["only"] = False, version: str = "", package: str = "", snapshot: str = "") -> ToolResult | dict:
+    """Read a document, text file, template or proposal. Returns content, version (pass it as base_version when writing), total_lines and the open comments (id, line, quote, text). offset (first line) and limit (number of lines) read a part. outline=true adds headings, labels, #let names and imports with their lines and what they resolve to; outline="only" returns these without the text. version=<snapshot id> reads an older document version. Images come back as images."""
     out, image = await _run("read", path, lambda c, b: asyncio.to_thread(
         lambda: fs.read(c, path, offset, limit, outline, version, mcp_view.View(c, path, package, snapshot) if package or snapshot else None)))
     if image is None:
@@ -158,14 +158,17 @@ async def read(path: str, offset: int = 1, limit: int = 0, outline: bool = False
 @mcp.tool()
 async def write(path: str, content: str | None = None, content_base64: str = "", copy_from: str = "", base_version: str = "",
                 force: bool = False, package: str = "") -> dict:
-    """Create or overwrite. /Project = new project; /P/Folder/ = folder; /P/Folder/Name (no suffix) = document; /P/Folder/file.typ or /P/img/a.png = project file (content_base64 for binaries); /.templates/x.typ = template. copy_from=<path> copies server-side (also across projects). Overwriting needs base_version from read (or force=true). In shared projects this becomes a proposal."""
+    """Create or overwrite. /Project = new project; /P/Folder/ = folder; /P/Folder/Name (no suffix) = document; /P/Folder/file.typ or /P/img/a.png = project file (content_base64 for binaries); /.templates/x.typ = template. copy_from=<path> copies server-side (also across projects). Overwriting needs base_version from read (or force=true). Keys that only propose (see capabilities) hand it in as a proposal."""
     return await _run("write", path, lambda c, b: fs.write(c, path, content, content_base64, copy_from, base_version, force, package))
 
 
 @mcp.tool()
-async def edit(path: str, edits: list[Edit], base_version: str = "", package: str = "") -> dict:
-    """Exact-text edits on a document, text file or template, all applied atomically against the text as it is now. old must match once (2-3 lines of context) or set all=true. Errors list the matches or the closest line. Edits keep concurrent typing of people in the open editor."""
-    return await _run("edit", path, lambda c, b: fs.edit(c, path, [e.model_dump() for e in edits], base_version, package))
+async def edit(path: str, edits: list[Edit], base_version: str = "", package: str = "", check: str = "") -> dict:
+    """Exact-text edits on a document, text file or template, all applied atomically against the text as it is now. old must match once (2-3 lines of context) or set all=true. Errors list the matches or the closest line. check=<document path> compiles that document afterwards and returns its errors as check. Edits keep concurrent typing of people in the open editor."""
+    async def call(c, b):
+        out = await fs.edit(c, path, [e.model_dump() for e in edits], base_version, package)
+        return {**out, "check": await mcp_render.check(c, check, out.get("proposal", ""))} if check else out
+    return await _run("edit", path, call)
 
 
 @mcp.tool()
@@ -182,7 +185,7 @@ async def delete(path: str, package: str = "") -> dict:
 
 @mcp.tool(annotations=READ_ONLY)
 async def search(query: str, path: str = "/", kind: str = "", package: str = "", snapshot: str = "") -> dict:
-    """Search titles and text of documents, file names and texts, templates and the trash you can see. Hits carry path, kind, line, snippet and match count. path limits to a project or folder, kind to doc|file|template|trash."""
+    """Search titles and text of documents, file names and texts, templates and the trash you can see. Hits carry path, kind, count, the first matching line with its snippet and the others in more (up to 20 per file; 100 when path names one file). path limits to a project or folder, kind to doc|file|template|trash."""
     return await _run("search", path, lambda c, b: asyncio.to_thread(
         lambda: mcp_view.View(c, path, package, snapshot).search(path, query, kind) if package or snapshot else fs.find(c, query, path, kind)))
 
@@ -197,18 +200,18 @@ async def render(path: str, pages: str = "", scale: float = 1.0, package: str | 
 
 
 @mcp.tool(annotations=READ_ONLY)
-async def export(path: str, format: str = "pdf", pdf_standard: str = "none", pages: str = "", ppi: int = 0, package: str = "", snapshot: str = "") -> dict:
-    """Export a document as pdf, svg, png (several pages arrive as a zip), zip (sources), docx or tex (converted, the layout is approximate; issues lists what to check, code text = lost words with samples; tex with pictures arrives as a zip), or fetch any file/template. ppi 72-300 for png. Returns a download url valid for 5 minutes (curl it) and, when small, content_base64."""
+async def export(path: str, format: str = "pdf", pdf_standard: str = "none", pages: str = "", ppi: int = 0, package: str = "", snapshot: str = "", inline: bool = False) -> dict:
+    """Export a document as pdf, svg, png (several pages arrive as a zip), zip (sources), docx or tex (converted, the layout is approximate; issues lists what to check, code text = lost words with samples; tex with pictures arrives as a zip), or fetch any file/template. ppi 72-300 for png. Returns a download url valid for 5 minutes (curl it); inline=true adds content_base64 up to 128 KB."""
     async def call(c, b):
         view = await asyncio.to_thread(mcp_view.View, c, path, package, snapshot) if package or snapshot else None
-        return await mcp_render.export(c, path, b, format, pdf_standard, pages, ppi, view)
+        return await mcp_render.export(c, path, b, format, pdf_standard, pages, ppi, view, inline)
     return await _run("export", path, call)
 
 
 @mcp.tool()
-async def upload(path: str, package: str = "") -> dict:
-    """Get a one-time upload url for a file of up to 10 MB: curl -T <local-file> <url> writes it to path (document, file or template, new or existing; replaces it). Use this instead of content_base64 for anything big."""
-    return await _run("upload", path, lambda c, b: mcp_render.upload(c, path, b, package))
+async def upload(path: str, package: str = "", convert: Literal["", "docx", "md", "tex", "zip"] = "", main: str = "") -> dict:
+    """Get a one-time upload url for a file of up to 10 MB: curl -T <local-file> <url> writes it to path (document, file or template, new or existing; replaces it). Use this instead of content_base64 for anything big. convert=<type of the local file> imports a Word, Markdown or LaTeX file (or a ZIP with one and its files, up to 32 MB) as the new project path=/Title; main names the LaTeX document in a ZIP with several."""
+    return await _run("upload", path, lambda c, b: mcp_render.upload(c, path, b, package, convert, main))
 
 
 @mcp.tool()

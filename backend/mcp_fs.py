@@ -49,6 +49,9 @@ TPL, PROP, TRASH = ".templates", ".proposals", ".trash"
 FILE_NAME = re.compile(r"\.[A-Za-z][A-Za-z0-9]{0,7}$")  # a new path with a suffix is a file, without one a document
 LIST_MAX = 500
 SEARCH_MAX = 30
+LINES_MAX = 100  # matching lines of one search besides the first of each file
+LINES_PER_FILE = 20
+CLIP = 160  # characters shown of a long line
 CONTEXT = 2  # lines around an ambiguous anchor
 
 @dataclass
@@ -362,20 +365,21 @@ IMPORT = re.compile(r'#?(?:include|import|image|bibliography|csv|json|yaml|toml|
 def outline(node: dict, text: str, paths: set[str] | None = None) -> dict:
     """Headings, labels, lets and imports (with the project file they resolve to) of a document."""
     if paths is None:
-        con = db.connect()
+        con = db.connect()  # a template has no project: none of its references resolve
         try:
-            paths = {r[0] for r in con.execute("SELECT path FROM project_files WHERE project_id=?", (node["project_id"],))}
+            paths = {r[0] for r in con.execute("SELECT path FROM project_files WHERE project_id=?", (node.get("project_id", ""),))}
         finally:
             con.close()
+    folder = node["folder"] if "folder" in node else posixpath.dirname(node["name"])
     out: dict = {"headings": [], "labels": [], "lets": [], "imports": []}
     for n, line in enumerate(text.split("\n"), 1):
         if m := HEADING.match(line):
-            out["headings"].append({"line": n, "level": len(m[1]), "text": m[2].strip()})
+            out["headings"].append({"line": n, "level": len(m[1]), "text": re.sub(r"\s*<[\w:.-]+>\s*$", "", m[2]).strip()})
         out["labels"] += [{"line": n, "label": x} for x in LABEL.findall(line)]
         if m := LET.match(line):
             out["lets"].append({"line": n, "name": m[1]})
         for ref in IMPORT.findall(line):
-            hit = resources.resolve(node["folder"], ref)
+            hit = resources.resolve(folder, ref)
             to = f"/{node['pname']}/{hit}" if hit in paths else "package" if ref.startswith("@") else None
             out["imports"].append({"line": n, "ref": ref, "resolves_to": to})
     return out
@@ -412,7 +416,7 @@ def _window(text: str, offset: int, limit: int) -> tuple[str, int]:
     return "\n".join(sel), len(lines) - (1 if lines and lines[-1] == "" else 0)  # the newline that ends the last line starts no line
 
 
-def read(ctx: Ctx, path: str, offset: int = 1, limit: int = 0, want_outline: bool = False, snapshot: str = "", view=None):
+def read(ctx: Ctx, path: str, offset: int = 1, limit: int = 0, want_outline: bool | str = False, snapshot: str = "", view=None):
     if offset < 1 or limit < 0:
         raise err(400, "bad_request", "offset starts at 1, limit is 0 (all) or a line count")
     if view and snapshot:
@@ -446,18 +450,19 @@ def read(ctx: Ctx, path: str, offset: int = 1, limit: int = 0, want_outline: boo
     else:
         text = text_of(ctx, node)
     content, total = _window(text, offset, limit)
-    out = {"path": node["path"], "kind": kind, "version": version(text), "total_lines": total, "content": content}
+    out = {"path": node["path"], "kind": kind, "version": version(text), "total_lines": total}
+    if want_outline != "only":
+        out["content"] = content
+    if want_outline:
+        files = {p for p, n in view.nodes.items() if n["kind"] == "file"} if view else None
+        out["outline"] = outline(node, text, files)
     if view:
         out.update(view.meta)
         if kind in ("doc", "file") and "package" in view.meta:
             out["comments"] = open_comments(node, view.meta["package"])
-        if want_outline:
-            out["outline"] = outline(node, text, {p for p, n in view.nodes.items() if n["kind"] == "file"})
     elif kind == "doc" and not snapshot:
         out["live"] = sync.room_text(node["doc_id"]) is not None
         out["comments"] = open_comments(node)
-        if want_outline:
-            out["outline"] = outline(node, text)
     elif kind == "file" and node["role"] != "guest":
         out["comments"] = open_comments(node)
     return out, None
@@ -553,6 +558,40 @@ def _trash_entries(con, ctx: Ctx) -> list[dict]:
 
 # --- editing ----------------------------------------------------------------------------------
 
+def clip(line: str, at: int = 0, size: int = CLIP) -> str:
+    """The part of a long line around `at`."""
+    if len(line) <= size:
+        return line
+    start = max(0, min(at - size // 4, len(line) - size))
+    return "…" * (start > 0) + line[start:start + size] + "…" * (start + size < len(line))
+
+
+def _closest(old: str, text: str) -> dict:
+    """The line that was probably meant: the first quoted line the text does not have, compared by its words, or by its letters when it is short."""
+    quoted = [x.strip() for x in old.split("\n") if x.strip()]
+    if not quoted:
+        return {}
+    lines = text.split("\n")
+    wanted = next((x for x in quoted if x not in text), quoted[0])[:400]
+    words = set(re.findall(r"\w+", wanted.lower()))
+    shared = [len(words & set(re.findall(r"\w+", x.lower()))) for x in lines]
+    n = max(range(len(lines)), key=shared.__getitem__)
+    if not words or shared[n] < max(1, len(words) / 2):
+        near = difflib.get_close_matches(wanted, [x for x in lines if len(x) < 2 * len(wanted) + 20], n=1, cutoff=0.6)
+        if not near:
+            return {}
+        n = lines.index(near[0])
+    same = difflib.SequenceMatcher(None, wanted, lines[n], autojunk=False).find_longest_match()
+    return {"closest": {"line": n + 1, "text": clip(lines[n], max(0, same.b - same.a), max(CLIP, len(wanted) + 80))}}
+
+
+def _around(text: str, start: int) -> dict:
+    """An ambiguous match with the lines around it."""
+    lines, n = text.split("\n"), text.count("\n", 0, start)
+    col = start - (text.rfind("\n", 0, start) + 1)
+    return {"line": n + 1, "context": "\n".join(clip(lines[i], col if i == n else 0) for i in range(max(0, n - CONTEXT), min(len(lines), n + CONTEXT + 1)))}
+
+
 def apply_edits(text: str, edits: list[dict]) -> tuple[str, int]:
     """All edits match the text as it is now (none sees another's result). Returns (new text, replaced)."""
     spans = []
@@ -562,11 +601,9 @@ def apply_edits(text: str, edits: list[dict]) -> tuple[str, int]:
             raise err(400, "bad_request", "old must not be empty", hint="quote 2-3 lines around the change")
         starts = [m.start() for m in re.finditer(re.escape(old), text)]
         if not starts:
-            near = difflib.get_close_matches(old.strip().split("\n")[0], text.split("\n"), n=1, cutoff=0.6)
-            hit = {"closest": {"line": text.split("\n").index(near[0]) + 1, "text": near[0]}} if near else {}
-            raise err(409, "anchor_gone", "old was not found; read the document again", **hit)
+            raise err(409, "anchor_gone", "old was not found; read the document again", **_closest(old, text))
         if len(starts) > 1 and not e.get("all"):
-            cand = [{"line": text[:s].count("\n") + 1, "context": "\n".join(text.split("\n")[max(0, text[:s].count("\n") - CONTEXT):text[:s].count("\n") + CONTEXT + 1])} for s in starts[:5]]
+            cand = [_around(text, s) for s in starts[:5]]
             raise err(409, "anchor_ambiguous", f"old matches {len(starts)} times; add context or set all=true", candidates=cand)
         spans += [(s, s + len(old), new) for s in (starts if e.get("all") else starts[:1])]
     spans.sort()
@@ -1008,11 +1045,19 @@ async def delete(ctx: Ctx, path: str, package: str = "") -> dict:
 
 # --- search -----------------------------------------------------------------------------------
 
-def _hit(text: str, q: str) -> tuple[int, str]:
-    i = text.lower().find(q.lower())
-    if i < 0:
-        return 0, ""
-    return text[:i].count("\n") + 1, text.split("\n")[text[:i].count("\n")].strip()[:160]
+def matching_lines(text: str, q: str) -> list[dict]:
+    q = q.lower()
+    return [{"line": n, "snippet": clip(line.strip(), max(0, line.strip().lower().find(q)))} for n, line in enumerate(text.split("\n"), 1) if q in line.lower()]
+
+
+def limit_lines(hits: list[dict]) -> list[dict]:
+    """Every hit keeps its first line; the others share one limit, so that a common word does not fill the answer."""
+    room = LINES_MAX
+    for h in hits:
+        if more := h.pop("more", [])[:min(room, LINES_PER_FILE if len(hits) > 1 else LINES_MAX)]:
+            h["more"] = more
+            room -= len(more)
+    return hits
 
 
 def find(ctx: Ctx, query: str, path: str = "/", kind: str = "") -> dict:
@@ -1053,9 +1098,9 @@ def find(ctx: Ctx, query: str, path: str = "/", kind: str = "") -> dict:
                 p, text, k = f"/{TRASH}/{e.get('doc_id') or e.get('id')}", "", "trash"
             if not p:
                 continue
-            line, snippet = _hit(text, q)
+            found = matching_lines(text, q)
             seen.add(p)
-            hits.append({"path": p, "kind": k, "count": e["count"], "line": line, "snippet": snippet})
+            hits.append({"path": p, "kind": k, "count": e["count"], **(found[0] if found else {"line": 0, "snippet": ""}), "more": found[1:]})
         for pid, pname in names.items():
             allowed = project_files.visible(con, pid, ctx.user)
             for f in project_files.listing(con, pid):
@@ -1073,4 +1118,4 @@ def find(ctx: Ctx, query: str, path: str = "/", kind: str = "") -> dict:
         hits = [h for h in hits if h["kind"] not in ("template", "trash")]
     hits = [h for h in hits if (not prefix or h["path"] == prefix or h["path"].startswith(prefix + "/")) and (not kind or h["kind"] == kind)]
     hits.sort(key=lambda h: -h["count"])
-    return {"query": q, "hits": hits[:SEARCH_MAX], "total": len(hits)}
+    return {"query": q, "hits": limit_lines(hits[:SEARCH_MAX]), "total": len(hits)}
