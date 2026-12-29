@@ -50,7 +50,6 @@ def test_tree_lists_documents_and_nested_files_and_opens_them_as_tabs(page):
     page.locator('#wsFiles [data-package-key="file::Chapters/part.typ"]').click()
     expect(page.locator("#tabs button.tab[aria-selected=true]")).to_have_attribute("title", "/Chapters/part.typ")
     expect(page.locator("#cm .cm-content")).to_have_text("Part text")
-    expect(page.locator("#pvFor")).to_have_text("Preview: Intro.typ")
     page.click("#cm .cm-content")
     page.keyboard.press("End")
     page.keyboard.type(" edited")

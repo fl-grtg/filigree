@@ -948,7 +948,7 @@ function leaveDoc() { // reset sync/peers/threads/media (openTpl/openDoc/del)
   scrollRestore = null
   stashMain(); mainEdited = false // the room dies with its provider; openDoc offers the draft
   if (window.suggestionDraft && !stopSuggestionDraft(false)) stopSuggestionDraft()
-  ++renderN; ++tabSeq; clearTimeout(renderT); window.__pvQueued = false; clearTimeout(syncT); syncT = 0
+  pvReadyDoc = ''; ++renderN; ++tabSeq; clearTimeout(renderT); window.__pvQueued = false; clearTimeout(syncT); syncT = 0
   pvObs?.disconnect(); pvObs = null; pvSlots = []; pvTexts = []; pvTextDone = []; pvPageSize = null; pvLinks = []; pvOutline = []; pvOutlineGen = -1; pvPageLabels = null // old PDF layer must never badge/link the next doc
   paperShown(0, null)
   if (window.Present?.isOn()) window.Present.exit()
@@ -1171,6 +1171,54 @@ function paintCrumb() { // header shows only the name; the crumb remains just fo
   c.textContent = openedTrashed ? t('docs.trashSec') : ''
   c.title = openedTrashed ? t('docs.clickRestore') : ''; c.onclick = openedTrashed ? restoreOpen : null; c.classList.toggle('restore', openedTrashed)
 }
+let screenHold = null, pvReadyDoc = ''
+const mainKeep = new Map() // see holdScreen; cursor of the documents left in this project
+function holdScreen() { // the next document needs a moment: keep the old picture up instead of an empty editor and a spinner
+  const until = Date.now() + 1000
+  if (screenHold) { screenHold.until = until; return } // still loading the previous one: its picture stays
+  const parts = [], cover = (box, node) => {
+    const r = box.getBoundingClientRect(), pr = box.offsetParent.getBoundingClientRect()
+    node.className = 'screenHold'; node.inert = true; node.setAttribute('aria-hidden', 'true')
+    Object.assign(node.style, { left: r.left - pr.left + 'px', top: r.top - pr.top + 'px', width: box.clientWidth + 'px', height: box.clientHeight + 'px' })
+    box.after(node)
+    return node
+  }
+  const ed = $('cm'), pv = $('preview')
+  if (ed.clientHeight && ed.offsetParent) {
+    const node = cover(ed, el('div')), copy = cm.dom.cloneNode(true), css = getComputedStyle(ed)
+    node.style.background = 'var(--editor)'; node.style.padding = css.padding; node.style.boxSizing = 'border-box'
+    copy.style.height = '100%'
+    for (const x of copy.querySelectorAll('.cm-tooltip')) x.remove()
+    copy.querySelector('.cm-content')?.removeAttribute('contenteditable')
+    node.append(copy)
+    const sc = copy.querySelector('.cm-scroller')
+    if (sc) { sc.scrollTop = cm.scrollDOM.scrollTop; sc.scrollLeft = cm.scrollDOM.scrollLeft }
+    parts.push({ node, ready: () => synced && (!scrollRestore || scrollRestore.edApplied || window.changeSession || window.suggestionDraft) })
+  }
+  if (pv.ownerDocument === document && pv.clientHeight && pv.offsetParent && pv.querySelector('.pvPage[data-done]')) {
+    const node = cover(pv, el('div')), pr = pv.getBoundingClientRect()
+    node.style.background = getComputedStyle(pv).backgroundColor
+    for (const page of pv.querySelectorAll('.pvPage')) {
+      const r = page.getBoundingClientRect(), from = page.querySelector('canvas')
+      if (r.bottom < pr.top || r.top > pr.bottom || !from) continue
+      const css = getComputedStyle(page), copy = el('canvas')
+      copy.width = from.width; copy.height = from.height
+      copy.getContext('2d').drawImage(from, 0, 0)
+      Object.assign(copy.style, { position: 'absolute', left: r.left - pr.left + 'px', top: r.top - pr.top + 'px', width: r.width + 'px', height: r.height + 'px', background: css.backgroundColor, boxShadow: css.boxShadow, borderRadius: css.borderRadius })
+      node.append(copy)
+    }
+    parts.push({ node, ready: () => pvReadyDoc === docId })
+  }
+  const hold = screenHold = { until, outline: true }
+  const step = () => {
+    const late = Date.now() > hold.until || !docId || !!tplName
+    if (hold.outline && (late || !openingDoc && synced)) { hold.outline = false; paintOutline() }
+    for (const part of [...parts]) if (late || !openingDoc && part.ready()) { part.node.remove(); parts.splice(parts.indexOf(part), 1) }
+    if (parts.length || hold.outline) requestAnimationFrame(step)
+    else screenHold = null
+  }
+  requestAnimationFrame(step)
+}
 async function openDoc(id, opts) {
   if (window.suggestionDraft && !await leaveSuggestionDraft()) return
   const n = ++openN, tabAt = tabSeq
@@ -1185,7 +1233,15 @@ async function openDoc(id, opts) {
     if (docId === id && tabSeq !== tabAt) return // a tab clicked meanwhile wins over reopening the shown document
     if (tplDirty || tabDirty || !stashRooms()) return // input while loading: keep the unsaved buffer
     autoCloseDrawer()
+    const near = docId && docProject && docProject === d.project_id && !d.trashed && !openedTrashed && !tplName, kept = []
+    if (near) { // another tab of the same project
+      if (!window.changeSession && !window.suggestionDraft) tabSaveState(activeFile)
+      for (const [k, s] of tabState) if (k && !k.startsWith('@')) kept.push([k, { ...s, pv: null }]) // the files stay in reach, their preview is another one
+      mainKeep.set(docId, tabState.get(''))
+      if (id !== docId) holdScreen()
+    } else mainKeep.clear()
     leaveDoc()
+    for (const [k, s] of kept) tabState.set(k, s)
     if (mobileLayout.matches) setView('editor')
     else if (tplName) setView('split')
     if (!opts?.keepMenu) hidePops()

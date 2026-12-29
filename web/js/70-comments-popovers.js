@@ -402,7 +402,7 @@ function queuePaintOutline() {
 }
 function paintOutline() { // collect = lines, click jumps to line; page badge from the PDF outline
   const box = $('ol')
-  if (!box) return
+  if (!box || screenHold?.outline) return // the next document is still loading: no empty outline in between
   const searching = searchOn()
   if (searching && !searchFilters.outline) { olLastSig = ''; box.replaceChildren(); return } // area filtered out
   if (!docId || tplName) { // modules have no source outline: still explain an empty search result

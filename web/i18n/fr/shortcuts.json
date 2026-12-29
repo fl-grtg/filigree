@@ -61,6 +61,7 @@
   "nativeHint": "Les commandes copier, coller, annuler ou tout sélectionner risquent de ne plus fonctionner.",
   "nativeWarn": "Remplace un raccourci d’édition standard.",
   "newProject": "Nouveau projet",
+  "lastTab": "Dernier onglet utilisé",
   "nextTab": "Onglet de fichier suivant",
   "openHelp": "Afficher les raccourcis clavier",
   "presentation": "Présentation",

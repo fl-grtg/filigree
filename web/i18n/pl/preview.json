@@ -7,7 +7,6 @@
   "errBadgeStatic": "Pokaż błędy",
   "errRow": "Wiersz {line}{col}",
   "fileLoadFailed": "Nie udało się wczytać pliku {name} (HTTP {status}).",
-  "forDoc": "Podgląd: {title}",
   "lineRef": "wiersz {line}{col}",
   "lineSuffix": " · wiersz {line}{col}",
   "linkPage": "Przejdź do strony {n}",

@@ -82,8 +82,8 @@ body.present #preview:focus-visible { outline: none; }
 body.present-switch aside, body.present-switch .sbSlot, body.present-switch .sbPanel, body.present-switch .sbRail, body.present-switch #wsSide,
 body.present-switch #leftCol, body.present-switch #rightCol, body.present-switch #preview,
 body.present-switch .pvPage { transition: none !important; }
-#pvFor { flex: none; height: 0; padding: 0 14px; font-size: 12px; line-height: 17px; color: var(--sub); background: var(--card); border-bottom: 1px solid transparent; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transition: height .16s ease, padding .16s ease, opacity .12s ease, border-color .16s ease; }
-#pvFor.on { height: 28px; padding: 5px 14px; border-bottom-color: var(--line); opacity: 1; }
+/* The old document stays in the picture until the next one is there (holdScreen in 60-docs.js) */
+.screenHold { position: absolute; z-index: 5; overflow: hidden; }
 
 /* Printed text: selection and comment marks (js/features/paper-select.js, paper-comments.js) */
 .pvPage { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }

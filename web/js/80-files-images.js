@@ -101,6 +101,7 @@ function projectTabEntry(key) {
 // Entries are stored with stable keys ('d:<doc>', 'f:<path>') per project, in this browser only.
 const OPEN_TABS_KEY = 'typst-open-tabs'
 let openTabs = [], openTabsScope = '', tabPrev = ''
+let tabRecent = [], tabWalk = null, tabGoal = '', tabGoing = false // last used first; tabWalk: where the last-tab shortcut stands while its modifier is held
 const tabScope = () => docProject || (docId ? 'doc:' + docId : '')
 function tabAbs(k) { // key relative to the open document -> stable key
   if (!k) return 'd:' + docId
@@ -126,7 +127,7 @@ function tabStoreSave() {
 function tabEnsureOpen() { // scope switch loads that project's tabs; the active tab is always open (next to the previous one)
   const scope = tabScope()
   if (scope !== openTabsScope) {
-    openTabsScope = scope; tabPrev = ''
+    openTabsScope = scope; tabPrev = ''; tabRecent = []; tabWalk = null
     const stored = tabStoreRead()[scope]
     openTabs = Array.isArray(stored) ? stored.filter(x => typeof x === 'string') : []
   }
@@ -136,13 +137,15 @@ function tabEnsureOpen() { // scope switch loads that project's tabs; the active
     openTabs.splice(at < 0 ? openTabs.length : at + 1, 0, cur)
     tabStoreSave()
   }
+  if (cur !== tabPrev && !tabWalk && (!tabGoal || cur === tabGoal)) tabUsed(cur) // a tab only passed on the way does not count
   tabPrev = cur
 }
+const tabUsed = a => { tabRecent = [a, ...tabRecent.filter(x => x !== a)] }
 function tabRemap(scope, fn) { // renamed or moved entries keep their tab: rewrite the stored keys (memory too when it is the open project)
   const all = tabStoreRead(), list = (scope === openTabsScope ? openTabs : all[scope]) || []
   const next = list.map(fn)
   if (next.some((a, i) => a !== list[i])) {
-    if (scope === openTabsScope) openTabs = next
+    if (scope === openTabsScope) { openTabs = next; tabRecent = tabRecent.map(fn); tabPrev = fn(tabPrev) }
     all[scope] = next
     try { localStorage.setItem(OPEN_TABS_KEY, JSON.stringify(all)) } catch (e) {}
     tabSig = ''
@@ -299,10 +302,6 @@ function paintTabs(revealActive = true) {
   else bar.scrollLeft = scrollLeft
   if (fk !== null) for (const b of bar.querySelectorAll('button.tab')) if (b.dataset.k === fk) { b.focus(); break } // focus was inside: same tab keeps it
 }
-function focusTab(k) { // after keyboard/proxy switches: selection and focus move together
-  const tabs = [...$('tabs').querySelectorAll('button.tab')], b = tabs.find(x => x.dataset.k === k)
-  if (b) { tabs.forEach(x => { x.tabIndex = x === b ? 0 : -1 }); b.focus() }
-}
 $('tabs').addEventListener('keydown', e => { // roving focus: arrows, Home/End move between tabs, Enter/Space activates (native), Delete removes a file
   const tabs = [...$('tabs').querySelectorAll('button.tab')], i = tabs.indexOf(document.activeElement)
   if (i < 0) return
@@ -315,21 +314,60 @@ $('tabs').addEventListener('keydown', e => { // roving focus: arrows, Home/End m
   const n = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length
   tabs.forEach((b, j) => { b.tabIndex = j === n ? 0 : -1 }); tabs[n].focus()
 })
+function tabRow() { // the tabs one can see, as stable keys, and the one on screen (or on its way there)
+  const items = tabItems(), pair = k => { const tab = bibFace(k)?.tab; return tab && items.includes(tab) ? tab : k } // a source and its paper share one tab
+  return { list: [...new Set(items.map(pair))].map(tabAbs), cur: tabGoal || tabAbs(pair(activeFile)) }
+}
+async function tabGo(a) { // one switch at a time: quick presses skip the tabs in between
+  tabGoal = a
+  if (tabGoing) return
+  tabGoing = true
+  try {
+    for (let goal = ''; goal !== tabGoal;) if (!await switchTab(tabRel(goal = tabGoal)) && goal === tabGoal) return
+    if (!mobileLayout.matches && cm.dom.getClientRects().length) cm.focus() // one goes on typing; the tab gets no focus ring
+  } catch (e) { toast(e.message) } finally { tabGoing = false; tabGoal = '' }
+}
 async function cycleTab(d) {
   if (!docId || tplName || openedTrashed) return
-  const items = tabItems(), i = items.indexOf(activeFile)
-  const nk = items[(i + d + items.length) % items.length]
-  if (await switchTab(nk)) focusTab(activeFile)
+  const { list, cur } = tabRow()
+  return tabGo(list[(list.indexOf(cur) + d + list.length) % list.length])
 }
+function recentTab(held) { // like the browser: one press goes back to the last tab, more presses with the modifier held go on from there along the bar
+  if (!docId || tplName || openedTrashed) return
+  if (!tabWalk) {
+    const { list, cur } = tabRow()
+    const last = tabRecent.find(a => a !== cur && list.includes(a))
+    tabWalk = { list, at: last ? list.indexOf(last) : (list.indexOf(cur) + 1) % list.length }
+  } else tabWalk.at = (tabWalk.at + 1) % tabWalk.list.length
+  const done = tabGo(tabWalk.list[tabWalk.at])
+  if (!held) endTabWalk()
+  return done
+}
+function endTabWalk() { // modifier released: the tab one stopped at is the last used now
+  if (!tabWalk) return
+  const { list, at } = tabWalk
+  tabWalk = null
+  tabUsed(list[at])
+}
+addEventListener('keyup', e => { if (!e.ctrlKey && !e.altKey && !e.metaKey) endTabWalk() }, true)
+addEventListener('blur', endTabWalk)
 const tabRoom = k => k ? liveTab(k) ? fileLive : null : ytext && { ydoc, ytext }
-function tabSaveState(k) { try { const s = cm.state.selection.main, room = tabRoom(k); tabState.set(k, { a: s.anchor, h: s.head, top: cm.scrollDOM.scrollTop, text: cm.state.doc, rel: room && room.ytext.length === cm.state.doc.length ? relPos(s.head, room.ytext) : null }) } catch (e) {} }
+function tabSaveState(k) { try { const s = cm.state.selection.main, room = tabRoom(k); tabState.set(k, { a: s.anchor, h: s.head, top: cm.scrollDOM.scrollTop, snap: cm.scrollSnapshot(), pv: $('preview').clientHeight ? pvAnchorRead($('preview')) : null, text: cm.state.doc, rel: room && room.ytext.length === cm.state.doc.length ? relPos(s.head, room.ytext) : null }) } catch (e) {} }
 function tabRestoreState(k) {
   const s = tabState.get(k), n = cm.state.doc.length
   if (!s) { cm.scrollDOM.scrollTop = 0; pvSelfWrite(cm.scrollDOM); return }
   const room = tabRoom(k), at = s.rel && room ? absPos(s.rel, room.ydoc) : null // co-authors kept writing above the cursor meanwhile
   const moved = (at ?? (s.text.eq(cm.state.doc) ? s.h : diffMap(s.text.toString(), getT())(s.h))) - s.h
-  cm.dispatch({ selection: { anchor: Math.max(0, Math.min(s.a + moved, n)), head: Math.max(0, Math.min(s.h + moved, n)) } })
-  requestAnimationFrame(() => { cm.scrollDOM.scrollTop = s.top; pvSelfWrite(cm.scrollDOM) })
+  const same = s.text.eq(cm.state.doc) // the snapshot names a line: a pixel offset is a guess until every line above was measured
+  cm.dispatch({ selection: { anchor: Math.max(0, Math.min(s.a + moved, n)), head: Math.max(0, Math.min(s.h + moved, n)) }, effects: same && s.snap ? s.snap : [] })
+  const seq = tabSeq
+  if (s.pv && followAll) cancelSyncPv() // the preview goes back to what was on screen, not to the cursor
+  requestAnimationFrame(() => {
+    if (seq !== tabSeq) return
+    if (!same || !s.snap) cm.scrollDOM.scrollTop = s.top
+    pvSelfWrite(cm.scrollDOM)
+    if (s.pv && followAll) { const pv = $('preview'); smoothStop(pv); pvAnchorBack(pv, s.pv) }
+  })
 }
 async function switchTab(name, nosave, preserveView = false) { // true = switched, false = blocked/stale (caller keeps focus where it is)
   if (window.suggestionDraft && !await leaveSuggestionDraft()) return false
@@ -685,9 +723,6 @@ function updateFileView() {
   if (file) { clearTimeout(renderT); window.__pvQueued = false; ++renderN }
   $('viewSeg').style.display = file || !docId ? 'none' : ''
   $('pvTools').style.display = file || !docId ? 'none' : ''
-  const pvFor = $('pvFor')
-  pvFor.classList.toggle('on', tab); pvFor.setAttribute('aria-hidden', String(!tab))
-  if (tab) pvFor.textContent = t('preview.forDoc', { title: (docTitle || $('title').textContent).replace(/\.typ$/i, '') + '.typ' })
   const filename = tplName || (activeFile ? tabName(activeFile) : (docTitle || 'document').replace(/\.typ$/i, '') + '.typ')
   const extension = fileExt(filename)
   const source = tab && isSourceTab(activeFile)

@@ -140,7 +140,7 @@ const navIcons = {
   definition: svgI('<path d="M2 13V8a3 3 0 0 1 3-3h8M10 2l3 3-3 3"/>'),
   citations: welcomeIcon(wIco('book')),
   rename: ICO_EDIT, edit: ICO_EDIT, document: welcomeIcon(wIco('doc')),
-  prevTab: ICO_PREV, nextTab: ICO_NEXT, undo: ICO_UNDO, newProject: ICO_PLUS,
+  prevTab: ICO_PREV, nextTab: ICO_NEXT, lastTab: ICO_UNDO, undo: ICO_UNDO, newProject: ICO_PLUS,
   replace: svgI('<path d="M2 5h12l-3-3M14 11H2l3 3"/>'),
   editor: svgI(TOOL_ICONS.source), view: svgI('<rect x="2" y="3" width="12" height="10" rx="2"/><path d="M8 3v10"/>'),
   preview: svgI('<path d="M1 8Q8 -2 15 8Q8 18 1 8z"/><circle cx="8" cy="8" r="2"/>'),
