@@ -31,7 +31,7 @@
   "csvPasteLarge": "Te veel cellen om te plakken. Splits ze op in kleinere blokken.",
   "tablePasteLarge": "Te veel cellen voor een tabel. Als tekst geplakt.",
   "citeLibrary": "Citeren uit bibliotheek",
-  "citation": "Bronverwijzing",
+  "citation": "Bronverwijzing", "noLabels": "Er is nog niets om naar te verwijzen. Zet een label achter een kop of figuur, bijvoorbeeld <intro>.",
   "source": "Bron",
   "entries": "Items",
   "newEntry": "Nieuw item",

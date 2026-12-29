@@ -10,6 +10,10 @@ The editor shows the Typst source on one side and the compiled PDF on the other.
 
 Use Ctrl+Space for suggestions, including imported functions and their named arguments. Signature help appears inside a call. Escape dismisses the suggestions and signature help.
 
+Tab accepts a suggestion. Enter accepts it too once you have typed two letters of the word or chosen an entry with the arrow keys. If the word is already complete, or in a formula, Enter starts a new line.
+
+The **Insert** menu and quick search write the code for a table, a figure with a caption, a footnote or a cross-reference. Tab goes to the next field. Tables and figures get a label such as `<tab-1>`, which **Insert cross-reference** then offers together with your other labels and sources.
+
 - Ctrl+Shift+O lists symbols in the current document; Alt+Shift+Y searches the project.
 - Alt+F12 jumps to a definition. Alt+Shift+F12 lists references.
 - F2 previews a rename. Label lookup follows static `#include` paths. Check the proposed edits before applying them: the editor cannot resolve arbitrary generated Typst code.

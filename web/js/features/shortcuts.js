@@ -154,6 +154,7 @@ const SC_FIXED = [
   { id: 'findEnterNext', cat: 'edit', label: 'shortcuts.findNextField', combo: 'enter' },
   { id: 'findEnterPrev', cat: 'edit', label: 'shortcuts.findPrevField', combo: 'shift+enter' },
   { id: 'accept', cat: 'editor', label: 'shortcuts.accept', combo: 'tab' },
+  { id: 'acceptEnter', cat: 'editor', label: 'shortcuts.acceptEnter', combo: 'enter' },
   { id: 'dedent', cat: 'editor', label: 'shortcuts.dedent', combo: 'shift+tab' },
   { id: 'undo', cat: 'editor', label: 'shortcuts.undo', combo: 'mod+z' },
   { id: 'redo', cat: 'editor', label: 'shortcuts.redo', combo: SC_MAC ? 'mod+shift+z' : 'mod+y' },
@@ -592,6 +593,7 @@ function finishPendingTab(u) {
   })
 }
 function scAccept() {
+  if (completionChosen(cm.state)) return acceptCompletion(cm)
   if (nextSnippetField(cm)) return true
   const m = cm.state.selection.main
   if (!m.empty) return indentMore(cm)

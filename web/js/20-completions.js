@@ -1038,7 +1038,7 @@ const afterTypstGroup = CMV.indentService.of((context, pos) => {
 })
 const [builtinComplete] = CMV.EditorState.create({ extensions: typstSupport.language }).languageDataAt('autocomplete', 0)
 const typstCompletion = CMV.autocompletion({ override: [ctx => typstComplete(ctx), ctx => typstUnshadow(ctx, builtinComplete(ctx))].map(source =>
-  ctx => !ctx.explicit && afterPositionalComma(ctx.state, ctx.pos) ? null : source(ctx)
+  ctx => !ctx.explicit && (afterPositionalComma(ctx.state, ctx.pos) || completionQuiet(ctx.state, ctx.pos)) ? null : source(ctx)
 ) })
 // The bundled delayed linter replaces all compiler diagnostics, including warnings.
 const projectTypst = [typstSupport.language, typstCompletion, afterTypstGroup, replaceReference, ...typstSupport.support.filter(ext => ext !== CMV.typstLezerLinter)]
