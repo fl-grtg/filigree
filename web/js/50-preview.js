@@ -1543,7 +1543,9 @@ function pvOlPrefix(pdfTitle, srcTitle) { // numbering Typst put in front of a b
   if (words.length < want.length) return null
   const at = words.length - want.length
   for (let i = 0; i < want.length; i++) if (words[at + i].w !== want[i]) return null
-  return at ? pdf.slice(0, words[at].at).replace(/\s+/g, ' ').trim() : ''
+  const num = at ? pdf.slice(0, words[at].at).replace(/\s+/g, ' ').trim() : ''
+  const last = num.split(' ').pop() // must end like a counter ("2", "C.A.", "(b)", "Appendix A"), else "Preliminary Results" would pass for a numbered "Results"
+  return !num || /\p{N}|^[([]?(?:\p{L}|[ivxlcdm]+|(?:\p{L}\.)+\p{L}?)[.):\]、]*$/iu.test(last) ? num : null
 }
 function pvPageLabel(pi) { // printed label of a physical page (0-based): '' when Typst gave the page no number, the counted page when the PDF carries no labels at all
   return Array.isArray(pvPageLabels) ? pvPageLabels[pi] || '' : String(pi + 1)

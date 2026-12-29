@@ -155,6 +155,10 @@ test('outline numbering comes from the bookmark, whatever pattern Typst applied'
   assert.equal(c.pvOlPrefix(c.pvOutline[3].title, 'Methods'), 'Chapter 2')
   assert.equal(c.pvOlPrefix(c.pvOutline[4].title, 'A Brief History'), '') // a title's own leading word is not numbering
   assert.equal(c.pvOlPrefix('1 2024 Results', '2024 Results'), '1')
+  assert.equal(c.pvOlPrefix('2 Preliminary Results', 'Results'), null) // another heading that only ends the same
+  assert.equal(c.pvOlPrefix('A Brief History', 'History'), null)
+  assert.equal(c.pvOlPrefix('Appendix B Data', 'Data'), 'Appendix B')
+  assert.equal(c.pvOlPrefix('(iv) Data', 'Data'), '(iv)')
   assert.equal(c.pvOlPrefix('Plain', 'Other'), null)
   assert.equal(c.pvOlMatch('One', 2), 2) // Greek numbering matches only by the title suffix
   assert.equal(c.pvOlMatch('Methods', 3), 3)
