@@ -120,3 +120,16 @@ def test_phone_menu_and_view_switch_stay_on_screen(browser, base_url):
         page.locator("#menuMore").tap()
         expect(page.locator("#menu .sheetHeader")).to_be_in_viewport(ratio=1)
         page.wait_for_function("() => { const r = document.querySelector('#menu').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 1 }")
+
+
+def test_round_shapes_stay_round_and_the_editor_gap_scales(page):
+    page.set_viewport_size({"width": 1280, "height": 720})
+    _open(page, "e2e_size_round", 125)
+    page.wait_for_function("getComputedStyle(document.querySelector('#cm .cm-content')).paddingTop === '15px'")
+    open_settings(page).locator('.setNavItem[data-category="editor"]').click()
+    expect(page.locator("#setPop .settingSwitch:visible").first).to_be_visible()
+    # 14 px at 125 % are 17.5: a knob that is not a whole number of pixels paints oval
+    page.wait_for_function("""() => {
+      const knob = [...document.querySelectorAll('#setPop .settingSwitch')].find(e => e.offsetWidth), size = knob && getComputedStyle(knob, '::before')
+      return size?.width === '18px' && size.height === '18px'
+    }""")
