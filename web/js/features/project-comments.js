@@ -37,12 +37,10 @@ async function loadProjectComments() {
   try {
     const { comments } = await api('GET', `/api/projects/${id}/comments`)
     if (id !== reviewProject || seq !== reviewSeq) return
-    // Decided suggestions no longer have an editor card to jump to.
-    const live = comments.filter(c => !c.suggestion_status || c.suggestion_status === 'pending')
-    const signature = JSON.stringify(live)
+    const signature = JSON.stringify(comments)
     if (signature === reviewSignature) return
     reviewSignature = signature
-    reviewThreads = live
+    reviewThreads = comments
     paintProjectComments()
   } catch (e) {
     if (id !== reviewProject || seq !== reviewSeq) return
@@ -301,16 +299,16 @@ function reviewRow(th) {
   const row = el('div', 'cRow' + (th.resolved ? ' is-done' : ''))
   row.dataset.thread = th.id
   const main = el('div', 'cRowMain'), body = el('div', 'cRowT'), sub = el('div', 'cRowSub'), name = commentAuthor(th)
+  if (th.suggestion_status) body.append(suggestionLine(th), th.text ? ' ' : '')
   if (th.text) appendMentionNodes(body, th.text, false)
-  else if (th.suggestion_status) body.textContent = t('comments.suggestionpending')
   // The words lead; who, where and when stay one quiet line. The own name is left out: the avatar says it.
   sub.append(el('span', 'cRowLn', [th.username !== user || th.author ? name : '', t('comments.lineHead', { n: th.anchor }), ago(th.created_at)].filter(Boolean).join(' · ')))
   if (th.personal.mentions) sub.append(el('span', 'reviewAt', '@'))
-  if (th.resolved || th.suggestion_status) {
+  if (th.resolved) {
     const mark = el('span', 'reviewMark')
-    if (th.suggestion_status) mark.classList.add('suggestion')
-    mark.innerHTML = th.resolved ? ICO_CHECK : ICO_EDIT
-    mark.title = th.resolved ? t('comments.resolved') : t('comments.suggestionpending')
+    mark.innerHTML = ICO_CHECK
+    mark.title = { accepted: t('comments.suggestionaccepted'), rejected: t('comments.suggestionrejected') }[th.suggestion_status] || t('comments.resolved')
+    if (th.suggestion_status === 'rejected') mark.innerHTML = ICO_X
     sub.append(mark)
   }
   const rc = (th.replies || []).length

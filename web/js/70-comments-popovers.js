@@ -966,6 +966,33 @@ function commentField({ id, placeholder, ariaLabel, draft = false, value = '', m
   commentTooLong(inp)
   return inp
 }
+function editInPlace(body, value, save) { // the words turn into a field where they stand; Enter saves, Escape leaves them as they were
+  if (!body?.isConnected) return
+  const inp = commentField({ id: 'commentEdit', placeholder: t('comments.editHead'), ariaLabel: t('comments.editHead'), value })
+  const box = el('div', 'commentEdit'), acts = el('div', 'sugActs'), ok = el('button', 'sugAccept', t('common.save')), no = el('button', 'sugReject', t('common.cancel'))
+  const close = () => { box.replaceWith(body); if (popAnchor != null) movePop() }
+  ok.onclick = async () => {
+    inp.commitMentions?.()
+    const next = inp.value.trim()
+    if (!next || commentTooLong(inp)) return
+    const old = [...body.childNodes]
+    if (next !== value) { body.replaceChildren(); appendMentionNodes(body, next, false) }
+    close() // before the answer: an open field would keep the card from being painted again
+    if (next === value) return
+    try { await save(next) } catch (e) { toast(e.message); body.replaceChildren(...old); editInPlace(body, value, save); const again = document.getElementById('commentEdit'); if (again) again.value = next }
+  }
+  no.onclick = close
+  box.onclick = e => e.stopPropagation() // the button is gone by then, which would count as a click beside the card
+  inp.onkeydown = e => {
+    if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); ok.onclick() }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close() }
+  }
+  acts.append(ok, no); box.append(inp, inp._limitNote, acts)
+  document.getElementById('commentEdit')?.closest('.commentEdit').querySelector('.sugReject').click() // one at a time
+  body.replaceWith(box)
+  if (popAnchor != null) movePop()
+  inp.focus(); getSelection().selectAllChildren(inp); getSelection().collapseToEnd()
+}
 function commentProposal() { // the session that collects comment changes: a draft, or the author's own open proposal
   const s = window.changeSession
   return s && !s.original && (!s.package || s.package.author === user && s.package.open) ? s : null
@@ -1062,10 +1089,10 @@ function threadCard(th) {
   }
   if (own.username === user && (mayAct(own) || own.package_id === 'draft' && !roC) && !own._proposedDelete) { // only author edits (owner deletes)
     const ed = icoBtn('ib', ICO_EDIT); ed.title = t('comments.edit'); ed.setAttribute('aria-label', ed.title)
-    ed.onclick = async () => {
-      const v = await ask(t('comments.editHead'), { value: own.text, maxLen: 2000, mentions: true })
-      if (!current() || v === null || !v.trim()) return
-      saveCommentChange(proposal, doc, own, v).then(fresh).catch(e => toast(e.message))
+    ed.onclick = () => {
+      let body = d.querySelector(':scope > .tx, :scope > .suggestionCard > .tx')
+      if (!body) d.querySelector('.suggestionCard')?.insertBefore(body = richText(''), d.querySelector('.sugActs'))
+      if (body) editInPlace(body, own.text, v => current() && saveCommentChange(proposal, doc, own, v).then(fresh))
     }
     acts.appendChild(ed)
   }
@@ -1120,10 +1147,7 @@ function threadCard(th) {
     const rOwn = live(r)
     if ((mayAct(rOwn) || r.package_id === 'draft' && !roC) && r.username === user && !rOwn._proposedDelete) {
       const red = icoBtn('ib', ICO_EDIT); red.title = t('comments.edit'); red.setAttribute('aria-label', red.title)
-      red.onclick = async () => {
-        const v = await ask(t('comments.editHead'), { value: rOwn.text, maxLen: 2000, mentions: true })
-        if (current() && v !== null && v.trim()) saveCommentChange(proposal, doc, rOwn, v).then(fresh).catch(e => toast(e.message))
-      }
+      red.onclick = () => editInPlace(rd.querySelector('.tx'), rOwn.text, v => current() && saveCommentChange(proposal, doc, rOwn, v).then(fresh))
       rActs.appendChild(red)
     }
     if (!roC && r._proposedEdit && mayWithdraw(r)) rActs.appendChild(keepButton(session, doc, r, fresh))
@@ -1241,7 +1265,7 @@ function renderCommentsList() {
   const top = el('div', 'sTop')
   const authors = [...new Set(visible.map(commentAuthor))].sort((a, b) => a.localeCompare(b))
   if (cListAuthor && !authors.includes(cListAuthor)) cListAuthor = ''
-  top.append(el('b', null, t('comments.listTitle')))
+  p.setAttribute('aria-label', t('comments.listTitle')) // the tabs are the title row
   if (authors.length > 1) {
     const sel = el('select', 'cAuth'); sel.setAttribute('aria-label', t('comments.allAuthors'))
     const allOpt = el('option', null, t('comments.allAuthors')); allOpt.value = ''; sel.appendChild(allOpt)
@@ -1252,7 +1276,6 @@ function renderCommentsList() {
   }
   const close = icoBtn(null, ICO_X); close.title = t('common.close'); close.setAttribute('aria-label', close.title)
   close.onclick = e => { e.stopPropagation(); hidePops() }
-  top.appendChild(close); p.appendChild(top)
   const openN = visible.filter(x => !x.resolved).length, resN = visible.length - openN
   const tabs = el('div', 'cTabs')
   ;[['open', t('comments.filterOpen'), openN], ['resolved', t('comments.filterResolved'), resN], ['all', t('comments.filterAll'), visible.length]].forEach(([k, lab, n]) => {
@@ -1262,7 +1285,7 @@ function renderCommentsList() {
     b.onclick = e => { e.stopPropagation(); cListFilter = k; renderCommentsList() }
     tabs.appendChild(b)
   })
-  p.appendChild(tabs)
+  top.prepend(tabs); top.appendChild(close); p.appendChild(top)
   const shown = visible
     .filter(x => (cListFilter === 'all' || (cListFilter === 'open' ? !x.resolved : !!x.resolved)) && (!cListAuthor || commentAuthor(x) === cListAuthor))
     .sort((a, b) => (a.anchor - b.anchor) || String(a.created_at || '').localeCompare(String(b.created_at || '')))
@@ -1270,23 +1293,23 @@ function renderCommentsList() {
   const list = el('div', 'cList')
   shown.forEach(th => {
     const row = el('div', 'cRow' + (th.resolved ? ' is-done' : ''))
-    const ico = el('span', 'cRowIco')
-    ico.innerHTML = th.resolved
-      ? '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-6.5"/></svg>'
-      : '<span class="cRowDot" aria-hidden="true"></span>'
+    const ico = el('span', 'av')
+    paintAuthorAvatar(ico, th.username, th.author, th.icon)
     const main = el('div', 'cRowMain')
     const head = el('div', 'cRowMeta')
-    head.append(el('b', null, commentAuthor(th)), el('span', 'cRowSep', '·'), el('span', 'cRowLn', t('comments.lineHead', { n: th.anchor })), el('span', 'tm', ago(th.created_at)))
+    head.append(el('b', null, commentAuthor(th)), el('span', 'cRowLn', t('comments.lineHead', { n: th.anchor })), el('span', 'tm', ago(th.created_at)))
     main.appendChild(head)
-    const sKey = { pending: 'comments.suggestionpending', accepted: 'comments.suggestionaccepted', rejected: 'comments.suggestionrejected' }[th.suggestion_status]
+    const decided = { accepted: t('comments.suggestionaccepted'), rejected: t('comments.suggestionrejected') }[th.suggestion_status]
     const body = el('div', 'cRowT')
+    if (th.suggestion_status) body.append(suggestionLine(th), th.text ? ' ' : '')
     if (th.text) appendMentionNodes(body, th.text, false)
-    else if (sKey) body.textContent = t(sKey)
     main.appendChild(body)
     const rc = (th.replies || []).length
-    if (th.quote || rc) {
+    const quote = !th.suggestion_status && th.quote
+    if (quote || decided || rc) {
       const sub = el('div', 'cRowSub')
-      if (th.quote) sub.appendChild(el('span', 'cRowQ', th.quote))
+      if (decided) sub.append(decided)
+      if (quote) sub.appendChild(el('span', 'cRowQ', th.quote))
       if (rc) sub.appendChild(el('span', 'cRowRep', t(rc === 1 ? 'comments.repliesOne' : 'comments.repliesMany', { n: rc })))
       main.appendChild(sub)
     }

@@ -264,23 +264,27 @@
 #commentsPop { width: 356px; padding: 10px; font-size: 12.5px; }
 #commentsPop .cAuth { flex: 0 1 auto; width: auto; max-width: 128px; min-height: 26px; padding: 2px 22px 2px 8px; font-size: 11.5px; color: var(--sub); background-color: transparent; border-color: transparent; border-radius: var(--r-sm); }
 #commentsPop .cAuth:hover, #commentsPop .cAuth:focus { background-color: var(--hover); color: var(--text); }
-#commentsPop .cTabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 3px; margin-bottom: 8px; background: var(--hover); border-radius: var(--r-sm); }
-#commentsPop .cTab { display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 0; background: none; box-shadow: none; padding: 4px 6px; min-height: 26px; border-radius: var(--r-xs); font-size: 12px; font-weight: 500; color: var(--sub); cursor: pointer; }
+#commentsPop .sTop { margin: 0 0 4px; padding: 0; border: 0; }
+#commentsPop .cTabs { display: flex; gap: 2px; margin-right: auto; }
+#commentsPop .cTab { display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 0; background: none; box-shadow: none; padding: 3px 9px; min-height: 26px; border-radius: var(--r-sm); font-size: 12px; font-weight: 500; color: var(--sub); cursor: pointer; }
 #commentsPop .cTab:hover { color: var(--text); background: none; }
-#commentsPop .cTab.on { background: var(--card); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
+#commentsPop .cTab.on { background: var(--hover); color: var(--text); font-weight: 600; }
 :is(#commentsPop, #reviewSide) .cCnt { font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
 #commentsPop .cTab.on .cCnt { color: var(--sub); }
 :is(#commentsPop, #reviewSide) .cList { display: flex; flex-direction: column; gap: 2px; }
-:is(#commentsPop, #reviewSide) .cRow { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 2px 8px; align-items: start; padding: 8px; border-radius: var(--r-sm); cursor: pointer; }
+:is(#commentsPop, #reviewSide) .cRow { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 2px 9px; align-items: start; padding: 8px; border-radius: var(--r-sm); cursor: pointer; }
 :is(#commentsPop, #reviewSide) .cRow:hover, :is(#commentsPop, #reviewSide) .cRow:focus-visible { background: var(--hover); outline: none; }
 :is(#commentsPop, #reviewSide) .cRow.is-done { opacity: .66; }
-#commentsPop .cRowIco { display: grid; place-items: center; width: 16px; height: 18px; color: var(--sub); }
+#commentsPop .cRow .av { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-size: 10px; font-weight: 700; }
+#commentsPop .cRow .av.agentAv { color: var(--ink); background: transparent; }
+:is(#commentsPop, #reviewSide) .sugLine { overflow-wrap: anywhere; }
+.sugLine del { color: var(--sub); }
+.sugLine ins { color: var(--suggestion); text-decoration: none; }
+.sugLine del + ins { margin-left: 5px; }
 :is(#commentsPop, #reviewSide, #menu) .cRowDot { width: 7px; width: round(7px, 1PX); height: 7px; height: round(7px, 1PX); border-radius: 50%; background: currentColor; }
-#commentsPop .cRowDot { background: var(--acc); }
 :is(#commentsPop, #reviewSide) .cRowMain { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 :is(#commentsPop, #reviewSide) .cRowMeta { display: flex; align-items: baseline; gap: 5px; font-size: 11.5px; color: var(--sub); }
 :is(#commentsPop, #reviewSide) .cRowMeta b { color: var(--text); font-weight: 600; font-size: 12.5px; }
-#commentsPop .cRowSep { color: var(--faint); }
 :is(#commentsPop, #reviewSide) .cRowMeta .tm { margin-left: auto; font-size: 11px; color: var(--faint); white-space: nowrap; }
 :is(#commentsPop, #reviewSide) .cRowLn { font-size: 11px; color: var(--sub); }
 :is(#commentsPop, #reviewSide) .cRowT { font-size: 13px; line-height: 1.4; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -307,7 +311,6 @@
 #reviewSide .cRowSub { gap: 6px; margin: 0; line-height: 16px; }
 #reviewSide .cRowLn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--faint); font-variant-numeric: tabular-nums; }
 .reviewAt { font-weight: 600; color: var(--acc); }
-.reviewMark.suggestion { color: var(--suggestion); }
 .reviewAv { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; color: #fff; font: 700 8px/1 var(--ui); }
 .reviewAv.agentAv { color: var(--sub); background: transparent; }
 .reviewAv.agentAv svg { width: 14px; height: 14px; }
@@ -409,6 +412,11 @@
 :is(#pop, #pvCard, #srcCard) .liveSuggestion .sugAdd { background: rgba(14, 148, 136, .16); }
 :is(#pop, #pvCard, #srcCard) .sugConflict { margin: 7px 0 0; padding: 7px 10px; border-radius: var(--r-sm); background: var(--danger-soft); color: var(--danger); font-size: 12px; line-height: 1.45; }
 :is(#pop, #pvCard, #srcCard) .sugNow { margin-top: 5px; color: var(--ink); font-family: var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+:is(#pop, #pvCard, #srcCard) .commentEdit { margin-top: 5px; }
+:is(#pop, #pvCard, #srcCard) .commentEdit .commentInput { min-height: 34px; max-height: 160px; overflow-y: auto; padding: 6px 9px; font-size: 13.5px; line-height: 1.5; color: var(--text); background: var(--field); border: 1px solid var(--acc); border-radius: var(--r-sm); white-space: pre-wrap; overflow-wrap: anywhere; outline: none; cursor: text; }
+:is(#pop, #pvCard, #srcCard) .commentEdit .commentInput.overLimit { border-color: var(--danger); }
+:is(#pop, #pvCard, #srcCard) .commentEdit .sugActs { margin-top: 7px; }
+:is(#pop, #pvCard, #srcCard) .th:not(.srcRef) .commentEdit .sugReject:is(:hover, :focus-visible) { background: var(--hover); color: var(--text); }
 :is(#pop, #pvCard, #srcCard) .sugActs { display: flex; align-items: center; gap: 4px; margin-top: 10px; }
 :is(#pop, #pvCard, #srcCard) .sugAccept { min-height: 27px; padding: 4px 11px; border: 1px solid transparent; border-radius: var(--r-sm); background: var(--ink); color: var(--on-ink); font-size: 12px; font-weight: 600; box-shadow: none; }
 :is(#pop, #pvCard, #srcCard) .sugAccept:not(:disabled):hover { filter: opacity(.86); }

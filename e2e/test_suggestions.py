@@ -156,3 +156,35 @@ def test_an_open_proposal_follows_the_text_and_a_clash_is_settled_in_it(page, br
         expect(page.locator('#sugBar')).to_be_hidden()
     finally:
         other.close()
+
+
+def test_lists_show_the_changed_words_and_a_reply_is_edited_in_its_card(page):
+    did = _seed(page, 'suggestion_lists', 'Changed words', 'We should go\nAn old tree\n')
+    url = f'/api/docs/{did}'
+    note = page.request.post(url + '/comments', data={'anchor': 2, 'quote': 'tree', 'anchor_quote': 'tree', 'text': 'Which one?'}).json()['id']
+    assert page.request.post(url + '/comments', data={'anchor': 2, 'text': 'The oak', 'parent_id': note}).ok
+    _suggest(page, did, ('should', 'must'))
+    done, = _suggest(page, did, ('old', 'ancient'))
+    assert page.request.post(f'{url}/suggestions/{done}/accept').ok
+    _open(page, 'Changed words')
+    page.locator(f'[data-comment-id="{note}"]').first.click()
+    card = page.locator('#pop')
+    card.locator('.rp button[title="Edit"]').click()
+    card.locator('#commentEdit').fill('The beech')
+    card.locator('#commentEdit').press('Escape')
+    expect(card.locator('#commentEdit')).to_have_count(0)
+    expect(card).to_contain_text('The oak')
+    card.locator('.rp button[title="Edit"]').click()
+    card.locator('#commentEdit').fill('The birch')
+    card.locator('.commentEdit').get_by_role('button', name='Save').click()
+    expect(card.locator('.rp')).to_contain_text('The birch')
+    expect(card.locator('#commentEdit')).to_have_count(0)
+    page.keyboard.press('Escape')
+    page.locator('#cBadge').click()
+    lines = page.locator('#commentsPop .sugLine')
+    expect(lines).to_have_text(['shouldmust'])
+    page.locator('#commentsPop .cTab', has_text='All').click()
+    expect(lines).to_have_text(['shouldmust', 'oldancient'])
+    page.keyboard.press('Escape')
+    page.click('#reviewRail')
+    expect(page.locator('#reviewSide .sugLine')).to_have_text(['shouldmust'])

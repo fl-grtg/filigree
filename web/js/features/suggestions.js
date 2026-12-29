@@ -65,6 +65,12 @@ function changeDiff(old, next) {
   if (next) diff.append(el('div', 'sugAdd', visibleChange(next)))
   return diff
 }
+function suggestionLine(th) { // in a list: the changed words themselves say more than "suggested change"
+  const { old, next } = suggestionCore(th), line = el('span', 'sugLine')
+  if (old) line.append(el('del', null, visibleChange(old)))
+  if (next) line.append(el('ins', null, visibleChange(next)))
+  return line
+}
 function conflictNote(now) { // what stands in the text instead, so that one can compare
   const note = el('div', 'sugConflict', t('comments.suggestionConflict'))
   if (now) note.append(el('div', 'sugNow', visibleChange(now)))

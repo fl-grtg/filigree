@@ -115,8 +115,8 @@ def test_a_card_stays_put_while_its_thread_changes_in_a_proposal(page):
     card = page.locator('#pop')
     left = card.bounding_box()['x']
     card.locator('button[title="Edit"]').click()
-    page.fill('#mInp', 'Better note')
-    page.click('#mYes')
+    card.locator('#commentEdit').fill('Better note')
+    card.locator('#commentEdit').press('Enter')
     expect(card.locator('.thTag')).to_have_text('Edited in proposal')
     card.locator('button[title="Done"]').click()  # repaints the mark as resolved
     expect(card.locator('.thTag')).to_have_text('Edited and done in proposal')
