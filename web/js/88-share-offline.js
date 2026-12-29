@@ -211,7 +211,7 @@ function closePopsOnOutside(e) {
   if (e.target.closest('#modal,#toast,#menu,#submenu,[role^=menuitem]')) return
   for (const p of Object.keys(POP_BTN)) { // click outside closes (one loop not 5 blocks)
     const box = $(p)
-    if (!box || box.style.display === 'none') continue
+    if (!box || box.style.display === 'none' || popPinned(box)) continue
     const triggers = new Set(popTriggers(p))
     const primary = $(POP_BTN[p])
     if (primary) triggers.add(primary)

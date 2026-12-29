@@ -84,7 +84,9 @@ def test_mention_and_change_notice_in_the_inbox(browser, base_url):
         bob.click("#inboxBtn")
         item = bob.locator("#inboxPop .inItem.unread")
         expect(item).to_have_count(1)
-        expect(item).to_contain_text("inbox_alice mentioned you")
+        expect(item).to_have_accessible_name("inbox_alice mentioned you in Shared")
+        expect(item.locator(".ln")).to_have_text("please check @inbox_bob")  # the words lead, who and where stay below
+        expect(item.locator(".sub")).to_contain_text("inbox_alice · Shared")
         item.click()
         expect(bob.locator("#title")).to_have_text("Shared")
         expect(bob.locator("#pop")).to_be_visible()  # the comment card on that line is open
@@ -93,8 +95,7 @@ def test_mention_and_change_notice_in_the_inbox(browser, base_url):
         # A real save must reach the bell without a reload or another checkpoint.
         assert put_file(alice.request, pid, "lib.typ", "#let a = 1\nsecond line").ok
         expect(bob.locator("#inboxN")).to_have_text("1")
-        bob.click("#inboxBtn")
-        bob.locator("#inboxPop .inItem.unread").click()
+        bob.locator("#inboxPop .inItem.unread").click()  # the inbox stayed open and lists it at once
         expect(bob.locator("#title")).to_have_text("Shared")  # the project is opened behind the dialog
         card = bob.locator(".chgCard")
         expect(card).to_be_visible()
@@ -150,3 +151,48 @@ def test_inbox_bell_is_visible_without_the_event_stream(page):
     page.route("**/api/events", lambda route: route.abort())
     page.reload()
     expect(page.locator("#inboxBtn")).to_be_visible()
+
+
+def test_the_lists_stay_open_while_working_through_them(browser, base_url):
+    ctxs = [browser.new_context(base_url=base_url, locale="en-US") for _ in range(2)]
+    try:
+        alice, bob = (c.new_page() for c in ctxs)
+        register(alice, "triage_alice")
+        register(bob, "triage_bob")
+        alice.request.post("/api/docs/create", data={"title": "Triage", "content": "first\nsecond\nthird\nfourth"})
+        doc = alice.request.get("/api/docs").json()["own"][0]
+        assert alice.request.post(f"/api/projects/{doc['project_id']}/members", data={"username": "triage_bob", "role": "editor"}).ok
+        for line, text in ((1, "note one"), (2, "note two"), (3, "note three")):
+            assert bob.request.post(f"/api/docs/{doc['id']}/comments", data={"anchor": line, "text": text}).ok
+        alice.reload()
+        for opener, box, row in (("#inboxBtn", "#inboxPop", ".inItem"), ("#cBadge", "#commentsPop", ".cRow")):
+            alice.click(opener)
+            box, card = alice.locator(box), alice.locator("#pop")
+            entry = box.locator(row, has_text="note one")
+            entry.click()
+            expect(card).to_contain_text("note one")
+            expect(box).to_be_visible()
+            expect(box.locator(".selected")).to_contain_text("note one")
+            alice.locator("#popReply, #pop [data-comment-input]").first.fill("ok")
+            alice.keyboard.press("Enter")
+            expect(card.locator(".rp").last).to_contain_text("ok")
+            expect(box).to_be_visible()
+            box.locator(row, has_text="note two").click()  # straight on to the next one
+            expect(card).to_contain_text("note two")
+            alice.keyboard.press("Escape")  # first the card, then the list
+            expect(card).to_be_hidden()
+            expect(box).to_be_visible()
+            alice.keyboard.press("Escape")
+            expect(box).to_be_hidden()
+        alice.click("#cBadge")
+        rows = alice.locator("#commentsPop .cRow")
+        rows.filter(has_text="note two").click()
+        alice.locator("#pop").get_by_role("button", name="Done").first.click()
+        expect(rows).to_have_count(2)  # the list shows what is still open
+        rows.filter(has_text="note three").click()
+        expect(alice.locator("#pop")).to_contain_text("note three")
+        alice.locator("#commentsPop").get_by_role("button", name="Close").click()
+        expect(alice.locator("#commentsPop")).to_be_hidden()
+    finally:
+        for c in ctxs:
+            c.close()

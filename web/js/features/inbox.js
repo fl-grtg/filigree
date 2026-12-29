@@ -1,5 +1,5 @@
 // --- Inbox (bell, top right): mentions, proposals, change notices; click goes to the place ---
-let inboxItems = [], inboxUnread = 0
+let inboxItems = [], inboxUnread = 0, inboxAt = '' // inboxAt: the entry opened last
 async function loadInbox() {
   loadWatch().catch(() => {})
   const d = await api('GET', '/api/notifications')
@@ -16,66 +16,92 @@ function paintInboxBadge() {
   b.title = label; b.setAttribute('aria-label', label)
 }
 const ICO_COMMENT = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3h11v7h-5.5L4.5 13v-3H2.5z"/></svg>'
-const ICO_SHARE_IN = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="5" r="2.3"/><path d="M1.8 13c.3-2.2 1.9-3.5 3.7-3.5s3.4 1.3 3.7 3.5"/><path d="M11.5 5.2v4M9.5 7.2h4"/></svg>'
-function inboxText(it) {
-  const v = { actor: it.actor, project: it.project_title || '', title: it.text }
+const inboxVerdict = it => it.type === 'reviewed' ? /^(accepted|discarded): ([^]*)$/.exec(it.text) : null
+const verdictLabel = v => t(v[1] === 'accepted' ? 'comments.suggestionaccepted' : 'comments.suggestionrejected')
+function inboxText(it) { // the whole event as one sentence: tooltip and screen readers
+  const v = { actor: it.actor, project: it.project_title || '', title: it.text }, verdict = inboxVerdict(it)
   return it.type === 'mention' ? t('inbox.mention', v)
     : it.type === 'comment' ? t('inbox.comment', v)
     : it.type === 'share' ? t('inbox.share', v)
     : it.type === 'joined' ? t('inbox.joined', v)
     : it.type === 'proposal' ? t('inbox.proposal', v)
-    : it.type === 'changes' ? t('inbox.changes', v) : it.text
+    : it.type === 'changes' ? t('inbox.changes', v)
+    : verdict ? [verdictLabel(verdict), it.actor, it.project_title, verdict[2]].filter(Boolean).join(' · ') : it.text
 }
-function inboxSub(it) {
-  if (it.type === 'mention' || it.type === 'comment') return plainMentionText(it.text)
+function inboxHead(it) { // what it is about leads: the comment or the proposal's title
+  if (it.type === 'mention' || it.type === 'comment') return plainMentionText(it.text) || inboxText(it)
+  if (it.type === 'proposal') return it.text || inboxText(it)
+  return inboxVerdict(it)?.[2] || inboxText(it)
+}
+function inboxSub(it) { // one quiet line: who and where, unless the headline says it already
   if (it.type === 'changes') return t('inbox.changesSub')
   if (it.type === 'share' || it.type === 'joined') return ({ editor: t('common.roleEditor'), reviewer: t('common.roleReviewer') })[it.text] || ''
-  return ''
+  const verdict = inboxVerdict(it)
+  return [verdict && verdictLabel(verdict), it.agent || it.username, it.project_title].filter(Boolean).join(' · ')
+}
+const ICO_CHANGED = svgI('<circle cx="8" cy="8" r="5.5"/><path d="M8 5.5V8l1.8 1.2"/>')
+function inboxKindIcon(it) {
+  if (it.type === 'mention') return '<b>@</b>'
+  if (it.type === 'comment') return ICO_COMMENT
+  if (it.type === 'proposal') return ICO_EDIT
+  return { accepted: ICO_CHECK, discarded: ICO_X }[inboxVerdict(it)?.[1]] || ''
 }
 function renderInbox() {
-  const p = $('inboxPop'); p.replaceChildren()
+  const p = $('inboxPop'), scroll = p.querySelector('.inList')?.scrollTop; p.replaceChildren()
   const top = el('div', 'sTop'), all = el('button', null, t('inbox.readAll')), clear = el('button', null, t('inbox.clearAll'))
+  const close = icoBtn(null, ICO_X); close.title = t('common.close'); close.setAttribute('aria-label', close.title)
+  close.onclick = e => { e.stopPropagation(); hidePops() }
   all.disabled = !inboxUnread
   clear.disabled = !inboxItems.length
   all.onclick = async () => { try { await api('POST', '/api/notifications/read-all'); await loadInbox() } catch (e) { toast(e.message) } }
   clear.onclick = async () => { try { clear.disabled = true; await api('DELETE', '/api/notifications'); await loadInbox() } catch (e) { clear.disabled = false; toast(e.message) } }
-  top.append(el('b', null, t('inbox.title')), all, clear); p.appendChild(top)
+  top.append(el('b', null, t('inbox.title')), all, clear, close); p.appendChild(top)
   if (!inboxItems.length) { p.appendChild(el('div', 'histEmpty', t('inbox.empty'))); return }
+  const list = el('div', 'inList'); p.appendChild(list)
   let lastDay = ''
   inboxItems.forEach(it => {
     const day = dayLabel(it.created_at)
-    if (day !== lastDay) { p.appendChild(el('div', 'inDay', day)); lastDay = day }
-    const row = el('div', 'inItem' + (it.is_read ? '' : ' unread'))
-    const ty = el('span', 'ty')
-    if (it.type === 'mention') ty.textContent = '@'
-    else ty.innerHTML = it.type === 'proposal' ? ICO_EDIT
-      : it.type === 'comment' ? ICO_COMMENT
-      : it.type === 'share' || it.type === 'joined' ? ICO_SHARE_IN
-      : '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M8 5.5V8l1.8 1.2"/></svg>'
-    const tx = el('span', 'tx'); tx.appendChild(el('span', 'ln', inboxText(it)))
-    const sub = inboxSub(it)
+    if (day !== lastDay) { list.appendChild(el('div', 'inDay', day)); lastDay = day }
+    const row = el('div', 'inItem' + (it.is_read ? '' : ' unread') + (it.id === inboxAt && popPinned(p) ? ' selected' : '')), full = inboxText(it)
+    const av = el('span', 'av')
+    if (it.agent || it.username) paintAuthorAvatar(av, it.username, it.agent, it.icon)
+    else { av.innerHTML = ICO_CHANGED; av.classList.add('plain'); av.setAttribute('aria-hidden', 'true') }
+    const tx = el('span', 'tx'), ln = el('span', 'ln'), sub = inboxSub(it), kind = inboxKindIcon(it)
+    if (plainMentionText(it.text) && (it.type === 'mention' || it.type === 'comment')) appendMentionNodes(ln, it.text, false)
+    else ln.textContent = inboxHead(it)
+    tx.append(ln)
     if (sub) {
-      const subEl = el('span', 'sub')
-      if (it.type === 'mention' || it.type === 'comment') appendMentionNodes(subEl, it.text, false)
-      else subEl.textContent = sub
-      tx.appendChild(subEl)
+      const line = el('span', 'sub')
+      if (kind) { const k = el('span', 'kind'); k.innerHTML = kind; k.setAttribute('aria-hidden', 'true'); line.append(k) }
+      line.append(el('span', null, sub))
+      tx.append(line)
     }
+    const at = new Date(it.created_at)
+    row.title = full + '\n' + at.toLocaleString(document.documentElement.lang || undefined)
+    row.setAttribute('aria-label', full)
+    // The heading above names the day, so older rows show the time of day instead of repeating it.
+    const time = day === t('common.today') ? ago(it.created_at) : at.toLocaleTimeString(document.documentElement.lang || undefined, { hour: '2-digit', minute: '2-digit' })
     const dismiss = icoBtn('inDismiss', ICO_X); dismiss.type = 'button'
     dismiss.title = t('inbox.dismiss'); dismiss.setAttribute('aria-label', dismiss.title)
     dismiss.onclick = async e => {
       e.stopPropagation(); dismiss.disabled = true
       try { await api('DELETE', `/api/notifications/${it.id}`); await loadInbox() } catch (err) { dismiss.disabled = false; toast(err.message) }
     }
-    row.append(ty, tx, el('span', 'tm', ago(it.created_at)), dismiss)
-    const open = () => goInbox(it).catch(e => toast(e.message))
+    row.append(av, tx, el('span', 'tm', time), dismiss)
+    const open = () => {
+      inboxAt = it.id; pinPop('inboxPop')
+      for (const other of list.children) other.classList.toggle('selected', other === row)
+      goInbox(it).catch(e => toast(e.message))
+    }
     row.onclick = open; kb(row, open)
-    p.appendChild(row)
+    list.appendChild(row)
   })
+  fadeEdges(list, scroll)
 }
 $('inboxBtn').onclick = e => { e.stopPropagation(); if (showPop('inboxPop')) { renderInbox(); loadInbox().catch(() => {}) } }
 async function inboxLeaveSession() { return !window.changeSession || await endChangeSession() }
 async function goInbox(it) {
-  hidePops()
+  hidePops(true)
   const read = () => { if (!it.is_read) api('POST', `/api/notifications/${it.id}/read`).then(loadInbox).catch(() => {}) } // only once the user got there: a declined leave keeps it unread
   if (it.type === 'proposal') {
     if (await openTopPackage({ project: it.project_id, id: it.ref })) read()

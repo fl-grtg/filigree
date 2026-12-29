@@ -593,7 +593,7 @@
     close(false)
     if (!opts || !opts.keepPopovers) {
       if (window.closeFloatPanels) window.closeFloatPanels(null, anchor) // one floating panel at a time (popovers, watch menu, comment card); the popover holding the anchor stays
-      document.querySelectorAll('#sharePop,#setPop,#tplPop,#histPop,#symPop,#inboxPop,#watchBox').forEach(function (p) { // fallback when the module hook is not ready
+      else document.querySelectorAll('#sharePop,#setPop,#tplPop,#histPop,#symPop,#inboxPop,#watchBox').forEach(function (p) { // fallback when the module hook is not ready
         if (p.contains(anchor)) return
         if (p.id === 'watchBox') { if (window.closeWatchBox) window.closeWatchBox(); else p.remove() } else p.style.display = 'none'
       })

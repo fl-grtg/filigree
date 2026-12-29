@@ -18,8 +18,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from backend import auth, db, deps
+from backend.services import agents, notifications, projects, web_push
 from backend.services import change_packages as packages
-from backend.services import notifications, projects, web_push
 
 router = APIRouter()
 
@@ -101,9 +101,13 @@ def list_notifications(req: Request, user: str = Depends(deps.me)) -> dict:
             " LEFT JOIN docs d ON d.id=n.doc_id"
             " LEFT JOIN comments c ON c.id=n.ref"
             " WHERE n.recipient=? ORDER BY n.created_at DESC, n.rowid DESC LIMIT ?", (user, LIST_CAP)).fetchall()
+        actors = sorted({r["actor"] for r in rows})
+        users = {r[0] for r in con.execute(f"SELECT name FROM users WHERE name IN ({','.join('?' * len(actors))})", actors)}
+        icons = agents.agent_icon_map(con)
     finally:
         con.close()
-    return {"unread": notifications.unread_count(user), "items": [{**dict(r), "is_read": bool(r["is_read"])} for r in rows]}
+    return {"unread": notifications.unread_count(user), "items": [
+        {**dict(r), "is_read": bool(r["is_read"]), **agents.split_actor(r["actor"], user, users, icons)} for r in rows]}
 
 
 @router.post("/api/notifications/read-all")

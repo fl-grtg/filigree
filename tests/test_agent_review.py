@@ -7,7 +7,7 @@ from test_agent import doc, make_agent, project
 
 from backend import db
 from backend.mcp_review import hunks
-from backend.services import passages
+from backend.services import agents, passages
 
 
 def test_hunks_are_unique_non_overlapping_and_rebuild_the_text():
@@ -116,6 +116,10 @@ def test_own_agent_reaches_the_human_inbox(shared):
     agent("comment", path="/Report@alice/Plan", text="Muted", line=1)
     items = c.get("/api/notifications").json()["items"]
     assert [(n["type"], n["actor"]) for n in items if n["type"] != "share"] == [("proposal", "helper"), ("comment", "helper")]
+    parts = {n["type"]: (n["username"], n["agent"], n["icon"]) for n in items}  # the inbox shows who it was without parsing names
+    assert parts["proposal"] == ("bob", "helper", "")
+    assert parts["share"] == ("alice", "", "")
+    assert agents.split_actor("helper (Agent @bob)", "alice", {"alice", "bob"}, {}) == {"username": "bob", "agent": "helper", "icon": ""}
 
 
 def test_key_modes_decide_between_direct_and_proposal(shared):

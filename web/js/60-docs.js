@@ -345,7 +345,7 @@ function refreshDocRole(d) {
   $('histBtn').style.display = openedTrashed ? 'none' : ''
   $('cNew').style.display = (!activeFile || mainThreads !== null) && !openedTrashed ? '' : 'none'
   $('colWrap').hidden = ro
-  updCNewTip(); hidePops(); refreshHl()
+  updCNewTip(); hidePops(true); refreshHl()
   tabSig = ''; queueTabs(); renderMediaChips(lastFiles)
   if (tabDirty && !tabCanEdit(activeFile)) { $('save').textContent = t('projects.localDraft'); $('save').title = t('projects.readonlyDraft') }
 }
@@ -1244,7 +1244,7 @@ async function openDoc(id, opts) {
     for (const [k, s] of kept) tabState.set(k, s)
     if (mobileLayout.matches) setView('editor')
     else if (tplName) setView('split')
-    if (!opts?.keepMenu) hidePops()
+    if (!opts?.keepMenu) hidePops('inboxPop')
     docId = id; docRole = d.role; tplName = ''; docProject = d.project_id || ''; docFolder = d.folder || ''
     try { sessionStorage.setItem(LAST_DOC_KEY, JSON.stringify({ user, id })) } catch (e) {}
     globalThis.quickSeen?.(id)
@@ -1277,7 +1277,7 @@ async function openDoc(id, opts) {
     $('colWrap').hidden = ro
     paintSuggestionControls()
     $('dlTyp').style.display = ''; $('dlPdf').style.display = ''; $('dlPng').style.display = ''; $('dlSvg').style.display = ''; $('dlZip').style.display = ''
-    if (!opts?.keepMenu) hidePops()
+    if (!opts?.keepMenu) hidePops('inboxPop')
     $('leftCol').style.width = clampSplit(parseFloat($('leftCol').style.width) || 50) + '%'
     shares = d.shares
     setT(''); shadow = ''

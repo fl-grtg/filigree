@@ -99,6 +99,10 @@ def test_agent_mention_space_converts_to_chip_and_agent_avatar_stays_distinct(pa
     # Rendered comment list and card show the clean chip instead of raw @[...](...) syntax
     page.click("#cBadge")
     expect(page.locator("#commentsPop .cRow .mentionChip.is-agent .mentionName")).to_have_text("claude")
+    # The document card behind the title opens on hover, but never under an open popover
+    page.hover("#title")
+    expect(page.locator("#docInfo")).to_be_hidden()
+    assert page.locator("#commentsPop .cList").evaluate("n => n.scrollWidth <= n.clientWidth")
     page.locator("#commentsPop .cRow").filter(has_text="check this").click()
     card = page.locator("#pop")
     expect(card.locator(".tx .mentionChip.is-agent .mentionName")).to_have_text("claude")
@@ -121,7 +125,7 @@ def test_agent_mention_space_converts_to_chip_and_agent_avatar_stays_distinct(pa
             "name": "comment", "arguments": {"path": "/Alpha doc/Alpha doc", "line": 1, "text": "Agent reply"},
         }})
         assert res.is_success and '"id":' in res.text
-    page.click("#cBadge")
+    # The list stayed open beside the card and follows live
     expect(page.locator("#commentsPop .cRow").filter(has_text="Agent reply")).to_be_visible()
     page.locator("#commentsPop .cRow").filter(has_text="Agent reply").click()
     expect(page.locator("#pop .av.agentAv svg")).to_have_count(1)
