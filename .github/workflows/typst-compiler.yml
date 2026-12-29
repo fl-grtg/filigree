@@ -1,0 +1,144 @@
+name: typst-compiler
+# Rebuilds the patched compiler for a new typst.ts release and opens a draft pull request. Never merges.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "typst.ts release such as 0.8.0-rc4 (empty: the newest one)"
+  schedule:
+    - cron: "17 4 * * 1" # Mondays
+concurrency:
+  group: typst-compiler
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.pick.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - id: pick
+        env:
+          WANTED: ${{ inputs.version }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          version=${WANTED#v}
+          if [[ -z "$version" ]]; then version=$(python scripts/bump_typst.py latest); fi
+          if [[ -z "$version" ]]; then echo "::notice::No newer typst.ts release."; exit 0; fi
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$ ]]; then
+            echo "::error::Not a typst.ts release: $version"; exit 1
+          fi
+          if git ls-remote --exit-code --heads origin "typst/ts-$version" > /dev/null; then
+            echo "::notice::Branch typst/ts-$version exists already. Delete it to build again."; exit 0
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+  # Runs upstream's build scripts, so this job can only read the repository.
+  build:
+    needs: look
+    if: needs.look.outputs.version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      VERSION: ${{ needs.look.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          enable-cache: true
+          cache-dependency-glob: "requirements*.txt"
+      - name: Raise the pinned versions
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/bump_typst.py bump "$VERSION" || { echo "::error::Could not raise the pins to typst.ts $VERSION."; exit 1; }
+      - name: Fetch the published bundle and renderer
+        run: python scripts/vendor.py --typst || { echo "::error::typst.ts $VERSION is not fully published on npm."; exit 1; }
+      # Downloads and wasm-bindgen only: the compiled crates are too large to be worth keeping.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ runner.temp }}/typst-build/tools
+          key: typst-compiler-${{ runner.os }}-${{ needs.look.outputs.version }}
+          restore-keys: typst-compiler-${{ runner.os }}-
+      - name: Patch, build and install the compiler
+        run: compiler_work="$RUNNER_TEMP/typst-build" && bash compiler/build.sh "$compiler_work" || { echo "::error::The compiler for typst.ts $VERSION was not built, see above."; exit 1; }
+      - name: Install the test tools
+        run: |
+          uv pip install --system -r requirements.txt -r requirements-dev.txt -r requirements-e2e.txt
+          v=$(sed -n 's/^ENV TYPST_VERSION=\([^ ]*\).*/\1/p' Dockerfile)
+          curl -fsSL --retry 3 -o /tmp/typst.tar.xz https://github.com/typst/typst/releases/download/v$v/typst-x86_64-unknown-linux-musl.tar.xz
+          tar -xJf /tmp/typst.tar.xz -C /tmp
+          sudo install /tmp/typst-x86_64-unknown-linux-musl/typst /usr/local/bin/typst
+          playwright install --with-deps --only-shell chromium
+          python web/build.py
+      - name: Test
+        env:
+          REQUIRE_TYPST: "1"
+        run: |
+          { pytest -q tests/test_typst_pins.py tests/test_compiler.py tests/test_vendor_served.py tests/test_package_index.py \
+            && pytest -q -n 4 e2e/test_paper.py; } \
+            || { echo "::error::Tests fail with the compiler of typst.ts $VERSION, see above."; exit 1; }
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: test-results
+          path: test-results/
+          if-no-files-found: ignore
+      - name: Pack the changes
+        run: |
+          git add -A
+          git diff --cached --binary > "$RUNNER_TEMP/bump.patch"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bump
+          path: ${{ runner.temp }}/bump.patch
+          retention-days: 7
+  propose:
+    needs: [look, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      VERSION: ${{ needs.look.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: bump
+          path: ${{ runner.temp }}
+      - name: Push the branch and open a draft pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.ref_name }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          branch="typst/ts-$VERSION"
+          git switch -c "$branch"
+          git apply --index "$RUNNER_TEMP/bump.patch"
+          # The build job ran upstream's code: take nothing from it but the files an update changes.
+          extra=$(git diff --cached --no-renames --name-only | grep -vxE \
+            'vendor/(manifest\.json|typst-[^/]+)|web/js/50-preview\.js|NOTICE|Dockerfile|compiler/(build\.sh|README\.md)|scripts/vendor\.py|backend/services/package_index\.py' || true)
+          if [[ -n "$extra" ]]; then echo "::error::The build changed unexpected files:" $extra; exit 1; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Update the Typst compiler to typst.ts $VERSION"
+          git push origin "$branch"
+          gh pr create --draft --base "$BASE" --head "$branch" --title "Update the Typst compiler to typst.ts $VERSION" \
+            --body "Built and tested (compiler tests and \`e2e/test_paper.py\`) in $RUN. Close and reopen this pull request to start the full CI." \
+            || { echo "::error::Branch $branch is pushed, but the pull request was not created. Allow Actions to create pull requests (Settings, Actions, General) or open it by hand."; exit 1; }

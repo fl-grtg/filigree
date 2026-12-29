@@ -3,6 +3,7 @@
 
 Usage:
     python scripts/vendor.py          # download pinned URLs, write vendor/
+    python scripts/vendor.py --typst  # only the Typst bundle and renderer (a Typst update)
     python scripts/vendor.py --check  # verify vendor/ matches manifest (offline)
 
 Sources are the exact pinned URLs used by web/js/00-imports.js and
@@ -11,7 +12,8 @@ absolute /pkg@ver/... imports are rewritten to relative ./<file> so the
 whole closure is self-hosted with one shared copy per module (a single
 Yjs instance for yjs + y-websocket matters for sync). Single-file assets
 (pdf.js, Typst bundle, WASM) are stored byte-identical. The Typst compiler
-is built by compiler/build.sh and only carried over.
+is built by compiler/build.sh and only carried over, under its old name until
+the build replaces it.
 
 Output: vendor/<stem>-<sha256[:12]>.<ext> plus vendor/manifest.json
 (entry name -> file, and the full servable file list for the backend).
@@ -32,6 +34,7 @@ from urllib.parse import urljoin, urlsplit
 ROOT = Path(__file__).resolve().parent.parent
 VENDOR = ROOT / "vendor"
 MANIFEST = VENDOR / "manifest.json"
+TYPST_TS = "0.8.0-rc3"  # raise with scripts/bump_typst.py
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
 # (manifest key, source URL, kind, filename stem, extension)
@@ -51,14 +54,14 @@ _FONTS: tuple[str, ...] = (
 ENTRIES: tuple[tuple[str, str, str, str, str], ...] = (
     ("yjs", "https://esm.sh/yjs@13.6.27", "esm", "yjs-13.6.27", ".js"),
     ("y-websocket", "https://esm.sh/y-websocket@1.5.0?deps=yjs@13.6.27", "esm", "y-websocket-1.5.0", ".js"),
-    ("typst", "https://cdn.jsdelivr.net/npm/@myriaddreamin/typst-all-in-one.ts@0.8.0-rc3/dist/esm/index.js",
-     "file", "typst-all-in-one-0.8.0-rc3", ".js"),
+    ("typst", f"https://cdn.jsdelivr.net/npm/@myriaddreamin/typst-all-in-one.ts@{TYPST_TS}/dist/esm/index.js",
+     "file", f"typst-all-in-one-{TYPST_TS}", ".js"),
     ("typst-compiler-wasm",
      "",  # our own build, see compiler/README.md: kept as it is
-     "local", "typst-compiler-0.8.0-rc3-map", ".wasm"),
+     "local", "typst-compiler", ".wasm"),
     ("typst-renderer-wasm",
-     "https://cdn.jsdelivr.net/npm/@myriaddreamin/typst-ts-renderer@0.8.0-rc3/pkg/typst_ts_renderer_bg.wasm",
-     "file", "typst-renderer-0.8.0-rc3", ".wasm"),
+     f"https://cdn.jsdelivr.net/npm/@myriaddreamin/typst-ts-renderer@{TYPST_TS}/pkg/typst_ts_renderer_bg.wasm",
+     "file", f"typst-renderer-{TYPST_TS}", ".wasm"),
     # legacy: the other build needs browsers from the last few months
     ("pdf", "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/build/pdf.min.mjs",
      "file", "pdf-6.5.438", ".min.js"),
@@ -160,7 +163,9 @@ def build() -> dict[str, object]:
         if kind == "esm":
             entry[key] = mirror.mirror_esm(url)
         elif kind == "local":
-            entry[key] = mirror.store(stem, ext, next(VENDOR.glob(f"{stem}-*{ext}")).read_bytes())
+            built = next(VENDOR.glob(f"{stem}-*{ext}"))
+            entry[key] = built.name
+            mirror.blobs[built.name] = built.read_bytes()
         else:
             data, _ = _get(url)
             entry[key] = mirror.store(stem, ext, data)
@@ -179,6 +184,28 @@ def build() -> dict[str, object]:
     total = sum(len(b) for b in mirror.blobs.values())
     print(f"wrote {len(mirror.blobs)} files ({total / 1048576:.1f} MiB) + manifest.json")
     return manifest
+
+
+def update_typst() -> None:
+    """Replace only what a typst.ts release brings. The rest stays: esm.sh resolves their dependencies anew."""
+    manifest = json.loads(MANIFEST.read_text("utf-8"))
+    # Fetch everything first: a failed download changes nothing.
+    fetched = [(key, _get(url)[0], stem, ext) for key, url, _, stem, ext in ENTRIES
+               if key in ("typst", "typst-renderer-wasm")]
+    for key, data, stem, ext in fetched:
+        old, name = manifest["entry"][key], Mirror().store(stem, ext, data)
+        print(f"{key} -> {name}")
+        if name == old:
+            continue
+        (VENDOR / name).write_bytes(data)
+        (VENDOR / old).unlink()
+        manifest["entry"][key] = name
+        manifest["files"] = sorted(name if f == old else f for f in manifest["files"])
+        for path in (ROOT / "web/js").rglob("*.js"):  # the page names its files
+            text = path.read_bytes()
+            if f"/vendor/{old}".encode() in text:
+                path.write_bytes(text.replace(f"/vendor/{old}".encode(), f"/vendor/{name}".encode()))
+    MANIFEST.write_bytes((json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8"))
 
 
 def check() -> int:
@@ -217,10 +244,14 @@ def check() -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--check", action="store_true", help="verify vendor/ against manifest (no network)")
+    ap.add_argument("--typst", action="store_true", help="update only the Typst bundle and renderer")
     args = ap.parse_args()
     if args.check:
         return check()
-    build()
+    if args.typst:
+        update_typst()
+    else:
+        build()
     return 0
 
 
