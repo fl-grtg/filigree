@@ -46,6 +46,8 @@ Paths in Typst code are relative to the folder of the document or `.typ` file th
 
 Documents cannot be included in other documents; put shared content into `.typ` files instead.
 
+The **Outline** in the sidebar lists the headings of the whole document, with those of the files it reads with `#include`. A click opens the right file at the heading. It stays the same while you work in one of these files; a `.typ` file that the document does not include shows its own headings.
+
 Packages from the Typst package registry (`#import "@preview/..."`) are loaded through your server. It downloads a package from `packages.typst.org` the first time a document needs it and keeps a copy. While you type the import, the editor suggests package names and then their versions, newest first. After the import it knows the package: names, parameters and descriptions appear in the completion list, while you type arguments and when you point at a name. The same works for functions from your own `.typ` files. Functions that a package only creates while it runs are listed without parameters.
 
 Reloading the page reopens the document you had open. A new browser tab starts on the start page.

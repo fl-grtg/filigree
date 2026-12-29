@@ -613,6 +613,7 @@ async function pvFilesOnce() { // file list + bytes + bib keys (no compiler mapp
   if (myDoc !== docId || epoch !== openN) return null // switched or reopened mid-fetch: the cache may be half filled, never compile it
   for (const k of [...fileCache.keys()]) if (!seen.has(k)) fileCache.delete(k)
   if (typeof sessionOverlayFiles === 'function') sessionOverlayFiles()
+  if (typeof queuePaintOutline === 'function') queuePaintOutline() // new files may bring headings, also when the compile fails
   const fileSigs = new Map()
   const inputs = []
   for (const [name, c] of fileCache) {
