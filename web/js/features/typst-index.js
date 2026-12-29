@@ -204,7 +204,7 @@ function typstIndex(sources, cursor = null, pos = 0, scopeOnly = false) {
     const bindings = new Set(), pending = new Map()
     const skipTo = scopeOnly ? (file === cursor ? pos : Infinity) : -1
     const lookup = (n, scope) => n.to - n.from > TYPST_LINE_MAX ? undefined : n.name === 'Ident' ? scope.get(word(n))
-      : n.name === 'FieldAccess' ? lookup(n.firstChild, scope)?.members?.get(word(n.lastChild)) : undefined
+      : n.name === 'FieldAccess' ? lookup(n.firstChild, scope)?.members?.get?.(word(n.lastChild)) : undefined
     const tree = file.tree || typstParseCached(text)
     const words = scopeOnly ? Array.from(text.matchAll(/\b(?:let|import)\b/g), m => m.index) : []
     let nextWord = 0
@@ -255,7 +255,7 @@ function typstIndex(sources, cursor = null, pos = 0, scopeOnly = false) {
           }
           const source = str || n.getChild('FieldAccess') || n.getChild('Ident') // `import cetz.draw: *` reads a module that is already in scope
           if (!source) return false
-          const members = target ? scan(target) : isPackage ? scopeOnly && typstPackage(word(str).slice(1, -1)) : lookup(source, scope)?.members
+          const members = target ? scan(target) : isPackage ? scopeOnly ? typstPackage(word(str).slice(1, -1)) : undefined : lookup(source, scope)?.members
           const items = n.getChild('ImportItems'), star = n.getChild('Star')
           let key = n.getChild('As')
           while (key && key.name !== 'Ident') key = key.nextSibling
@@ -277,7 +277,7 @@ function typstIndex(sources, cursor = null, pos = 0, scopeOnly = false) {
               const alias = item.name === 'RenamedImportItem' && item.getChild('Ident'), original = item.getChild('ImportItemPath') || item
               if (original.name !== 'ImportItemPath') continue
               const last = original.lastChild
-              const sym = word(original).split('.').reduce((m, k) => m?.members?.get(k.trim()), { members })
+              const sym = word(original).split('.').reduce((m, k) => m?.members?.get?.(k.trim()), { members })
               use(last, sym, sym?.alias)
               const local = alias || last
               names.add(word(local))
@@ -503,7 +503,7 @@ function typstScope(state, pos) { // names visible at pos, or null if the docume
   const { text } = typstTextOf
   return /\b(?:let|import)\b/.test(text) ? editorIndex(state, text, pos).visible : null
 }
-const typstMember = (scope, path) => path.split('.').reduce((m, k) => m?.members?.get(k), { members: scope })
+const typstMember = (scope, path) => path.split('.').reduce((m, k) => m?.members?.get?.(k), { members: scope })
 const typstSource = file => file.package || file.path
 
 function importedOptions(state, pos, prefix, qualifier = '', hash = '#', boost = 80) {
