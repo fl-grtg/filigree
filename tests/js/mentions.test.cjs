@@ -192,6 +192,15 @@ test('richText renders canonical agent chips and human chips without rewriting e
   assert.equal(c.plainMentionText('Check @[Math helper](bob) now'), 'Check @Math helper now')
 })
 
+test('a mention shows the icon picked for the agent, not one guessed from its name', () => {
+  const { c, setData } = makeMentionCtx()
+  setData([], [{ name: 'asdf', owner: 'alice', icon: 'claude' }, { name: 'asdf', owner: 'bob', icon: 'codex' }])
+  const icon = text => c.richText(text).children[0].children[0].innerHTML
+  assert.equal(icon('@[asdf](alice)'), c.agentIconSvg('claude'))
+  assert.equal(icon('@[asdf](bob)'), c.agentIconSvg('codex'))
+  assert.equal(icon('@[gone](alice)'), c.agentIconSvg('key')) // an agent that is no longer there
+})
+
 test('wireMentions handles chips, copy/cut canonical syntax, max length, and stale autocomplete dismissal', () => {
   const { c, dom, setData } = makeMentionCtx()
   setData(['alice', 'bob'], [

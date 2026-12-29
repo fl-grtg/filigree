@@ -380,7 +380,7 @@ test('gutter opens every draft change on the same line', () => {
   assert.equal(box.ranges.length, 2)
 })
 
-test('cards label comments and keep dismissal in the trash action for editors', async () => {
+test('cards label comments and editors accept or reject a suggestion by name', async () => {
   const node = (tag, cls, text) => ({ tag, className: cls, textContent: text, style: {}, dataset: {}, children: [], classList: { add() {} },
     append(...items) { this.children.push(...items) }, appendChild(item) { this.children.push(item) }, setAttribute() {} })
   const calls = []
@@ -397,7 +397,8 @@ test('cards label comments and keep dismissal in the trash action for editors', 
   const th = { id: 's', username: 'author', created_at: '', replies: [], text: '', quote: '', suggestion_status: 'pending', suggestion_old: 'abc', replacement: 'axc', suggestion_state: 'open', a: 0 }
   const card = c.threadCard(th)
   assert.equal(walk(card).filter(n => n.textContent === 'comments.accept').length, 1)
-  await walk(card).find(n => n.title === 'comments.reject').onclick()
+  assert.equal(walk(card).find(n => n.title === 'comments.delThread'), undefined)
+  await walk(card).find(n => n.textContent === 'comments.reject').onclick()
   assert.equal(calls[0][1], 'reject')
   const comment = c.threadCard({ ...th, suggestion_status: null })
   assert.ok(walk(comment).some(n => n.textContent === 'comments.newAria'))
@@ -423,7 +424,7 @@ test('editors decide a conflict on the text of now, its author can withdraw it, 
   const th = { id: 's1', username: 'alice', created_at: '', replies: [], text: '', quote: 'abc', suggestion_status: 'pending', suggestion_old: 'abc', replacement: 'axc', suggestion_state: 'conflict', suggestion_now: 'hand', a: 0 }
   const ownerCard = mkCtx('owner', 'alice').threadCard(th)
   assert.ok(walk(ownerCard).some(n => n.className === 'sugNow' && n.textContent === 'hand'))
-  await walk(ownerCard).find(n => n.title === 'comments.reject').onclick()
+  await walk(ownerCard).find(n => n.textContent === 'comments.reject').onclick()
   assert.equal(calls[0][1], 'reject')
   walk(ownerCard).find(n => n.textContent === 'comments.suggestionUse').onclick()
   assert.equal(calls[1][1], 'accept')
@@ -431,7 +432,7 @@ test('editors decide a conflict on the text of now, its author can withdraw it, 
   assert.ok(!walk(authorCard).some(n => n.className === 'sugAccept'))
   walk(authorCard).find(n => n.title === 'comments.withdraw').onclick()
   assert.equal(calls[2][1], 'reject')
-  assert.ok(!walk(mkCtx('reviewer', 'bob').threadCard(th)).some(n => ['comments.withdraw', 'comments.reject', 'comments.delThread'].includes(n.title)))
+  assert.ok(!walk(mkCtx('reviewer', 'bob').threadCard(th)).some(n => n.textContent === 'comments.reject' || ['comments.withdraw', 'comments.reject', 'comments.delThread'].includes(n.title)))
 })
 
 test('conflicted pending suggestions mark anchor line cleanly without slicing or replacement widgets', () => {

@@ -143,6 +143,8 @@ def test_an_open_proposal_follows_the_text_and_a_clash_is_settled_in_it(page, br
         expect(clash).to_have_count(1)
         expect(page.locator('#cm .cm-content')).to_contain_text('zero')
         expect(page.locator('.cm-draft-change')).to_have_text('THREE')
+        held, released = [], []
+        page.route('**/api/projects', lambda route: route.continue_() if released else held.append(route))  # the sidebar is still reloading while the next decision is made
         page.locator('#sugSend').click()  # accept all: what fits goes in, the clash stays
         _content(page, did, 'zero one\ntwo lines\nTHREE\n')
         expect(page.locator('.cm-draft-change')).to_have_count(0)  # the answer is there
@@ -152,7 +154,89 @@ def test_an_open_proposal_follows_the_text_and_a_clash_is_settled_in_it(page, br
         page.locator('#pop .sugAccept', has_text='Use the suggestion').click()
         expect(page.locator('.cm-draft-change')).to_contain_text('row')
         page.locator('#pop .sugAccept', has_text='Accept').click()
+        assert held
+        released.append(True)
+        for route in held:
+            route.continue_()
         _content(page, did, 'zero one\ntwo rows\nTHREE\n')
         expect(page.locator('#sugBar')).to_be_hidden()
     finally:
         other.close()
+
+
+def test_lists_show_the_changed_words_and_a_reply_is_edited_in_its_card(page):
+    did = _seed(page, 'suggestion_lists', 'Changed words', 'We should go\nAn old tree\n')
+    url = f'/api/docs/{did}'
+    note = page.request.post(url + '/comments', data={'anchor': 2, 'quote': 'tree', 'anchor_quote': 'tree', 'text': 'Which one?'}).json()['id']
+    assert page.request.post(url + '/comments', data={'anchor': 2, 'text': 'The oak', 'parent_id': note}).ok
+    _suggest(page, did, ('should', 'must'))
+    done, = _suggest(page, did, ('old', 'ancient'))
+    assert page.request.post(f'{url}/suggestions/{done}/accept').ok
+    _open(page, 'Changed words')
+    page.locator(f'[data-comment-id="{note}"]').first.click()
+    card = page.locator('#pop')
+    card.locator('.rp button[title="Edit"]').click()
+    expect(card.locator('.rp button[title="Edit"]')).to_be_hidden()  # only Save and Cancel while editing
+    left = card.locator('.thTop .tx').bounding_box()['x']
+    assert card.locator('.commentEdit').bounding_box()['x'] == left
+    assert abs(card.locator(f'#r_{note}').bounding_box()['x'] - left) <= 1  # the reply line starts where the texts start
+    card.locator('#commentEdit').fill('The beech')
+    card.locator('#commentEdit').press('Escape')
+    expect(card.locator('#commentEdit')).to_have_count(0)
+    expect(card).to_contain_text('The oak')
+    card.locator('.rp button[title="Edit"]').click()
+    card.locator('#commentEdit').fill('The birch')
+    card.locator('.commentEdit').get_by_role('button', name='Save').click()
+    expect(card.locator('.rp')).to_contain_text('The birch')
+    expect(card.locator('#commentEdit')).to_have_count(0)
+    page.keyboard.press('Escape')
+    page.locator('#cBadge').click()
+    lines = page.locator('#commentsPop .sugLine')
+    expect(lines).to_have_text(['shouldmust'])
+    page.locator('#commentsPop .cTab', has_text='All').click()
+    expect(lines).to_have_text(['shouldmust', 'oldancient'])
+    page.keyboard.press('Escape')
+    page.click('#reviewRail')
+    expect(page.locator('#reviewSide .sugLine')).to_have_text(['shouldmust'])
+
+
+def test_the_first_comment_and_the_reply_line_stay_in_view(page):
+    did = _seed(page, 'long_thread', 'Long thread', 'one\n\nA tree grows here\n')
+    url = f'/api/docs/{did}'
+    note = page.request.post(url + '/comments', data={'anchor': 3, 'quote': 'tree', 'anchor_quote': 'tree', 'text': 'Which one?'}).json()['id']
+    for n in range(12):
+        assert page.request.post(url + '/comments', data={'anchor': 3, 'text': f'Reply {n}', 'parent_id': note}).ok
+    _open(page, 'Long thread')
+    page.locator(f'[data-comment-id="{note}"]').first.click()
+    card = page.locator('#pop')
+    first, field = card.locator('.thTop .tx'), card.locator(f'#r_{note}')
+    last = card.locator('.rp').last
+
+    def shown(item):
+        a, b = item.bounding_box(), card.bounding_box()
+        return a['y'] >= b['y'] - 1 and a['y'] + a['height'] <= b['y'] + b['height'] + 1
+
+    wait_until(page, lambda: shown(first) and shown(field), 'the first comment and the reply line')
+    assert not shown(last)
+    expect(card).to_contain_class('moreBelow')
+    card.evaluate('box => { box.scrollTop = box.scrollHeight }')
+    wait_until(page, lambda: shown(last), 'the last reply')
+    expect(card).to_contain_class('moreAbove')
+    expect(card).not_to_contain_class('moreBelow')
+    assert shown(first) and shown(field)
+    card.evaluate('box => { box.scrollTop = 0 }')
+    field.fill('The newest one')
+    field.press('Enter')
+    expect(last).to_contain_text('The newest one')
+    wait_until(page, lambda: shown(last) and shown(first) and shown(field), 'the reply that was just sent')
+
+    def between(item):  # neither behind the first comment nor behind the reply line
+        a, top, end = item.bounding_box(), card.locator('.thTop').bounding_box(), card.locator('.rr').bounding_box()
+        return a['y'] >= top['y'] + top['height'] - 1 and a['y'] + a['height'] <= end['y'] + 1
+
+    edit = card.locator('.commentEdit')
+    for n in (12, 4):  # the last one, which opens towards the reply line, and one further up
+        card.locator('.rp').nth(n).locator('button[title="Edit"]').evaluate('b => b.click()')
+        wait_until(page, lambda: between(edit), 'the whole field with its buttons')
+    edit.locator('#commentEdit').fill('A much longer text. ' * 12)
+    wait_until(page, lambda: between(edit), 'the grown field with its buttons')

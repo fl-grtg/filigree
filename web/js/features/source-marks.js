@@ -322,6 +322,7 @@ function showSourceCard(bar, body, ...rest) {
     acts.append(accept); body.append(acts)
   }
   srcCardBox.replaceChildren(bar, body)
+  quietBar(srcCardBox)
   placeSourceCard()
   const text = srcCardBox.querySelector('textarea')
   if (text) { text.oninput(); if (srcCard.edit) text.focus({ preventScroll: true }) }

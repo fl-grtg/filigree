@@ -115,8 +115,8 @@ def test_a_card_stays_put_while_its_thread_changes_in_a_proposal(page):
     card = page.locator('#pop')
     left = card.bounding_box()['x']
     card.locator('button[title="Edit"]').click()
-    page.fill('#mInp', 'Better note')
-    page.click('#mYes')
+    card.locator('#commentEdit').fill('Better note')
+    card.locator('#commentEdit').press('Enter')
     expect(card.locator('.thTag')).to_have_text('Edited in proposal')
     card.locator('button[title="Done"]').click()  # repaints the mark as resolved
     expect(card.locator('.thTag')).to_have_text('Edited and done in proposal')
@@ -150,7 +150,7 @@ def test_an_open_review_turns_read_only_when_it_is_accepted_elsewhere(browser, b
         expect(card.locator('.rr [data-comment-input]')).to_have_count(1)
         assert owner.request.post(f'/api/projects/{project}/proposals/{package["id"]}/accept', data={'revision': package['revision']}).ok
         expect(card.locator('.rr [data-comment-input]')).to_have_count(0)  # the project event turns the open card into a record
-        expect(card.locator('.th > .hd .acts button')).to_have_count(0)
+        expect(card.locator('.th > .thTop > .hd .acts button')).to_have_count(0)
         expect(author.locator('#sugSend')).to_be_hidden()
     finally:
         for c in ctxs:

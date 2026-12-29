@@ -644,7 +644,7 @@ function connectedNode(node) { // a repaint (e.g. a thread marked done) swaps th
 function movePop() {
   const pop = $('pop')
   if (popAnchor == null || pop.classList.contains('errs')) return
-  if (mobileLayout.matches) { pop.style.visibility = ''; return } // phone sheet follows the visible viewport, not the text
+  if (mobileLayout.matches) { pop.style.visibility = ''; pinThread(pop); return } // phone sheet follows the visible viewport, not the text
   const text = getT(), selection = cm.state.selection.main
   const thread = threads.find(th => String(th.id) === popHomeId) || threads.find(th => String(th.id) === popThreadId) // home deleted while paged away: stay at the shown comment
   const target = window.suggestionPopup || (popFresh && !selection.empty ? selection : thread && threadEditorRange(thread))
@@ -689,11 +689,26 @@ function movePop() {
   popUp = up
   pop.style.visibility = ''
   pop.style.maxHeight = Math.min(uiPx(360), available) + 'px'
+  pinThread(pop)
   const height = Math.min(pop.scrollHeight, available, uiPx(360))
   pop.style.top = (up ? top - r.top - height - 10 : bottom - r.top + 10) + 'px'
   if (nodes.length && !boxes.length && pop.style.left) return // its mark is gone: the card stays where it was opened
   const left = boxes.length ? boxes[0].left : first ? first.left : r.left + 56 // the card's first mark wins over the line start
   pop.style.left = Math.max(8, Math.min(left - r.left, r.width - pop.offsetWidth - 8)) + 'px'
+}
+function pinThread(box) { // what everybody answers stays in view above the replies, as long as the replies keep room of their own
+  const all = box.querySelectorAll(':scope > .th'), th = all.length === 1 ? all[0] : null, top = th?.querySelector(':scope > .rp') && th.querySelector(':scope > .thTop'), bar = box.querySelector(':scope > .bar')
+  const barH = bar && !bar.classList.contains('corner') ? bar.offsetHeight : 0, reply = th?.querySelector(':scope > .rr')?.offsetHeight || 0
+  box.style.setProperty('--bar-h', barH + 'px')
+  box.classList.toggle('pinTop', !!top && barH + top.offsetHeight + reply <= box.clientHeight * .7)
+  box.style.scrollPadding = `${barH + (box.classList.contains('pinTop') ? top.offsetHeight : 0) + 8}px 0 ${reply + 8}px`
+  for (const list of [box, top && top.querySelector(':scope > .tx')]) if (list) { // a fade says that there is more to scroll to
+    list.onscroll = () => {
+      list.classList.toggle('moreAbove', list.scrollTop > 1)
+      list.classList.toggle('moreBelow', list.scrollHeight - list.clientHeight - list.scrollTop > 1)
+    }
+    list.onscroll()
+  }
 }
 function paintPopItems(items) {
   if (!items.length) return
@@ -717,6 +732,15 @@ function paintPopItems(items) {
     pop.querySelector('.barActs').prepend(nav)
   }
   pop.append(items[idx].render())
+  quietBar(pop)
+}
+function quietBar(box, at = true) { // one lone thread needs no title row: its place moves next to the time, only the close button stays
+  const bar = box.querySelector(':scope > .bar'), title = bar?.querySelector('.barTitle')
+  if (!title || bar.querySelector('.popNav') || box.querySelectorAll(':scope > .th').length > 1) return
+  const meta = box.querySelector(':scope > .th > .hd > .hdMeta, :scope > .th > .thTop > .hd > .hdMeta')
+  if (!meta && !box.querySelector(':scope > .nw > .qt')) return
+  bar.classList.add('corner')
+  if (meta && at) (meta.querySelector('.tm') || meta.querySelector('.nm')).after(el('span', 'tm barAt', title.textContent))
 }
 function renderPop() {
   const pop = $('pop')
@@ -724,6 +748,7 @@ function renderPop() {
     if (input.value) popDrafts.set(input.id, input.value)
     else popDrafts.delete(input.id)
   }
+  const shown = pop.dataset.thread, at = pop.scrollTop
   pop.replaceChildren()
   if (popAnchor != null) popAnchor = Math.max(1, Math.min(cm.state.doc.lines || 1, popAnchor)) // doc shrank while open: never address a dead line
   const bar = el('div', 'bar') // fixed header: X overlaps nothing
@@ -746,11 +771,14 @@ function renderPop() {
   if ((popFresh || !list.length) && !roC) {
     barActs.appendChild(x)
     pop.appendChild(newBox())
+    quietBar(pop)
     document.getElementById('popNew')?.focus()
     return
   }
   barActs.appendChild(x)
   paintPopItems(list.map(th => ({ id: String(th.id), render: () => threadCard(th) })))
+  pop.dataset.thread = popThreadId
+  pop.scrollTop = shown === popThreadId ? at : 0 // somebody else's reply does not throw the reader back to the start
 }
 function visibleSelectionQuote(from, to) { // reflect proposed text in quotes: deleted draft spans stay out, live pending suggestions use their replacement
   const txt = getT()
@@ -956,6 +984,36 @@ function commentField({ id, placeholder, ariaLabel, draft = false, value = '', m
   commentTooLong(inp)
   return inp
 }
+function editInPlace(body, value, save) { // the words turn into a field where they stand; Enter saves, Escape leaves them as they were
+  if (!body?.isConnected) return
+  const inp = commentField({ id: 'commentEdit', placeholder: t('comments.editHead'), ariaLabel: t('comments.editHead'), value })
+  const box = el('div', 'commentEdit'), acts = el('div', 'sugActs'), ok = el('button', 'sugAccept', t('common.save')), no = el('button', 'sugReject', t('common.cancel'))
+  const close = () => { box.replaceWith(body); if (popAnchor != null) movePop() }
+  ok.onclick = async () => {
+    inp.commitMentions?.()
+    const next = inp.value.trim()
+    if (!next || commentTooLong(inp)) return
+    const old = [...body.childNodes]
+    if (next !== value) { body.replaceChildren(); appendMentionNodes(body, next, false) }
+    close() // before the answer: an open field would keep the card from being painted again
+    if (next === value) return
+    try { await save(next) } catch (e) { toast(e.message); body.replaceChildren(...old); editInPlace(body, value, save); const again = document.getElementById('commentEdit'); if (again) again.value = next }
+  }
+  no.onclick = close
+  box.onclick = e => e.stopPropagation() // the button is gone by then, which would count as a click beside the card
+  inp.onkeydown = e => {
+    if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); ok.onclick() }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close() }
+  }
+  acts.append(ok, no); box.append(inp, inp._limitNote, acts)
+  document.getElementById('commentEdit')?.closest('.commentEdit').querySelector('.sugReject').click() // one at a time
+  body.replaceWith(box)
+  if (popAnchor != null) movePop()
+  inp.focus(); getSelection().selectAllChildren(inp); getSelection().collapseToEnd()
+  const reveal = () => { if (!box.closest('.pinTop > .th > .thTop')) box.scrollIntoView({ block: 'nearest' }) } // with Save and Cancel, between the parts that stay in view
+  inp.addEventListener('input', reveal) // it grows with the text
+  reveal()
+}
 function commentProposal() { // the session that collects comment changes: a draft, or the author's own open proposal
   const s = window.changeSession
   return s && !s.original && (!s.package || s.package.author === user && s.package.open) ? s : null
@@ -1052,26 +1110,27 @@ function threadCard(th) {
   }
   if (own.username === user && (mayAct(own) || own.package_id === 'draft' && !roC) && !own._proposedDelete) { // only author edits (owner deletes)
     const ed = icoBtn('ib', ICO_EDIT); ed.title = t('comments.edit'); ed.setAttribute('aria-label', ed.title)
-    ed.onclick = async () => {
-      const v = await ask(t('comments.editHead'), { value: own.text, maxLen: 2000, mentions: true })
-      if (!current() || v === null || !v.trim()) return
-      saveCommentChange(proposal, doc, own, v).then(fresh).catch(e => toast(e.message))
+    ed.onclick = () => {
+      let body = d.querySelector(':scope > .thTop > .tx, :scope > .thTop > .suggestionCard > .tx')
+      if (!body) d.querySelector('.suggestionCard')?.insertBefore(body = richText(''), d.querySelector('.sugActs'))
+      if (body) editInPlace(body, own.text, v => current() && saveCommentChange(proposal, doc, own, v).then(fresh))
     }
     acts.appendChild(ed)
   }
   if (!roC && th._proposedEdit && mayWithdraw(th)) acts.appendChild(keepButton(session, doc, th, fresh, { text: th._live.text }))
   if (!roC && !proposal && th._proposedResolve && !th._proposedEdit && !th._proposedDelete && mayWithdraw(th)) acts.appendChild(keepButton(session, doc, th, fresh))
   const pendingSug = th.suggestion_status === 'pending'
-  const canDecide = pendingSug && ['owner', 'editor'].includes(docRole)
-  const canDel = (mayAct(own) || own.package_id === 'draft' && !roC) && (pendingSug ? canDecide || own.username === user : (docRole === 'owner' || own.username === user))
+  const canDecide = pendingSug && ['owner', 'editor'].includes(docRole) // Accept and Reject are on its card
+  const canDel = (mayAct(own) || own.package_id === 'draft' && !roC) && !canDecide && (docRole === 'owner' || own.username === user)
   if (!roC && th._proposedDelete && mayWithdraw(th)) acts.appendChild(keepButton(session, doc, th, fresh))
   else if (canDel && !own._proposedDelete) {
-    const del = icoBtn('ib', ICO_TRASH); del.classList.add('danger'); del.title = !pendingSug ? t('comments.delThread') : canDecide ? t('comments.reject') : t('comments.withdraw'); del.setAttribute('aria-label', del.title)
+    const del = icoBtn('ib', ICO_TRASH); del.classList.add('danger'); del.title = pendingSug ? t('comments.withdraw') : t('comments.delThread'); del.setAttribute('aria-label', del.title)
     del.onclick = () => pendingSug ? decideSuggestion(th, 'reject', doc, epoch) : current() && saveCommentChange(proposal, doc, own, null).then(fresh).catch(e => toast(e.message))
     acts.appendChild(del)
   }
-  d.appendChild(hd)
-  if (th.suggestion_status) d.appendChild(suggestionCard(th, fresh, doc, epoch))
+  const top = el('div', 'thTop')
+  d.appendChild(top); top.appendChild(hd)
+  if (th.suggestion_status) top.appendChild(suggestionCard(th, fresh, doc, epoch))
   else {
     const done = th._proposedResolve && !!th.resolved, reopen = th._proposedResolve && !th.resolved // an edit and a done state of one comment share one tag
     const proposed = th._proposedDelete ? 'comments.proposedDelete'
@@ -1087,13 +1146,13 @@ function threadCard(th) {
       if (th.a == null) q.classList.add('is-detached')
       q.title = t(th.a == null ? 'comments.detached' : 'comments.jumpPos')
       q.onclick = () => jumpThread(th)
-      d.appendChild(q)
-      if (th.a == null) d.appendChild(el('small', 'commentAnchorNote', t('comments.detached')))
+      top.appendChild(q)
+      if (th.a == null) top.appendChild(el('small', 'commentAnchorNote', t('comments.detached')))
     }
     if (th.text) {
       const body = richText(th.text)
       if (th._proposedDelete) body.classList.add('commentRemoved')
-      d.appendChild(body)
+      top.appendChild(body)
     }
   }
   th.replies.forEach(r => {
@@ -1110,10 +1169,7 @@ function threadCard(th) {
     const rOwn = live(r)
     if ((mayAct(rOwn) || r.package_id === 'draft' && !roC) && r.username === user && !rOwn._proposedDelete) {
       const red = icoBtn('ib', ICO_EDIT); red.title = t('comments.edit'); red.setAttribute('aria-label', red.title)
-      red.onclick = async () => {
-        const v = await ask(t('comments.editHead'), { value: rOwn.text, maxLen: 2000, mentions: true })
-        if (current() && v !== null && v.trim()) saveCommentChange(proposal, doc, rOwn, v).then(fresh).catch(e => toast(e.message))
-      }
+      red.onclick = () => editInPlace(rd.querySelector('.tx'), rOwn.text, v => current() && saveCommentChange(proposal, doc, rOwn, v).then(fresh))
       rActs.appendChild(red)
     }
     if (!roC && r._proposedEdit && mayWithdraw(r)) rActs.appendChild(keepButton(session, doc, r, fresh))
@@ -1136,7 +1192,12 @@ function threadCard(th) {
       const text = inp.value; inp.value = ''; commentTooLong(inp) // clear first: else loadComments keeps it as draft and skips renderPop
       const body = { anchor: th.anchor, text, parent_id: th.id }
       ;(session ? postReviewComment(session, doc, body) : api('POST', `/api/docs/${doc}/comments`, body))
-        .then(() => { if (doc === docId && epoch === openN) return refresh('r_' + th.id) }).catch(e => { inp.value = text; toast(e.message) }).finally(() => ok.disabled = false) }
+        .then(async () => {
+          if (doc !== docId || epoch !== openN) return
+          const box = d.closest('#pop, #pvCard')
+          await refresh('r_' + th.id)
+          requestAnimationFrame(() => { if (box) box.scrollTop = box.scrollHeight }) // the new reply is the last one
+        }).catch(e => { inp.value = text; toast(e.message) }).finally(() => ok.disabled = false) }
     ok.onclick = send; inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); send() } else if (e.key === 'Escape') closePop() }
     row.append(inp, ok)
     d.append(row, inp._limitNote)
@@ -1231,7 +1292,7 @@ function renderCommentsList() {
   const top = el('div', 'sTop')
   const authors = [...new Set(visible.map(commentAuthor))].sort((a, b) => a.localeCompare(b))
   if (cListAuthor && !authors.includes(cListAuthor)) cListAuthor = ''
-  top.append(el('b', null, t('comments.listTitle')))
+  p.setAttribute('aria-label', t('comments.listTitle')) // the tabs are the title row
   if (authors.length > 1) {
     const sel = el('select', 'cAuth'); sel.setAttribute('aria-label', t('comments.allAuthors'))
     const allOpt = el('option', null, t('comments.allAuthors')); allOpt.value = ''; sel.appendChild(allOpt)
@@ -1242,7 +1303,6 @@ function renderCommentsList() {
   }
   const close = icoBtn(null, ICO_X); close.title = t('common.close'); close.setAttribute('aria-label', close.title)
   close.onclick = e => { e.stopPropagation(); hidePops() }
-  top.appendChild(close); p.appendChild(top)
   const openN = visible.filter(x => !x.resolved).length, resN = visible.length - openN
   const tabs = el('div', 'cTabs')
   ;[['open', t('comments.filterOpen'), openN], ['resolved', t('comments.filterResolved'), resN], ['all', t('comments.filterAll'), visible.length]].forEach(([k, lab, n]) => {
@@ -1252,7 +1312,7 @@ function renderCommentsList() {
     b.onclick = e => { e.stopPropagation(); cListFilter = k; renderCommentsList() }
     tabs.appendChild(b)
   })
-  p.appendChild(tabs)
+  top.prepend(tabs); top.appendChild(close); p.appendChild(top)
   const shown = visible
     .filter(x => (cListFilter === 'all' || (cListFilter === 'open' ? !x.resolved : !!x.resolved)) && (!cListAuthor || commentAuthor(x) === cListAuthor))
     .sort((a, b) => (a.anchor - b.anchor) || String(a.created_at || '').localeCompare(String(b.created_at || '')))
@@ -1260,23 +1320,23 @@ function renderCommentsList() {
   const list = el('div', 'cList')
   shown.forEach(th => {
     const row = el('div', 'cRow' + (th.resolved ? ' is-done' : ''))
-    const ico = el('span', 'cRowIco')
-    ico.innerHTML = th.resolved
-      ? '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-6.5"/></svg>'
-      : '<span class="cRowDot" aria-hidden="true"></span>'
+    const ico = el('span', 'av')
+    paintAuthorAvatar(ico, th.username, th.author, th.icon)
     const main = el('div', 'cRowMain')
     const head = el('div', 'cRowMeta')
-    head.append(el('b', null, commentAuthor(th)), el('span', 'cRowSep', '·'), el('span', 'cRowLn', t('comments.lineHead', { n: th.anchor })), el('span', 'tm', ago(th.created_at)))
+    head.append(el('b', null, commentAuthor(th)), el('span', 'cRowLn', t('comments.lineHead', { n: th.anchor })), el('span', 'tm', ago(th.created_at)))
     main.appendChild(head)
-    const sKey = { pending: 'comments.suggestionpending', accepted: 'comments.suggestionaccepted', rejected: 'comments.suggestionrejected' }[th.suggestion_status]
+    const decided = { accepted: t('comments.suggestionaccepted'), rejected: t('comments.suggestionrejected') }[th.suggestion_status]
     const body = el('div', 'cRowT')
+    if (th.suggestion_status) body.append(suggestionLine(th), th.text ? ' ' : '')
     if (th.text) appendMentionNodes(body, th.text, false)
-    else if (sKey) body.textContent = t(sKey)
     main.appendChild(body)
     const rc = (th.replies || []).length
-    if (th.quote || rc) {
+    const quote = !th.suggestion_status && th.quote
+    if (quote || decided || rc) {
       const sub = el('div', 'cRowSub')
-      if (th.quote) sub.appendChild(el('span', 'cRowQ', th.quote))
+      if (decided) sub.append(decided)
+      if (quote) sub.appendChild(el('span', 'cRowQ', th.quote))
       if (rc) sub.appendChild(el('span', 'cRowRep', t(rc === 1 ? 'comments.repliesOne' : 'comments.repliesMany', { n: rc })))
       main.appendChild(sub)
     }

@@ -456,13 +456,15 @@ async function openTopPackage(entry) { // true once the proposal (or, when it is
 window.openTopPackage = openTopPackage
 async function acceptSessionSelection(fileId = '', changeId = '', cell = null, fieldEdit = null, includeDependencies = false) {
   const s = window.changeSession
-  if (!s?.package || s.busy || s.accepting) return
+  if (s?.settling && !s.busy) await s.settling // the last decision is answered and only repaints: the next one waits for that instead of getting lost
+  if (!s?.package || window.changeSession !== s || s.busy || s.accepting) return
   s.accepting = true
-  let acceptTogether = false
+  let acceptTogether = false, settled
   try {
     if (!await saveSessionCorrections() || window.changeSession !== s) return
     s.busy = true; cm.dispatch({ effects: editableComp.reconfigure(editMode(false)) }); paintFileExtras(); paintSuggestionControls()
     const proposal = await api('POST', sessionUrl(s) + '/accept', { revision: s.package.revision, file_id: fileId, change_id: changeId, cell, field_edit: fieldEdit, include_dependencies: includeDependencies })
+    s.settling = new Promise(done => { settled = done })
     if (window.changeSession !== s) return
     if (!changeId && !cell && !fieldEdit && proposal.files.some(f => (!fileId || f.id === fileId) && f.conflicts?.length)) toast(t('packages.staleChange'), null, null, 6000) // what fits is applied, the rest waits for somebody
     const activeRename = [...s.files.values()].find(f => f.kind !== 'document' && f.action === 'rename' && sessionKey(f) === sessionKey(sessionCurrent()) && !proposal.files.some(p => p.id === f.id && p.action === 'rename'))
@@ -520,7 +522,7 @@ async function acceptSessionSelection(fileId = '', changeId = '', cell = null, f
   finally {
     s.busy = false
     try { if (window.changeSession === s) await sessionActivate(true); paintSuggestionControls() }
-    finally { s.accepting = false }
+    finally { s.accepting = false; s.settling = null; settled?.() }
   }
   if (acceptTogether && window.changeSession === s) return acceptSessionSelection(fileId, changeId, cell, fieldEdit, true)
 }
@@ -687,7 +689,7 @@ function sessionCard(box) {
   const attached = new Set(indexes.flatMap(i => talk(i)))
   const clashes = box.cell || box.bibField ? [] : sessionConflictRanges(file).filter(c => sessionRangeOnLine(c, line))
   if (!indexes.length && !clashes.length && !lineThreads.length) { closePop(true); return }
-  const mayCorrect = !s.package || s.package.author === user || ['owner', 'editor'].includes(docRole)
+  const decides = s.package && ['owner', 'editor'].includes(docRole), mayCorrect = decides || !s.package || s.package.author === user
   const cardHead = () => {
     const card = el('div', 'th'), header = el('div', 'hd')
     const author = agentLabel(s.package?.author_name, s.package?.author) || user || '?'
@@ -699,11 +701,12 @@ function sessionCard(box) {
     meta.append(nm)
     const acts = el('span', 'acts')
     const remove = icoBtn('ib', ICO_TRASH); remove.classList.add('danger'); remove.title = t('comments.draftDiscard'); remove.setAttribute('aria-label', remove.title)
-    if (mayCorrect) acts.append(remove)
+    if (mayCorrect && !decides) acts.append(remove) // who decides has Reject on the card
     header.append(av, meta, acts)
     card.append(header)
     return { card, remove }
   }
+  const rejectButton = run => { const b = el('button', 'sugReject', t('comments.reject')); b.onclick = run; return b }
   const renderClash = c => {
     const { card, remove } = cardHead(), wrap = el('div', 'suggestionCard'), { old, next } = suggestionCore({ suggestion_old: c.old_string, replacement: c.new_string })
     remove.onclick = () => settleSessionConflict(file, c, false)
@@ -711,7 +714,9 @@ function sessionCard(box) {
     if (mayCorrect) {
       const actions = el('div', 'sugActs'), use = el('button', 'sugAccept', t('comments.suggestionUse'))
       use.onclick = () => settleSessionConflict(file, c, true)
-      actions.append(use); wrap.append(actions)
+      actions.append(use)
+      if (decides) actions.append(rejectButton(remove.onclick))
+      wrap.append(actions)
     }
     card.append(wrap)
     return card
@@ -749,7 +754,7 @@ function sessionCard(box) {
     } else if (range.old || range.next) {
       sugWrap.append(changeDiff(range.old, range.next))
     }
-    if (s.package && ['owner', 'editor'].includes(docRole)) {
+    if (decides) {
       const actions = el('div', 'sugActs')
       const accept = el('button', 'sugAccept', t('comments.accept'))
       accept.onclick = async () => {
@@ -773,7 +778,7 @@ function sessionCard(box) {
         }
         await acceptSessionRange(actual, range)
       }
-      actions.append(accept)
+      actions.append(accept, rejectButton(remove.onclick))
       sugWrap.append(actions)
     }
     card.append(sugWrap)
