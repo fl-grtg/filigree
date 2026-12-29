@@ -283,9 +283,20 @@ function paperBoxes(P, from, to, all) { // the ink of a range: per page [{ m, x,
 }
 
 // --- Paper <-> source ---
+function paperStringOrigin(P, from, to, key) { // string content (caption: "...") printed without a span: look its printed words up in the neighbours' file, behind the unit before it
+  const prev = [...P.units.slice(0, from)].reverse().find(u => u.file), next = P.units.slice(to).find(u => u.file)
+  const files = [...new Set([prev?.file, next?.file, P.units.find(u => u.file?.key === key)?.file].filter(Boolean))]
+  const text = paperText(P, from, to).trim(), cut = text.replace(/^\p{L}+[ \u00a0]*\d+(?:[.\-–]\d+)*\s*[:.：—–-]\s*/u, '').replace(/^\p{L}{2,14}\.?\s+\d+(?:[.\-–]\d+)*\s*[:.—–-]\s+(?=\p{L})/u, '')
+  for (const needle of [text, cut]) { // cut: a generated "Figure 1: " in front is not in the source
+    if (needle.length < 3 || !/\p{L}/u.test(needle)) continue
+    for (const f of files) { const o = f.text.indexOf(needle, prev?.file === f ? prev.b : 0); if (o >= 0) return { file: f, from: o, to: o + needle.length } }
+  }
+  return null
+}
 function paperOrigin(P, from, to, key) { // the one source passage a printed range stands for: { key, from, to }, null without any origin; key: its share in this file, else in the first one
   const parts = [], body = i => P.runs[P.runOf[i]].stream !== 1
-  let units = [...paperUnits(P, from, to)].filter(i => P.units[i].file)
+  const all = [...paperUnits(P, from, to)]
+  let units = all.filter(i => P.units[i].file)
   if (units.some(body)) units = units.filter(body) // a page header or background the drag began in says nothing about the text
   const exact = new Map() // file -> sorted starts of literal letters
   for (const i of units) { const u = P.units[i]; if (u.exact) { if (!exact.has(u.file)) exact.set(u.file, []); exact.get(u.file).push(u.a) } }
@@ -303,6 +314,13 @@ function paperOrigin(P, from, to, key) { // the one source passage a printed ran
     if (last && last.file === u.file && u.a >= last.a && u.a - last.b <= 40 && u.b >= last.b) { last.b = u.b; last.n++ }
     else if (!(last && last.file === u.file && last.a === u.a && last.b === u.b)) parts.push({ file: u.file, a: u.a, b: u.b, n: 1, side: P.runs[P.runOf[i]].inside & (1 << PAPER_KIND.note | 1 << PAPER_KIND.caption) })
     else last.n++
+  }
+  for (let i = 0; i < all.length;) { // a span without a file (string text) becomes a part of the file it is found in, like a side part
+    if (P.units[all[i]].file) { i++; continue }
+    let j = i; while (j < all.length && !P.units[all[j]].file) j++
+    const o = paperStringOrigin(P, all[i], all[j - 1] + 1, key)
+    if (o) parts.push({ file: o.file, a: o.from, b: o.to, n: o.to - o.from, side: 1 })
+    i = j
   }
   if (!parts.length) return null
   // Text can be printed out of source order (a #let, a loop, a caption above its figure). Take the chain of parts that

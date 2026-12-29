@@ -96,6 +96,16 @@ test('a selection stays on its text when something before it changes', () => {
   assert.deepEqual(M.paperMove(P, next, from, to), [from + 2, to + 2])
 })
 
+test('a caption written as a string still mirrors to its source', () => { // caption: "..." prints without a span, unlike caption: [...]
+  const Q = load(), [from, to] = find('Measured values of the run'), slice = o => o && main.slice(o.from, o.to)
+  for (let i = from; i < to; i++) Q.units[i] = { ...Q.units[i], file: null, a: 0, b: 0 }
+  assert.equal(slice(M.paperOrigin(Q, from, to)), 'Measured values of the run')
+  assert.equal(slice(M.paperOrigin(Q, from - 9, to)), 'Measured values of the run') // incl. the generated "Table 1: "
+  assert.ok(slice(M.paperOrigin(Q, find('Name')[0], to)).endsWith('Measured values of the run')) // mapped into the string
+  assert.ok(slice(M.paperOrigin(Q, from, find('The energy is')[1])).startsWith('Measured values of the run')) // string into mapped
+  assert.equal(M.paperOrigin(Q, from, to, 'chapter.typ'), null)
+})
+
 test('a long selection is one passage of source, without far definitions', () => {
   const from = find('product Lumen')[0], to = find('raw code')[1], o = M.paperOrigin(P, from, to)
   assert.ok(source(o).startsWith('product #product ships'), source(o).slice(0, 60))
