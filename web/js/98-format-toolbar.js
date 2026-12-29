@@ -34,10 +34,38 @@ function fmtLines(prefixRe, makePrefix) { // per-line prefix: heading / lists
     userEvent: 'input',
   })
 }
+// The strong, emph, ... around the whole selection: { from, to, open, close }, the last two are the lengths of its markers.
+const FMT_NODES = { Strong: 'bold', Emph: 'italic', Equation: 'math', Raw: 'code' }
+function fmtSpans(state) {
+  const { from, to } = state.selection.main, out = {}
+  for (let n = CMV.syntaxTree(state).resolveInner(from, 1); n; n = n.parent) {
+    let kind = FMT_NODES[n.name], start = n.from, open = 1
+    if (n.name === 'FuncCall' && n.prevSibling?.name === 'Hash') {
+      const head = state.sliceDoc(n.from, n.from + 10), args = n.lastChild
+      if (head === 'underline[' && args?.firstChild?.name === 'ContentBlock' && args.lastChild.from === args.from) { kind = 'underline'; start--; open = 11 }
+    }
+    if (!kind || out[kind] || n.to - start <= open || state.sliceDoc(start, start + 1) !== state.sliceDoc(n.to - 1, n.to) && kind !== 'underline') continue // not closed yet
+    if (kind === 'code' && n.firstChild.to - n.firstChild.from !== 1) continue // a block of code
+    if (from === start && to === n.to || from >= start + open && to <= n.to - 1) out[kind] = { from: start, to: n.to, open, close: 1 }
+  }
+  return out
+}
+function fmtUnwrap({ from, to, open, close }) {
+  cm.dispatch({ changes: [{ from, to: from + open }, { from: to - close, to }], userEvent: 'input' })
+}
+function fmtActive(state) { // which buttons describe the text at the cursor
+  const on = Object.keys(fmtSpans(state)), line = state.doc.lineAt(state.selection.main.from).text
+  if (/^=+ /.test(line)) on.push('heading')
+  if (/^- /.test(line)) on.push('bullets')
+  if (/^\+ /.test(line)) on.push('numbers')
+  return on
+}
 function fmtApply(kind) {
   if (!/\.typ$/i.test(tplName || tabName(activeFile))) return
   if (!cm.state.facet(EditorView.editable)) return
-  if (kind === 'bold') fmtWrap('*')
+  const span = /^(bold|italic|underline|math|code)$/.test(kind) && fmtSpans(cm.state)[kind]
+  if (span) fmtUnwrap(span)
+  else if (kind === 'bold') fmtWrap('*')
   else if (kind === 'italic') fmtWrap('_')
   else if (kind === 'underline') fmtWrap('#underline[', ']')
   else if (kind === 'math') fmtWrap('$')
@@ -68,10 +96,16 @@ let fmtLastState = ''
 function fmtSync() {
   const on = cm.contentDOM.getAttribute('contenteditable') === 'true'
   const uDis = !on || !undoDepth(cm.state), rDis = !on || !redoDepth(cm.state)
-  const key = (on ? 1 : 0) + '|' + (uDis ? 1 : 0) + '|' + (rDis ? 1 : 0)
+  const active = fmtBtns.length && /\.typ$/i.test(tplName || tabName(activeFile)) ? fmtActive(cm.state) : []
+  const key = [on, uDis, rDis, active].join('|')
   if (key === fmtLastState) return
   fmtLastState = key
-  for (const b of fmtBtns) b.disabled = !on
+  for (const b of fmtBtns) {
+    const lit = active.includes(b.dataset.fmt)
+    b.disabled = !on
+    b.classList.toggle('on', lit)
+    if (b.dataset.fmt !== 'link') b.setAttribute('aria-pressed', String(lit))
+  }
   $('undoBtn').disabled = uDis
   $('redoBtn').disabled = rDis
 }

@@ -1431,7 +1431,10 @@ function updCNewTip() {
   $('cNew').title = tip; $('cNew').setAttribute('aria-label', tip)
 }
 $('cNew').onclick = () => {
-  if (paperSel && paperMayComment()) { paperComment(); return } // text selected on the paper
+  if (paperSel && paperMayComment()) paperComment() // text selected on the paper
+  else commentSelection()
+}
+function commentSelection() { // on the text selected in the editor, else on the cursor's line
   if (!docId || (activeFile && mainThreads === null) || commentsReadOnly()) return
   const m = cm.state.selection.main // anchor at selection start so multi-line comments sit on their opening line
   openPop(lineOf(m.from), true)

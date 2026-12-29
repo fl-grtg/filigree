@@ -136,7 +136,7 @@ test('file type cancellation stays closed', async () => {
 test('Typst text formatting cannot corrupt data or bibliography buffers', () => {
   const code = fs.readFileSync(path.join(root, 'web/js/98-format-toolbar.js'), 'utf8')
   let formatted = 0
-  const ctx = vm.createContext({ tplName: 'data.csv', activeFile: '', tabName: () => 'main.typ', cm: { state: { facet: () => true }, focus: () => {} }, EditorView: { editable: {} }, fmtWrap: () => formatted++ })
+  const ctx = vm.createContext({ tplName: 'data.csv', activeFile: '', tabName: () => 'main.typ', cm: { state: { facet: () => true }, focus: () => {} }, EditorView: { editable: {} }, fmtWrap: () => formatted++, fmtSpans: () => ({}) })
   vm.runInContext(code.slice(code.indexOf('function fmtApply'), code.indexOf('document.querySelectorAll')), ctx)
   for (const name of ['data.csv', 'data.tsv', 'references.bib', 'data.json']) { ctx.tplName = name; ctx.fmtApply('bold') }
   assert.equal(formatted, 0)
