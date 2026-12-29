@@ -66,13 +66,13 @@ async function openSourceDoc(info) {
   d.panes = el('div', 'srcPages'); d.total = total; d.pageField = page; d.fit = fit
   page.type = 'text'; page.className = 'srcPageNo'; page.setAttribute('aria-label', t('sources.page'))
   for (const [b, key] of [[out, 'sources.zoomOut'], [fit, 'sources.fit'], [inn, 'sources.zoomIn'], [more, 'sources.actions']]) { b.type = 'button'; b.title = t(key); b.setAttribute('aria-label', b.title) }
-  const pager = el('label', 'srcPager'), sizes = el('div', 'srcSizes'), start = el('div', 'srcSizes')
+  const pager = el('label', 'srcPager'), sizes = el('div', 'srcSizes srcZoomer'), start = el('div', 'srcSizes')
   d.back = icoBtn('ibtn', ICO_PREV); d.back.classList.add('srcBack'); d.back.type = 'button'; d.back.onclick = () => goSourceBack().catch(e => toast(e.message))
   d.state = icoBtn('ibtn', ''); d.state.classList.add('srcStateBtn'); d.state.type = 'button'; d.state.hidden = true
   d.tags = icoBtn('ibtn', ICO_TAG); d.tags.classList.add('srcTagsBtn'); d.tags.type = 'button'; d.tags.hidden = true
   const info2 = srcDetailsButton(false, () => showSourceDetails(info.id)), end = el('div', 'srcSizes')
-  end.append(el('span', 'srcReview')); if (!d.path) end.append(d.state, d.tags, info2, more)
-  pager.append(page, total); sizes.append(out, fit, inn); start.append(d.back, pager); bar.append(start, sizes, end)
+  if (!d.path) end.append(d.state, d.tags, info2, more)
+  pager.append(page, total); sizes.append(out, fit, inn); start.append(el('span', 'srcReview'), d.back, pager); bar.append(start, sizes, end)
   const seen = srcSeen.get(info.id) // its numbers are there from the start, so the bar stands still while the PDF loads
   page.value = seen?.label || ''; total.textContent = seen ? '/ ' + seen.last : ''; page.style.width = `calc(${seen?.size || 1}ch + 2px)`
   srcBarBox.replaceChildren(bar); srcFile.replaceChildren(d.panes, srcCardBox); window.paintSourceReview()

@@ -261,8 +261,8 @@ body:has(#split.drag, #sideSplit.drag, #wsSplit.drag, #vsplit.drag) :is(:is(#pop
 .bibCmFoot { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .bibCmFoot[hidden] { display: none; }
 .bibCmFoot .bibWrong { min-width: 0; min-height: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bibState { min-width: 0; }
-.srcBar.bibBar { grid-template-columns: minmax(0, 1fr) auto; }
+.bibState { display: flex; justify-content: flex-end; min-width: 0; }
+.srcBar.bibBar { grid-template-columns: auto minmax(0, 1fr) auto; }
 .srcBar .bibCmFoot .btn { flex: none; min-width: 0; height: 26px; padding: 0 8px; font-size: 12.5px; }
 .bibFooter button.btn { color: var(--text); }
 .bibFooter button.btn:not(:disabled):is(:hover, :active) { background: var(--hover); color: var(--text); }
