@@ -44,3 +44,11 @@ test('rename guards lexical names in affected files, including wildcard imports'
   for (const key of ['reserved', 'text', 'obj', 'table']) assert.ok(names.has(key), key)
   for (const key of ['fill', 'color', 'size', 'unrelated']) assert.ok(!names.has(key), key)
 })
+
+test('a full index of a document that imports names from a package still lists its citations', async () => {
+  const { typstParser } = await import('../../vendor-cm.js')
+  const ctx = vm.createContext({ typstParser, bibRef: path => path })
+  vm.runInContext(readFileSync('web/js/features/typst-index.js', 'utf8'), ctx)
+  const index = ctx.typstIndex([{ doc_id: 'doc', text: '#import "@preview/cetz:0.3.4": canvas, draw.line as l\n#l(1) @paper' }])
+  assert.deepEqual(Array.from(index.citations, c => c.name), ['paper'])
+})
