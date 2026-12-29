@@ -71,7 +71,7 @@ test('dependent partial acceptance includes only dependencies after confirmation
     Object.assign(c, {
       saveSessionCorrections: async () => true, cm: { dispatch: () => {} }, editableComp: { reconfigure: () => {} }, editMode: () => {},
       paintFileExtras: () => {}, paintSuggestionControls: () => {}, sessionActivate: async () => {}, sessionUrl: () => '/proposals/sp_test',
-      t: key => key, ask: async () => confirm, toast: () => {},
+      t: key => key, ask: async () => confirm, toast: () => {}, suggestionError: e => e.message,
       api: async (_method, _url, body) => {
         calls.push(body)
         const error = new Error(calls.length === 1 ? 'Accept the referenced file and its text changes together: heading.typ' : 'test stop')
@@ -152,7 +152,7 @@ test('parallel accepts cannot submit the same revision twice', async () => {
   Object.assign(c, { saveSessionCorrections: () => { saves++; return new Promise(r => { release = r }) },
     cm: { dispatch: () => {} }, editableComp: { reconfigure: () => {} }, editMode: () => {},
     paintFileExtras: () => {}, paintSuggestionControls: () => {}, sessionActivate: async () => {},
-    sessionUrl: () => '/proposal', toast: () => {}, api: async () => { writes++; throw Error('stop') } })
+    sessionUrl: () => '/proposal', toast: () => {}, suggestionError: e => e.message, api: async () => { writes++; throw Error('stop') } })
   vm.runInContext(packages.slice(packages.indexOf('async function acceptSessionSelection'), packages.indexOf('async function deleteSelectedPackage')), c)
   const first = c.acceptSessionSelection('one')
   await c.acceptSessionSelection('two')
@@ -170,7 +170,7 @@ test('accepted revision survives a failed refresh and a rename with pending cont
   Object.assign(c, { docTitle: 'Old title', activeFile: '', saveSessionCorrections: async () => true,
     cm: { dispatch: () => {} }, editableComp: { reconfigure: () => {} }, editMode: () => {},
     paintFileExtras: () => {}, paintSuggestionControls: () => {}, sessionActivate: async () => {},
-    sessionUrl: () => '/proposal', toast: () => {}, sessionRuntime: f => f,
+    sessionUrl: () => '/proposal', toast: () => {}, suggestionError: e => e.message, sessionRuntime: f => f,
     loadProjectFiles: async () => { throw Error('refresh failed') }, api: async () => ({ revision: 2, files: [pending] }) })
   vm.runInContext(packages.slice(packages.indexOf('async function acceptSessionSelection'), packages.indexOf('async function deleteSelectedPackage')), c)
   await c.acceptSessionSelection('doc', '@action')

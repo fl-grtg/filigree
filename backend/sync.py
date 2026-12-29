@@ -221,12 +221,19 @@ def blob(*parts: bytes) -> bytes:
     return b"".join(parts)
 
 
+def unix_lines(text: str) -> str:
+    """The editor counts a line break as one character: any other kind would shift every position behind it."""
+    return text.replace("\r\n", "\n").replace("\r", "\n") if "\r" in text else text
+
+
 def _load(doc_id: str) -> Room:
     """A room from the DB: the stored CRDT state brought up to the stored text by spans. The text is
     authoritative (a REST save or restore that died before its CRDT write leaves it newer), and spans keep
     the CRDT identities, so a client still holding that state never gets the text twice."""
     # A file's state, text and version come as one snapshot: a write in between would be seeded over.
     yjs, content, *version = _store(doc_id).get_room_state(doc_id)
+    if not _is_file(doc_id):
+        content = unix_lines(content)
     doc: Doc = Doc()
     if yjs:
         try:
@@ -600,6 +607,22 @@ def _whole_words(old: str, spans: list[tuple[int, int, str]]) -> list[tuple[int,
     return out
 
 
+def word_spans(old: str, new: str, work: textdiff.Work) -> list[tuple[int, int, str]]:
+    """What changed from old to new, word by word; whole words once the budget is gone."""
+    spans = _fine_spans(old, new, work)
+    return _whole_words(old, spans) if work.out else spans
+
+
+def combine(base: str, ours: str, theirs: str) -> str | None:
+    """Both changes of a text in one, or None when they changed the same words: then a person has to choose."""
+    if ours == base or theirs == ours:
+        return theirs
+    if theirs == base:
+        return ours
+    text, clash = _merged(base, ours, theirs, textdiff.Work(), True, None)
+    return None if clash else text
+
+
 def merge3(base: str, ours: str, theirs: str, work: textdiff.Work | None = None, both: bool = True, mine: list[tuple[int, int, str]] | None = None) -> str:
     """Their changes (base -> theirs) on top of ours (base -> ours); where both changed the same word, ours wins. Where they
     added more than that, or the diff was cut short and a span can hold more than the clash, their lines stay below ours
@@ -609,7 +632,11 @@ def merge3(base: str, ours: str, theirs: str, work: textdiff.Work | None = None,
         return theirs
     if theirs == base:
         return ours
-    work = work or textdiff.Work()
+    return _merged(base, ours, theirs, work or textdiff.Work(), both, mine)[0]
+
+
+def _merged(base: str, ours: str, theirs: str, work: textdiff.Work, both: bool, mine: list[tuple[int, int, str]] | None) -> tuple[str, bool]:
+    """(the merge, whether both sides changed one place)."""
     exact = work.left > 0
     if exact:
         spans = _fine_spans(base, ours, work), _fine_spans(base, theirs, work)
@@ -617,19 +644,21 @@ def merge3(base: str, ours: str, theirs: str, work: textdiff.Work | None = None,
             spans = _whole_words(base, spans[0]), _whole_words(base, spans[1])
         merged, clash, size = _merge(base, ours, theirs, *spans, both, not work.out)
         if not clash and size <= 1000:
-            return merged
+            return merged, False
     # Rows that repeat can mislead the diff: into a clash that is none, a row at the wrong place, a doubled passage.
     # Item by item both texts of a clash stay, so nothing is lost by taking that merge when it changes much less.
     tight, clash_too, size_too = _merge(base, ours, theirs, mine or _linear_spans(base, ours), _linear_spans(base, theirs), both, False)
     grown = len(ours) + len(theirs) - len(base) + 1000
-    return tight if not exact or size_too * 2 < size or (clash and not clash_too) or max(0, len(tight) - grown) * 2 < len(merged) - grown else merged
+    if not exact or size_too * 2 < size or (clash and not clash_too) or max(0, len(tight) - grown) * 2 < len(merged) - grown:
+        return tight, clash_too
+    return merged, clash
 
 
 def _linear_spans(old: str, new: str) -> list[tuple[int, int, str]]:
     return _whole_words(old, _fine_spans(old, new, textdiff.Work(0)))
 
 
-def _joins(left: str, right: str) -> bool:
+def joins(left: str, right: str) -> bool:
     """Whether they make one word, or one number."""
     return bool(_WORD.match(left[-1:]) and _GOES_ON.match(right))
 
@@ -653,13 +682,13 @@ def _has(text: str, part: str) -> bool:
         return False
     text = text.strip()
     if len(_WORDS.findall(part, 0, 200)) < 2:
-        return (text.startswith(part) and not _joins(part, text[len(part):])) or (text.endswith(part) and not _joins(text[:-len(part)], part))
+        return (text.startswith(part) and not joins(part, text[len(part):])) or (text.endswith(part) and not joins(text[:-len(part)], part))
     at = -1
     for _ in range(100):  # each is quick to look at, but there can be as many as letters
         at = text.find(part, at + 1)
         if at < 0:
             break
-        if not _joins(text[max(0, at - 1):at], part) and not _joins(part, text[at + len(part):at + len(part) + 2]):
+        if not joins(text[max(0, at - 1):at], part) and not joins(part, text[at + len(part):at + len(part) + 2]):
             return True
     return False
 
@@ -672,22 +701,22 @@ def _side_by_side(base: str, at: int, new: str, mine: list[tuple[int, int, str]]
     ours, typed = n.rstrip(), new.strip()
     if _has(n, typed) or (not typed and new in n):  # the write was made from a text that had it already
         return n
-    if _WORD.search(ours) and new.startswith(ours) and not _joins(ours, new[len(ours):len(ours) + 2]):  # and they typed on
+    if _WORD.search(ours) and new.startswith(ours) and not joins(ours, new[len(ours):len(ours) + 2]):  # and they typed on
         return new if new[len(ours):].startswith(n[len(ours):]) else new.rstrip() + max(n[len(ours):], new[len(new.rstrip()):], key=len)
     shared = _same_start(n, new)
     if _WORD.search(n[:shared]):  # two versions of one text
         return None
     cell, their_cell = _CELL.match(n), _CELL.match(new)
     before, their_before = _CELL_BEFORE.search(n[-1:]), _CELL_BEFORE.search(new[-1:])
-    if (cell and their_cell) or (before and their_before) or (_joins(left, n) and _joins(left, new)):
+    if (cell and their_cell) or (before and their_before) or (joins(left, n) and joins(left, new)):
         return None
     # What goes on with the text before the place stays with it, and what belongs to the text after it with that.
-    if _joins(left, new) or their_before or (_joins(n, right) and not _joins(new, right)) \
+    if joins(left, new) or their_before or (joins(n, right) and not joins(new, right)) \
             or (_CLOSES.match(n) and not _CLOSES.match(new)) or (n[0] in "\r\n" and new[0] not in "\r\n"):
         n, new = new, n
     if n[-1:].isspace() or new[0].isspace():
         return n + new
-    return n + ("\n" if "\n" in n + new and not _CLOSES.match(new) else ", " if left + right[:1] == "()" else " " if _joins(n, new) else "") + new
+    return n + ("\n" if "\n" in n + new and not _CLOSES.match(new) else ", " if left + right[:1] == "()" else " " if joins(n, new) else "") + new
 
 
 def _merge(base: str, ours: str, theirs: str, mine: list[tuple[int, int, str]], others: list[tuple[int, int, str]], both: bool,
@@ -702,9 +731,9 @@ def _merge(base: str, ours: str, theirs: str, mine: list[tuple[int, int, str]], 
             put = new if ts == te else n
             if _CELL.match(put) or _CELL_BEFORE.search(put):  # rows that repeat can put cells of two rows next to each other
                 return True
-            if me <= ts and (_joins(n or base[ms:me], new or base[ts:te]) or _joins(base[ms:me], new)):
+            if me <= ts and (joins(n or base[ms:me], new or base[ts:te]) or joins(base[ms:me], new)):
                 return True
-            if te <= ms and (_joins(new or base[ts:te], n or base[ms:me]) or _joins(new, base[ms:me])):
+            if te <= ms and (joins(new or base[ts:te], n or base[ms:me]) or joins(new, base[ms:me])):
                 return True
         left = n if me <= ts else new
         if "\n" in left and left[-1] != "\n":  # it would go on in another line
@@ -727,7 +756,7 @@ def _merge(base: str, ours: str, theirs: str, mine: list[tuple[int, int, str]], 
         elif any(clashing(ts, te, new, *span) for span in mine[first:last]):
             if (ts, te, new) not in mine[first:last]:
                 clash = True
-                word = exact and words < 2 and (ts < te or _joins(base[max(0, ts - 1):ts], new) or _joins(new, base[ts:ts + 2]))
+                word = exact and words < 2 and (ts < te or joins(base[max(0, ts - 1):ts], new) or joins(new, base[ts:ts + 2]))
                 if both and not word and new.strip() and all(new != n for _, _, n in mine[first:last]):
                     place = size + max(0, ends[last - 1] + moved[last] - at)
                     top, low = max(kept_to, theirs.rfind("\n", 0, ts + grown) + 1), theirs.find("\n", ts + grown + len(new)) + 1 or len(theirs)
@@ -1357,6 +1386,8 @@ def set_text(doc_id: str, r: Room, content: str) -> None:
     """The room text becomes `content` by spans: unchanged text keeps its CRDT identities, equal text changes nothing.
     The diff runs outside doc_lock (long repetitive text takes a while, and sockets take that lock on the event loop);
     it is applied only to the text it was computed for."""
+    if not _is_file(doc_id):
+        content = unix_lines(content)
     for attempt in range(3):
         with r.doc_lock:
             old = str(r.doc.get("typst", type=Text))

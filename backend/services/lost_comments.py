@@ -1,14 +1,13 @@
 """Comments whose marked passage is gone from the text: noted when first missed, deleted a day later."""
 from __future__ import annotations
 
-import base64
 import logging
 from datetime import UTC, datetime, timedelta
 
-from pycrdt import StickyIndex, Text
+from pycrdt import Text
 
 from backend import db, sync
-from backend.services import change_packages
+from backend.services import change_packages, ranges
 from backend.services.sidebar import emit_doc
 
 log = logging.getLogger("typst.main")
@@ -16,13 +15,10 @@ log = logging.getLogger("typst.main")
 KEEP = timedelta(days=1)  # an undo or a restored version may bring the passage back
 
 
-def _marks_text(room: sync.Room, encoded: str) -> bool | None:
+def _marks_text(places: ranges.Places, encoded: str) -> bool | None:
     """Whether the stored range still holds text; None when it cannot be read."""
-    try:
-        start, end = (StickyIndex.decode(base64.b64decode(part), room.doc.get("typst", type=Text)).get_index() for part in encoded.split("."))
-    except Exception:  # a range of an older state of the file
-        return None
-    return start < end
+    place = places.read(encoded)
+    return None if place is None else place[0] < place[1]
 
 
 def _lost(key: str, rows: list) -> set[str]:
@@ -32,8 +28,8 @@ def _lost(key: str, rows: list) -> set[str]:
     missing = [r for r in rows if " ".join((r["anchor_quote"] or r["quote"]).split()) not in flat]
     if not any(r["anchor_range"] for r in missing):
         return {r["id"] for r in missing}
-    room = sync._load(key)
-    return {r["id"] for r in missing if not (r["anchor_range"] and _marks_text(room, r["anchor_range"]))}
+    places = ranges.Places(sync._load(key).doc.get("typst", type=Text))
+    return {r["id"] for r in missing if not (r["anchor_range"] and _marks_text(places, r["anchor_range"]))}
 
 
 def sweep(now: datetime | None = None) -> int:

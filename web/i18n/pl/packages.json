@@ -19,7 +19,7 @@
   "acceptRelated": "Ta zmiana wymaga innych powiązanych zmian. Zaakceptować je razem? Niezależne propozycje pozostaną oczekujące.",
   "acceptRelatedAction": "Zaakceptuj powiązane zmiany",
   "acceptAction": "Zaakceptuj operację na pliku (pozostaw zmiany treści do rozpatrzenia)",
-  "staleChange": "Ta zmiana nie pasuje już do bieżącego tekstu, więc niczego nie zastosowano. Popraw ją lub odrzuć.",
+  "staleChange": "Niektóre zmiany nie pasują już do tekstu i pozostają otwarte. Zobacz oznaczone fragmenty.",
   "reviewMode": "Przegląd propozycji",
   "draftMode": "Tryb sugerowania",
   "commentCountOne": "1 komentarz",

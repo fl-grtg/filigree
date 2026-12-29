@@ -65,19 +65,18 @@ def test_proposal_endpoint_keeps_400_for_malformed_body(c):
     assert response.status_code == 400, response.text
 
 
-def test_list_comments_caps_and_degrades_suggestion_fields(c):
+def test_a_long_suggestion_is_listed_whole_and_can_be_accepted(c):
     register_user(c, "alice")
     big = "x" * 5000
     did = make_doc(c, "Caps", big + "\nsmall anchor\n")
     c.post(f"/api/docs/{did}/suggestions", json={"old_string": big, "new_string": "y" * 5000})
     c.post(f"/api/docs/{did}/suggestions", json={"old_string": "small anchor", "new_string": "small replaced"})
     comments = c.get(f"/api/docs/{did}/comments").json()["comments"]
-    oversized = next(m for m in comments if len(m["replacement"]) == 4000)
+    oversized = next(m for m in comments if len(m["replacement"]) == 5000)
     small = next(m for m in comments if m["suggestion_old"] == "small anchor")
-    # An oversized old degrades to "" instead of a truncated copy (uniqueness).
-    assert oversized["suggestion_old"] == ""
-    assert len(oversized["replacement"]) == 4000  # render-only cap
-    # Under-cap values pass through unchanged.
+    assert oversized["suggestion_old"] == big
+    assert c.post(f"/api/docs/{did}/suggestions/{oversized['id']}/accept").status_code == 200
+    assert c.get(f"/api/docs/{did}").json()["content"] == "y" * 5000 + "\nsmall anchor\n"
     assert small["suggestion_old"] == "small anchor"
     assert small["replacement"] == "small replaced"
 

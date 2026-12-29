@@ -77,26 +77,105 @@ test('inserting into an empty document and deleting the whole text are proposals
   assert.deepEqual(await propose('Old text', { from: 0, to: 8 }), [{ old_string: 'Old text', new_string: '' }])
 })
 
-test('pending suggestion ranges use the full original rather than the truncated comment quote', () => {
-  const text = 'a'.repeat(700), threads = [{ suggestion_status: 'pending', suggestion_old: text, quote: text.slice(0, 500) }]
-  const c = vm.createContext({ window: {}, getT: () => text, threads })
-  const source = fs.readFileSync('web/js/30-highlight-theme.js', 'utf8')
-  vm.runInContext(source.slice(source.indexOf('function initRanges')), c)
+const highlight = fs.readFileSync('web/js/30-highlight-theme.js', 'utf8'), completion = fs.readFileSync('web/js/20-completions.js', 'utf8')
+const posOfLine = (t, line) => { let p = 0; for (let l = 1; l < line; l++) { p = t.indexOf('\n', p) + 1; if (!p) return t.length } return p }
+function placed(text, threads, ranges = {}) { // initRanges and mapThreads over a live text; ranges: what the stored positions say now
+  const c = vm.createContext({ window: {}, activeFile: '', mainThreads: null, popAnchor: null, shadow: '', getT: () => c.text, text, threads, posOfLine, gutter() {}, refreshHl() {}, dirtyAnchor() {},
+    timers: [], setTimeout: fn => c.timers.push(fn), typstParser: null })
+  const sync = fs.readFileSync('web/js/40-editor-sync.js', 'utf8')
+  vm.runInContext(sync.slice(sync.indexOf('function diffSpan'), sync.indexOf('const diffMap')), c)
+  vm.runInContext(completion.slice(completion.indexOf('function tokenCut'), completion.indexOf('function refreshHl')), c)
+  vm.runInContext(code.slice(code.indexOf('function suggestionCore'), code.indexOf('function suggestionCard')), c)
+  vm.runInContext(highlight.slice(highlight.indexOf('function mapThreads'), highlight.indexOf('// A block replacement')), c)
+  c.commentY = () => c.text ? { ytext: { toString: () => c.text } } : null
+  c.resolveCommentRange = id => ranges[id]
+  return c
+}
+test('a suggestion stands where the server says, reduced to the words it changes', () => {
+  const text = 'one two\none two\n'
+  const th = { suggestion_status: 'pending', suggestion_state: 'open', suggestion_old: 'one two', replacement: 'one three', anchor: 2, anchor_range: 'r' }
+  const c = placed('', [th], { r: { from: 8, to: 15 } })
   c.initRanges()
-  assert.equal(threads[0].a, 0)
-  assert.equal(threads[0].b, 700)
+  assert.equal(th.a, undefined) // before the first sync there is no text to stand in
+  c.text = text
+  c.initRanges()
+  assert.deepEqual([th.a, th.b, th._moved], [12, 15, false]) // the second "two", though the passage stands there twice
 })
-test('an empty buffer derives no ranges: real text must re-derive them after sync', () => {
-  const threads = [{ suggestion_status: 'pending', suggestion_old: '', quote: '', anchor: 1 }, { quote: '', anchor: 1 }]
-  const c = vm.createContext({ window: {}, getT: () => '', threads })
-  const source = fs.readFileSync('web/js/30-highlight-theme.js', 'utf8')
-  vm.runInContext(source.slice(source.indexOf('function initRanges')), c)
+test('an edit in the text of a suggestion hides it and asks the server again, an edit next to it does not', () => {
+  const th = { suggestion_status: 'pending', suggestion_state: 'open', suggestion_old: 'one two', replacement: 'one three', anchor: 1, anchor_range: 'r' }
+  const c = placed('one two', [th], { r: { from: 0, to: 7 } })
+  c.initRanges()
+  c.text = 'xx one two'
+  c.mapThreads(p => p + 3, false, 7)
+  assert.deepEqual([th.a, th.b, th._moved, c.timers.length], [7, 10, false, 0])
+  c.text = 'xx one tXwo'
+  c.mapThreads(p => p > 8 ? p + 1 : p, false, 10)
+  assert.equal(th._moved, true)
+  assert.equal(c.timers.length, 1)
+  c.text = 'xx one two' // undone before the answer came
+  c.mapThreads(p => p > 9 ? p - 1 : p, false, 11)
+  assert.equal(th._moved, false)
+})
+test('a conflict stands on what the text says instead, and without a place on its line', () => {
+  const known = { suggestion_status: 'pending', suggestion_state: 'conflict', suggestion_old: 'b', replacement: 'c', suggestion_now: 'hand', anchor: 2, anchor_range: 'r' }
+  const lost = { suggestion_status: 'pending', suggestion_state: 'conflict', suggestion_old: 'b', replacement: 'c', suggestion_now: null, anchor: 2, anchor_range: null }
+  const c = placed('a\nhand\n', [known, lost], { r: { from: 2, to: 6 } })
+  c.initRanges()
+  assert.deepEqual([known.a, known.b, known._moved], [2, 6, false])
+  assert.deepEqual([lost.a, lost.b, lost._moved], [2, 2, false])
+})
+test('an empty buffer derives no range for a comment: real text must re-derive it after sync', () => {
+  const threads = [{ quote: '', anchor: 1 }]
+  const c = placed('', threads)
   c.initRanges()
   assert.ok(threads[0].a == null && threads[0].b == null) // no (0,0) ghost that a full-text insert delta would balloon to the whole doc
-  assert.ok(threads[1].a == null && threads[1].b == null)
+})
+function decider(api) {
+  const reply = { value: 'wait, why?', commitMentions() {} }, button = { disabled: false }, log = []
+  const c = vm.createContext({ docId: 'd', openN: 1, docRole: 'owner', window: {}, t: k => k, commentTooLong: () => false, popDrafts: new Map(),
+    document: { getElementById: () => reply, querySelectorAll: () => [button] }, closePop: () => log.push('close'), refresh: async () => { log.push('refresh') },
+    toast: o => { log.push(o.title || o); c.undo = o.action?.onClick }, api: (m, url, body) => { log.push(url.replace('/api/docs/d/', '')); return api(url, body) } })
+  vm.runInContext(code.slice(code.indexOf('const suggestionError'), code.indexOf('class SuggestionReplacement')), c)
+  return { c, reply, button, log }
+}
+test('deciding sends an unsent answer first, runs once and can be undone', async () => {
+  let release
+  const { c, reply, button, log } = decider(url => url.endsWith('/accept') ? new Promise(r => { release = r }) : Promise.resolve())
+  const th = { id: 's', anchor: 3, suggestion_state: 'open' }
+  const first = c.decideSuggestion(th, 'accept')
+  await c.decideSuggestion(th, 'accept') // a second click
+  assert.equal(button.disabled, true)
+  release(); await first
+  assert.deepEqual(log, ['comments', 'suggestions/s/accept', 'close', 'refresh', 'comments.suggestionaccepted'])
+  assert.equal(reply.value, '')
+  log.length = 0
+  await c.undo()
+  assert.deepEqual(log, ['suggestions/s/reopen', 'close', 'refresh'])
+})
+test('a refused decision says why and shows how the suggestion stands now', async () => {
+  const sent = []
+  const { c, button, log } = decider((url, body) => { sent.push(body); return url.endsWith('/accept') ? Promise.reject(Object.assign(Error('x'), { status: 409, detail: { code: 'decided' } })) : Promise.resolve() })
+  await c.decideSuggestion({ id: 's', anchor: 3, suggestion_state: 'conflict', suggestion_now: 'hand' }, 'accept')
+  assert.equal(sent[1].now, 'hand') // the passage the reviewer saw
+  assert.deepEqual(log, ['comments', 'suggestions/s/accept', 'comments.suggestionDecided', 'refresh'])
+  assert.equal(button.disabled, false)
+})
+test('the texts of a proposal get the line breaks of the editor, conflicts included', async () => {
+  const { EditorState } = await import(pathToFileURL(path.resolve('vendor-cm.js')).href)
+  const packages = fs.readFileSync('web/js/features/zz-change-packages.js', 'utf8'), sync = fs.readFileSync('web/js/40-editor-sync.js', 'utf8')
+  const c = vm.createContext({ EditorState, t: k => k, sessionSequence: 0 })
+  vm.runInContext(sync.slice(sync.indexOf('function diffSpan'), sync.indexOf('const diffMap')), c)
+  vm.runInContext(packages.slice(packages.indexOf('const plainBreaks'), packages.indexOf('function sessionFiles')), c)
+  vm.runInContext(packages.slice(packages.indexOf('function sessionConflictRanges'), packages.indexOf('function openSessionConflict')), c)
+  const file = c.sessionRuntime({ id: 'f', action: 'modify', base: 'a\r\nb\r\nhand\r\n', content: 'a long\r\nb\r\nhand\r\n',
+    changes: [{ id: '1', old_string: 'a\r\n', new_string: 'a long\r\n' }], conflicts: [{ id: '2', old_string: 'c\r\n', new_string: 'd\r\n', now: 'hand\r\n' }] })
+  assert.equal(file.content, 'a long\nb\nhand\n')
+  assert.equal(file.delta.apply(file.state.doc).toString(), file.content)
+  const [clash] = c.sessionConflictRanges(file)
+  assert.equal(file.content.slice(clash.a, clash.b), 'hand\n') // behind an earlier change
+  assert.equal(c.sessionChanged({ ...file, content: file.base }), true) // a proposal of conflicts only is still one
 })
 test('a comment with an empty quote stays unset pre-sync and derives its anchor line after the sync', () => {
-  const posOfLine = (t, line) => { let p = 0; for (let l = 1; l < line; l++) { p = t.indexOf('\n', p) + 1; if (!p) return t.length } return p }
   const threads = [{ quote: '', anchor: 3 }]
   const c = vm.createContext({ window: {}, getT: () => '', threads, posOfLine })
   const source = fs.readFileSync('web/js/30-highlight-theme.js', 'utf8')
@@ -108,22 +187,6 @@ test('a comment with an empty quote stays unset pre-sync and derives its anchor 
   c.initRanges()
   assert.equal(threads[0].a, text.indexOf('three text'))
   assert.equal(threads[0].b, text.indexOf('three text') + 'three text'.length)
-})
-test('two identical pending suggestions both land on their anchor lines with the conflict hint', () => {
-  const posOfLine = (t, line) => { let p = 0; for (let l = 1; l < line; l++) { p = t.indexOf('\n', p) + 1; if (!p) return t.length } return p }
-  const text = 'Same\nSame\n'
-  const threads = [
-    { suggestion_status: 'pending', suggestion_old: 'Same', quote: '', anchor: 1 },
-    { suggestion_status: 'pending', suggestion_old: 'Same', quote: '', anchor: 2 },
-  ] // non-overlap count says 2 occurrences: neither gets the quote, both fall back to their anchor line
-  const c = vm.createContext({ window: {}, getT: () => text, threads, posOfLine })
-  const source = fs.readFileSync('web/js/30-highlight-theme.js', 'utf8')
-  vm.runInContext(source.slice(source.indexOf('function initRanges')), c)
-  c.initRanges()
-  assert.deepEqual([threads[0].a, threads[0].b], [0, 4])
-  assert.deepEqual([threads[1].a, threads[1].b], [5, 9])
-  assert.equal(threads[0].conflict, true)
-  assert.equal(threads[1].conflict, true)
 })
 test('two edits on adjacent lines stay separate suggestions (no giant cross-merge)', async () => {
   const changes = await propose('alpha\nbeta\n', [{ from: 0, to: 5, insert: 'ALPHA' }, { from: 6, to: 10, insert: 'BETA' }])
@@ -280,11 +343,12 @@ test('sent proposal highlights trim context before mapping into a new draft', as
   const changes = EditorState.create({ doc: base }).changes({ from: 0, insert: 'prefix ' })
   const highlights = fs.readFileSync('web/js/20-completions.js', 'utf8')
   const sync = fs.readFileSync('web/js/40-editor-sync.js', 'utf8')
-  const c = vm.createContext({ window: {}, threads: [{ id: 's', a: 0, b: base.length, suggestion_status: 'pending', suggestion_old: base, replacement: 'before new after' }],
+  const c = vm.createContext({ window: {}, threads: [{ id: 's', a: 7, b: 10, suggestion_status: 'pending', suggestion_state: 'open', suggestion_old: base, replacement: 'before new after' }],
     threadEditorRange: th => ({ from: c.window.suggestionDraft ? changes.mapPos(th.a, -1) : th.a, to: c.window.suggestionDraft ? changes.mapPos(th.b, 1) : th.b }),
     Decoration: { mark: spec => ({ range: (from, to) => ({ from, to, spec }) }) }, SuggestionReplacement: class { constructor() { this.text = '' } } })
   vm.runInContext(sync.slice(sync.indexOf('function diffSpan'), sync.indexOf('const diffMap')), c)
   vm.runInContext(highlights.slice(highlights.indexOf('function threadHighlights'), highlights.indexOf('function refreshHl')), c)
+  vm.runInContext(code.slice(code.indexOf('function suggestionCore'), code.indexOf('function placeSuggestion')) + code.match(/const suggestionDrawn = .*/)[0], c)
   assert.deepEqual(plain(c.threadHighlights()).map(r => [r.from, r.to]), [[7, 10]])
   c.window.suggestionDraft = {}
   assert.deepEqual(plain(c.threadHighlights()).map(r => [r.from, r.to]), [[14, 17]])
@@ -326,21 +390,20 @@ test('cards label comments and keep dismissal in the trash action for editors', 
     decideSuggestion: (...args) => { calls.push(args); return Promise.resolve() } })
   const sync = fs.readFileSync('web/js/40-editor-sync.js', 'utf8')
   vm.runInContext(sync.slice(sync.indexOf('function diffSpan'), sync.indexOf('const diffMap')), c)
-  vm.runInContext(code.slice(0, code.indexOf('async function decideSuggestion')), c)
+  vm.runInContext(code.slice(0, code.indexOf('const suggestionError')), c)
   const comments = fs.readFileSync('web/js/70-comments-popovers.js', 'utf8')
   vm.runInContext(comments.slice(comments.indexOf('function agentLabel'), comments.indexOf('async function loadComments')), c)
   const walk = root => [root, ...root.children.flatMap(walk)]
-  const th = { id: 's', username: 'author', created_at: '', replies: [], text: '', quote: '', suggestion_status: 'pending', suggestion_old: 'abc', replacement: 'axc', a: 0 }
+  const th = { id: 's', username: 'author', created_at: '', replies: [], text: '', quote: '', suggestion_status: 'pending', suggestion_old: 'abc', replacement: 'axc', suggestion_state: 'open', a: 0 }
   const card = c.threadCard(th)
   assert.equal(walk(card).filter(n => n.textContent === 'comments.accept').length, 1)
-  assert.equal(walk(card).filter(n => n.textContent === 'comments.reject').length, 0)
-  await walk(card).find(n => n.title === 'comments.delThread').onclick()
+  await walk(card).find(n => n.title === 'comments.reject').onclick()
   assert.equal(calls[0][1], 'reject')
   const comment = c.threadCard({ ...th, suggestion_status: null })
   assert.ok(walk(comment).some(n => n.textContent === 'comments.newAria'))
 })
 
-test('owner dismisses pending suggestions via reject, reviewer gets no broken delete, conflict disables accept', async () => {
+test('editors decide a conflict on the text of now, its author can withdraw it, others can do nothing', async () => {
   const node = (tag, cls, text) => ({ tag, className: cls, textContent: text, style: {}, dataset: {}, children: [], classList: { add() {} },
     append(...items) { this.children.push(...items) }, appendChild(item) { this.children.push(item) }, setAttribute() {} })
   const calls = []
@@ -351,19 +414,24 @@ test('owner dismisses pending suggestions via reject, reviewer gets no broken de
       decideSuggestion: (...args) => { calls.push(args); return Promise.resolve() } })
     const sync = fs.readFileSync('web/js/40-editor-sync.js', 'utf8')
     vm.runInContext(sync.slice(sync.indexOf('function diffSpan'), sync.indexOf('const diffMap')), c)
-    vm.runInContext(code.slice(0, code.indexOf('async function decideSuggestion')), c)
+    vm.runInContext(code.slice(0, code.indexOf('const suggestionError')), c)
     const comments = fs.readFileSync('web/js/70-comments-popovers.js', 'utf8')
     vm.runInContext(comments.slice(comments.indexOf('function agentLabel'), comments.indexOf('async function loadComments')), c)
     return c
   }
   const walk = root => [root, ...root.children.flatMap(walk)]
-  const th = { id: 's1', username: 'alice', created_at: '', replies: [], text: '', quote: 'abc', suggestion_status: 'pending', suggestion_old: 'abc', replacement: 'axc', a: 0, conflict: true }
+  const th = { id: 's1', username: 'alice', created_at: '', replies: [], text: '', quote: 'abc', suggestion_status: 'pending', suggestion_old: 'abc', replacement: 'axc', suggestion_state: 'conflict', suggestion_now: 'hand', a: 0 }
   const ownerCard = mkCtx('owner', 'alice').threadCard(th)
-  assert.equal(walk(ownerCard).find(n => n.textContent === 'comments.accept').disabled, true)
-  await walk(ownerCard).find(n => n.title === 'comments.delThread').onclick()
+  assert.ok(walk(ownerCard).some(n => n.className === 'sugNow' && n.textContent === 'hand'))
+  await walk(ownerCard).find(n => n.title === 'comments.reject').onclick()
   assert.equal(calls[0][1], 'reject')
-  const reviewerCard = mkCtx('reviewer', 'alice').threadCard(th)
-  assert.equal(walk(reviewerCard).find(n => n.title === 'comments.delThread'), undefined)
+  walk(ownerCard).find(n => n.textContent === 'comments.suggestionUse').onclick()
+  assert.equal(calls[1][1], 'accept')
+  const authorCard = mkCtx('reviewer', 'alice').threadCard(th)
+  assert.ok(!walk(authorCard).some(n => n.className === 'sugAccept'))
+  walk(authorCard).find(n => n.title === 'comments.withdraw').onclick()
+  assert.equal(calls[2][1], 'reject')
+  assert.ok(!walk(mkCtx('reviewer', 'bob').threadCard(th)).some(n => ['comments.withdraw', 'comments.reject', 'comments.delThread'].includes(n.title)))
 })
 
 test('conflicted pending suggestions mark anchor line cleanly without slicing or replacement widgets', () => {
@@ -372,7 +440,7 @@ test('conflicted pending suggestions mark anchor line cleanly without slicing or
   let widgetCreated = false
   const c = vm.createContext({
     window: {},
-    threads: [{ id: 's1', a: 10, b: 30, conflict: true, suggestion_status: 'pending', suggestion_old: 'old text', replacement: 'new text' }],
+    threads: [{ id: 's1', a: 10, b: 30, suggestion_state: 'conflict', suggestion_status: 'pending', suggestion_old: 'old text', replacement: 'new text' }],
     threadEditorRange: th => ({ from: th.a, to: th.b }),
     Decoration: {
       mark: spec => ({ range: (from, to) => ({ from, to, spec }) }),
@@ -382,6 +450,7 @@ test('conflicted pending suggestions mark anchor line cleanly without slicing or
   })
   vm.runInContext(sync.slice(sync.indexOf('function diffSpan'), sync.indexOf('const diffMap')), c)
   vm.runInContext(highlights.slice(highlights.indexOf('function threadHighlights'), highlights.indexOf('function refreshHl')), c)
+  vm.runInContext(code.slice(code.indexOf('function suggestionCore'), code.indexOf('function placeSuggestion')) + code.match(/const suggestionDrawn = .*/)[0], c)
   const out = plain(c.threadHighlights())
   assert.equal(widgetCreated, false)
   assert.equal(out.length, 1)
@@ -401,12 +470,13 @@ test('deleted commented text leaves no gutter marker and a deleted suggestion ba
   const highlights = fs.readFileSync('web/js/20-completions.js', 'utf8')
   const sync = fs.readFileSync('web/js/40-editor-sync.js', 'utf8')
   const widgets = []
-  const h = vm.createContext({ window: { suggestionDraft: {} }, threads: [{ id: 's', a: 0, b: 7, suggestion_status: 'pending', suggestion_old: 'Einsatz', replacement: 'Pilot' }],
+  const h = vm.createContext({ window: { suggestionDraft: {} }, threads: [{ id: 's', a: 0, b: 7, suggestion_status: 'pending', suggestion_state: 'open', suggestion_old: 'Einsatz', replacement: 'Pilot' }],
     threadEditorRange: () => ({ from: 3, to: 3 }), tokenSafeSpan: (old, span) => span,
     Decoration: { mark: spec => ({ range: (from, to) => ({ from, to, spec }) }), widget: spec => ({ range: at => { widgets.push(at); return { at } } }) },
     SuggestionReplacement: class { constructor() { this.text = 'Pilot' } } })
   vm.runInContext(sync.slice(sync.indexOf('function diffSpan'), sync.indexOf('const diffMap')), h)
   vm.runInContext(highlights.slice(highlights.indexOf('function threadHighlights'), highlights.indexOf('function refreshHl')), h)
+  vm.runInContext(code.slice(code.indexOf('function suggestionCore'), code.indexOf('function placeSuggestion')) + code.match(/const suggestionDrawn = .*/)[0], h)
   h.threadHighlights()
   assert.deepEqual(widgets, [])
 })

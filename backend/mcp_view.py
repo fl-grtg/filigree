@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from backend import db, textdiff
 from backend import mcp_fs as fs
 from backend.services import change_packages as cp
-from backend.services import project_files, project_history, projects
+from backend.services import passages, project_files, project_history, projects
 
 
 def project(ctx: fs.Ctx, path: str) -> dict:
@@ -19,16 +19,6 @@ def project(ctx: fs.Ctx, path: str) -> dict:
     if node["kind"] != "project":
         raise fs.err(400, "bad_path", "Name a project or an entry in it")
     return node
-
-
-def rebase(f, current):
-    if current is None or f["action"] != "modify" or f.get("binary"):
-        raise fs.err(409, "proposal_conflict", "Original changed", path=f["path"])
-    for change in f["changes"]:
-        old, new = change["old_string"], change["new_string"]
-        if old in new and current.count(new) > f["base"].count(new):
-            raise fs.err(409, "proposal_conflict", "Insertion already applied", path=f["path"])
-    return cp.apply_changes(current, f["changes"])
 
 
 class View:
@@ -64,7 +54,7 @@ class View:
                 revisions = {}
                 pending: dict = {}
                 for pid in ids:
-                    pkg = cp.get(con, self.pid, pid)
+                    pkg = cp.view(con, self.pid, pid)
                     if not pkg["open"]:
                         raise fs.err(409, "proposal_closed", "This proposal is complete", package=pid)
                     revisions[pid] = pkg["revision"]
@@ -75,7 +65,7 @@ class View:
                                     or previous.get("binary") or previous["base"] != f["base"]):
                                 raise fs.err(409, "proposal_conflict", "Incompatible proposed operations", package=pid)
                             previous["changes"].extend(f["changes"])
-                            previous["content"] = cp.apply_changes(f["base"], previous["changes"])
+                            previous["content"] = passages.apply(f["base"], previous["changes"])
                         else:
                             pending[cp.key(f)] = f
                 self.meta = {"package": ids[0], "revision": revisions[ids[0]]} if len(ids) == 1 else {"revisions": revisions}
@@ -101,7 +91,7 @@ class View:
             node = self.nodes.pop(old, None)
             current = cp.snapshot(con, self.pid, f)
             if current != f.get("base"):
-                text = rebase(f, current)
+                raise fs.err(409, "proposal_conflict", "Original changed", path=f["path"])
             if not node or action == "delete":
                 return
         if document:

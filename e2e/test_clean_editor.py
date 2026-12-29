@@ -5,7 +5,17 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from e2e.helpers import create_doc, expand_project, file_paths, file_text, modules_panel, put_file, register, wait_until
+from e2e.helpers import (
+    create_doc,
+    doc_project,
+    expand_project,
+    file_paths,
+    file_text,
+    modules_panel,
+    put_file,
+    register,
+    wait_until,
+)
 
 
 # covers every pair of extension, action and change instead of the full 2x2x2 matrix
@@ -517,7 +527,7 @@ def test_review_across_empty_document_and_resource_toggle_preserve_view(page):
     assert errors == []
 
 
-def test_conflicting_source_keeps_draft_and_explains_problem(page):
+def test_a_draft_is_sent_though_the_same_words_were_rewritten(page):
     register(page, 'conflict_draft')
     response = page.request.post('/api/docs/create', data={'title': 'Conflict draft', 'content': 'alpha beta gamma\n'})
     document = response.json()['id']
@@ -536,9 +546,11 @@ def test_conflicting_source_keeps_draft_and_explains_problem(page):
     expect(page.locator('#modal')).to_be_visible()
     page.fill('#mInp', 'Conflicting proposal')
     page.click('#mYes')
-    expect(page.locator('#toast')).to_contain_text('Your draft has been kept')
-    page.wait_for_function('window.changeSession && !window.changeSession.busy')
-    assert page.evaluate("[...window.changeSession.files.values()].find(f => f.kind === 'document').content") == 'alpha BETA gamma\n'
+    page.wait_for_function('!window.changeSession')
+    url = f"/api/projects/{doc_project(page.request, document)}/proposals"
+    package, = page.request.get(url).json()['packages']
+    conflict, = page.request.get(f"{url}/{package['id']}").json()['files'][0]['conflicts']  # both texts are kept for the reviewer
+    assert ('BETA' in conflict['new_string'], 'replaced' in conflict['now']) == (True, True)
     assert page.request.get(f'/api/docs/{document}').json()['content'] == current
 
 

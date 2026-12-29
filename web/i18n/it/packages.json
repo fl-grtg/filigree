@@ -19,7 +19,7 @@
   "acceptRelated": "Questa modifica richiede altre modifiche correlate. Accettarle insieme? Le proposte indipendenti resteranno in sospeso.",
   "acceptRelatedAction": "Accetta modifiche correlate",
   "acceptAction": "Accetta l’azione sul file (lascia in sospeso le modifiche al contenuto)",
-  "staleChange": "La modifica non corrisponde più al testo corrente. Non è stato applicato nulla. Correggila o scartala.",
+  "staleChange": "Alcune modifiche non si adattano più al testo e restano aperte. Guarda i passaggi evidenziati.",
   "reviewMode": "Revisione della proposta",
   "draftMode": "Modalità suggerimenti",
   "commentCountOne": "1 commento",

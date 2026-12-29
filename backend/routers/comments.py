@@ -7,19 +7,22 @@ import sqlite3
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from backend import db, deps
-from backend.schemas import AnchorSet, CommentEdit, CommentNew, ResolveSet, SuggestionBatch, SuggestionNew
-from backend.services import agents, notifications, project_files, projects
+from backend import db, deps, sync
+from backend.schemas import (
+    AnchorSet,
+    CommentEdit,
+    CommentNew,
+    ResolveSet,
+    SuggestionAccept,
+    SuggestionBatch,
+    SuggestionNew,
+)
+from backend.services import agents, notifications, project_files, projects, suggestions
 from backend.services import change_packages as packages
 from backend.services.sidebar import emit_doc
 
 router = APIRouter()
 log = logging.getLogger("typst.main")
-
-# List payload only: the DB keeps the full suggestion_old (accept reads it
-# there); oversized values just degrade here so N comments cannot ship
-# 20 KB rows each.
-_SUGGESTION_VIEW_CAP = 4000
 
 
 def _need_package(con: sqlite3.Connection, doc_id: str, package_id: str, user: str, write: bool = False) -> sqlite3.Row | None:
@@ -69,56 +72,49 @@ def _emit(con: sqlite3.Connection, doc_id: str, user: str) -> None:
         emit_doc(did, "comment", exclude=user, guests=False)
 
 
-def _suggestion_view(row: sqlite3.Row) -> dict:
-    d = dict(row)
-    # Uniqueness: the client matches suggestion_old verbatim against the
-    # current text before accept, so an oversized value must degrade to ""
-    # (client falls back to the anchor line + conflict hint) - a truncated
-    # copy could double-match and fail the accept check.
-    if d["suggestion_old"] and len(d["suggestion_old"]) > _SUGGESTION_VIEW_CAP:
-        d["suggestion_old"] = ""
-    if d["replacement"] and len(d["replacement"]) > _SUGGESTION_VIEW_CAP:
-        d["replacement"] = d["replacement"][:_SUGGESTION_VIEW_CAP]  # render-only
-    return d
-
-
 @router.post("/api/docs/{doc_id}/suggestions")
 def add_suggestion(doc_id: str, b: SuggestionNew, req: Request, user: str = Depends(deps.me)) -> dict:
-    from backend.services import suggestions
     deps.check_doc_id(doc_id)
     deps.limited(req, "comments")
-    return suggestions.create(user, doc_id, b)
+    return suggestions.create(user, doc_id, [b])[0]
 
 
 @router.post("/api/docs/{doc_id}/suggestions/batch")
 def add_suggestion_batch(doc_id: str, b: SuggestionBatch, req: Request, user: str = Depends(deps.me)) -> dict:
-    from backend.services import suggestions
     deps.check_doc_id(doc_id)
     deps.limited(req, "comments")
-    return {"suggestions": suggestions.create_batch(user, doc_id, b.changes)}
+    return {"suggestions": suggestions.create(user, doc_id, b.changes, b.base)}
+
+
+async def _publish(room: sync.Room, update: bytes) -> dict:
+    if update:
+        try:
+            await sync.bcast(room.conns, None, sync.blob(sync.write_var(sync.MSG_SYNC), sync.write_var(sync.UPDATE),
+                                                         sync.write_var(len(update)), update))
+        except Exception as e:
+            log.warning("suggestion bcast: %s", e)
+    return {"ok": True}
 
 
 @router.post("/api/docs/{doc_id}/suggestions/{cid}/accept")
-async def accept_suggestion(doc_id: str, cid: str, req: Request, user: str = Depends(deps.me)) -> dict:
-    from backend import sync
-    from backend.services import suggestions
+async def accept_suggestion(doc_id: str, cid: str, req: Request, b: SuggestionAccept | None = None, user: str = Depends(deps.me)) -> dict:
     deps.check_doc_id(doc_id)
     deps.limited(req, "comments")
-    room, update = await asyncio.to_thread(suggestions.accept, user, doc_id, cid)
-    try:
-        await sync.bcast(room.conns, None, sync.blob(sync.write_var(sync.MSG_SYNC), sync.write_var(sync.UPDATE),
-                                                     sync.write_var(len(update)), update))
-    except Exception as e:
-        log.warning("suggestion accept bcast: %s", e)
-    return {"ok": True}
+    return await _publish(*await asyncio.to_thread(suggestions.accept, user, doc_id, cid, b.now if b else None))
 
 
 @router.post("/api/docs/{doc_id}/suggestions/{cid}/reject")
 def reject_suggestion(doc_id: str, cid: str, req: Request, user: str = Depends(deps.me)) -> dict:
-    from backend.services import suggestions
     deps.check_doc_id(doc_id)
     deps.limited(req, "comments")
     return suggestions.reject(user, doc_id, cid)
+
+
+@router.post("/api/docs/{doc_id}/suggestions/{cid}/reopen")
+async def reopen_suggestion(doc_id: str, cid: str, req: Request, user: str = Depends(deps.me)) -> dict:
+    deps.check_doc_id(doc_id)
+    deps.limited(req, "comments")
+    return await _publish(*await asyncio.to_thread(suggestions.reopen, user, doc_id, cid))
 
 
 _COLS = ("id, username, author, anchor, quote, text, parent_id, resolved, created_at, suggestion_old, replacement, "
@@ -177,7 +173,7 @@ def list_comments(doc_id: str, req: Request, package_id: str = "", path: str = "
         reps: dict[str, list] = {}
         changes = []
         for r in rows:
-            d = _suggestion_view(r)
+            d = dict(r)
             d["icon"] = icons.get((r["username"], r["author"]), agents.icon_for_name(r["author"]))
             d["deleted"] = bool(d["deleted"])
             if d["replaces_id"]:
@@ -186,6 +182,8 @@ def list_comments(doc_id: str, req: Request, package_id: str = "", path: str = "
                 reps.setdefault(d["parent_id"], []).append(d)
             else:
                 tops.append(d)
+        if not pkg and not path:
+            suggestions.view(doc_id, tops)
         ids = {t["id"] for t in tops}
         for t in tops:
             t["replies"] = reps.get(t["id"], [])

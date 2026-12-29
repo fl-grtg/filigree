@@ -27,6 +27,10 @@ class Change(BaseModel):
     new_string: str = Field(max_length=MAX_TXT)
 
 
+class Conflict(Change):
+    now: str = Field(max_length=MAX_TXT)  # what stands there instead
+
+
 class ProposalFile(BaseModel):
     id: str = ""
     kind: Literal["document", "file"]  # file = project file at `path`, never with doc_id
@@ -41,6 +45,7 @@ class ProposalFile(BaseModel):
     initial_content: str | None = Field(default=None, max_length=14000000)
     binary: bool = False
     changes: list[Change] = Field(default_factory=list, max_length=500)
+    conflicts: list[Conflict] = Field(default_factory=list, max_length=500)  # changes that clash with a newer edit
 
 
 class DraftComment(BaseModel):
@@ -73,6 +78,8 @@ class PackageSave(BaseModel):
 class Cell(BaseModel):
     row: int = Field(ge=0)
     column: int = Field(ge=0)
+    old: str | None = Field(default=None, max_length=MAX_TXT)  # what the reviewer saw
+    new: str | None = Field(default=None, max_length=MAX_TXT)
 
 
 class Selection(BaseModel):
@@ -161,7 +168,7 @@ def list_packages(project_id: str, user: str = Depends(deps.me), include_closed:
 def read_package(project_id: str, package_id: str, user: str = Depends(deps.me)) -> dict:
     with db.tx() as con:
         projects.require(con, project_id, user)
-        return packages.get(con, project_id, package_id)
+        return packages.view(con, project_id, package_id)
 
 
 async def _package_body(req: Request) -> PackageSave:

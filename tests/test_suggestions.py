@@ -88,9 +88,12 @@ def test_only_editor_owner_accept_reject(c):
     login(c, "bob")
     cid1 = c.post(f"/api/docs/{did}/suggestions", json={"old_string": "beta", "new_string": "B1"}).json()["id"]
     cid2 = c.post(f"/api/docs/{did}/suggestions", json={"old_string": "alpha", "new_string": "A1"}).json()["id"]
-    # reviewer cannot accept/reject
+    login(c, "carol")
+    other = c.post(f"/api/docs/{did}/suggestions", json={"old_string": "gamma", "new_string": "G1"}).json()["id"]
+    login(c, "bob")  # reviewer cannot accept, nor reject what others wrote
     assert c.post(f"/api/docs/{did}/suggestions/{cid1}/accept").status_code == 403
-    assert c.post(f"/api/docs/{did}/suggestions/{cid1}/reject").status_code == 403
+    assert c.post(f"/api/docs/{did}/suggestions/{other}/reject").status_code == 403
+    assert c.post(f"/api/docs/{did}/suggestions/{other}/reopen").status_code == 403
     # stranger cannot even reach the role check (404 hides existence)
     login(c, "dave")
     assert c.post(f"/api/docs/{did}/suggestions/{cid1}/accept").status_code == 404
@@ -460,7 +463,8 @@ def test_stale_grant_accept_downgraded_403(c, monkeypatch):
         con.close()
     monkeypatch.setattr(deps, "need_access", lambda *a, **k: "editor")
     assert c.post(f"/api/docs/{did}/suggestions/{cid}/accept").status_code == 403
-    assert c.post(f"/api/docs/{did}/suggestions/{cid}/reject").status_code == 403
+    assert c.post(f"/api/docs/{did}/suggestions/{cid}/reject").status_code == 200  # their own: they withdraw it
+    assert c.post(f"/api/docs/{did}/suggestions/{cid}/reopen").status_code == 403
 
 
 # --- 8. reviewer griefing cap on pending suggestions (owner pays quota) ---

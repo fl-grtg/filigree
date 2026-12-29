@@ -536,7 +536,7 @@ function gutter() { // refresh markers: CM paints numbers itself (wrap-safe), on
   const suggestions = new Set()
   if (docId && !tplName && !activeFile) {
     for (const th of threads) {
-      if (th.a == null) continue // detached (its text is gone): no marker on whatever line took its place
+      if (th.a == null || th.suggestion_status && th.suggestion_status !== 'pending') continue // detached (its text is gone): no marker on whatever line took its place
       const line = cm.state.doc.lineAt(threadEditorRange(th).from).number
       m.add(line)
       if (th.suggestion_status === 'pending') suggestions.add(line)
@@ -550,6 +550,10 @@ function gutter() { // refresh markers: CM paints numbers itself (wrap-safe), on
     const f = window.changeSession.files.get(sessionKey(sessionCurrent()))
     if (f && getT() === (f.content || '')) for (const range of sessionChangeRanges(f)) {
       const line = cm.state.doc.lineAt(range.a).number
+      m.add(line); suggestions.add(line)
+    }
+    if (f && getT() === (f.content || '')) for (const c of sessionConflictRanges(f)) {
+      const line = cm.state.doc.lineAt(c.a).number
       m.add(line); suggestions.add(line)
     }
   }
@@ -584,7 +588,8 @@ function openPop(anchor, fresh, suggestion = null, focusId = null) {
   movePop()
 }
 function closePop(force) { if (!force && $('pop').classList.contains('errs') && $('pop').style.display !== 'none') return // error list: only its x closes it
-  if ($('pop').contains(document.activeElement)) try { cm.focus() } catch (e) {}; popAnchor = null; popThreadId = popHomeId = popUp = null; popDrafts.clear(); window.suggestionPopup = null; cm.contentDOM.style.paddingTop = ''; $('pop').style.display = 'none'; window.paintBibMarks?.(); const c = $('cNew'); if (c) c.setAttribute('aria-expanded', 'false'); const eb = $('eBadge'); if (eb) eb.setAttribute('aria-expanded', 'false'); paintCardView() }
+  if ($('pop').contains(document.activeElement)) try { cm.focus() } catch (e) {}; popAnchor = null; popThreadId = popHomeId = popUp = null; popDrafts.clear(); window.suggestionPopup = null; cm.contentDOM.style.paddingTop = ''; $('pop').style.display = 'none'; window.paintBibMarks?.(); const c = $('cNew'); if (c) c.setAttribute('aria-expanded', 'false'); const eb = $('eBadge'); if (eb) eb.setAttribute('aria-expanded', 'false'); paintCardView()
+  if (window.changeSession?.moved) { window.changeSession.moved = false; sessionPackageMoved() } }
 const popTriggers = id => document.querySelectorAll(`[aria-controls="${id}"]`)
 function closeHeaderPops(inside = null) { // inside: keep the popover holding this element (a row menu opened from it)
   if (!inside && typeof cancelHistOpen === 'function') cancelHistOpen()
@@ -750,12 +755,8 @@ function renderPop() {
 function visibleSelectionQuote(from, to) { // reflect proposed text in quotes: deleted draft spans stay out, live pending suggestions use their replacement
   const txt = getT()
   if (window.changeSession || window.suggestionDraft) return txt.slice(from, to).slice(0, 500)
-  const pending = threads.filter(th => th.suggestion_status === 'pending' && !th.conflict && th.a != null && th.b != null)
-    .map(th => {
-      const span = tokenSafeSpan(th.suggestion_old, diffSpan(th.suggestion_old, th.replacement))
-      const a = Math.min(th.b, th.a + span.a), b = Math.max(a, th.b - span.b)
-      return { a, b, next: th.replacement.slice(span.a, th.replacement.length - span.b) }
-    })
+  const pending = threads.filter(th => suggestionDrawn(th) && th.a != null)
+    .map(th => ({ a: th.a, b: th.b, next: suggestionCore(th).next }))
     .filter(s => s.a >= from && s.b <= to)
     .sort((x, y) => x.a - y.a)
   if (!pending.length) return txt.slice(from, to).slice(0, 500)
@@ -1044,6 +1045,11 @@ function threadCard(th) {
     fin.onclick = () => current() && saveCommentResolve(proposal, doc, own).then(fresh).catch(e => toast(e.message))
     acts.appendChild(fin)
   }
+  if (!roC && !session && th.suggestion_status && th.suggestion_status !== 'pending' && ['owner', 'editor'].includes(docRole)) {
+    const undo = icoBtn('ib', ICO_UNDO); undo.title = t('comments.undo'); undo.setAttribute('aria-label', undo.title)
+    undo.onclick = () => decideSuggestion(th, 'reopen', doc, epoch)
+    acts.appendChild(undo)
+  }
   if (own.username === user && (mayAct(own) || own.package_id === 'draft' && !roC) && !own._proposedDelete) { // only author edits (owner deletes)
     const ed = icoBtn('ib', ICO_EDIT); ed.title = t('comments.edit'); ed.setAttribute('aria-label', ed.title)
     ed.onclick = async () => {
@@ -1057,10 +1063,10 @@ function threadCard(th) {
   if (!roC && !proposal && th._proposedResolve && !th._proposedEdit && !th._proposedDelete && mayWithdraw(th)) acts.appendChild(keepButton(session, doc, th, fresh))
   const pendingSug = th.suggestion_status === 'pending'
   const canDecide = pendingSug && ['owner', 'editor'].includes(docRole)
-  const canDel = (mayAct(own) || own.package_id === 'draft' && !roC) && (pendingSug ? canDecide : (docRole === 'owner' || own.username === user))
+  const canDel = (mayAct(own) || own.package_id === 'draft' && !roC) && (pendingSug ? canDecide || own.username === user : (docRole === 'owner' || own.username === user))
   if (!roC && th._proposedDelete && mayWithdraw(th)) acts.appendChild(keepButton(session, doc, th, fresh))
   else if (canDel && !own._proposedDelete) {
-    const del = icoBtn('ib', ICO_TRASH); del.classList.add('danger'); del.title = t('comments.delThread'); del.setAttribute('aria-label', del.title)
+    const del = icoBtn('ib', ICO_TRASH); del.classList.add('danger'); del.title = !pendingSug ? t('comments.delThread') : canDecide ? t('comments.reject') : t('comments.withdraw'); del.setAttribute('aria-label', del.title)
     del.onclick = () => pendingSug ? decideSuggestion(th, 'reject', doc, epoch) : current() && saveCommentChange(proposal, doc, own, null).then(fresh).catch(e => toast(e.message))
     acts.appendChild(del)
   }
@@ -1183,7 +1189,7 @@ async function loadComments(force) {
   }
   if (seq < commentsShown) { if (force) paintPop(); return }
   commentsShown = seq
-  const combined = proposalComments(live.comments, proposed).filter(th => !th.suggestion_status || th.suggestion_status === 'pending')
+  const combined = proposalComments(live.comments, proposed)
   const s = (pkg ? pkg + ':' : '') + JSON.stringify(combined)
   if (s === lastC) { repaintCommentRanges(); if (force) paintPop(); return } // poll: nothing new, keep inputs untouched - but re-derive ranges the first sync skipped; an own action still repaints the card a parallel live event left stale
   const prevById = new Map(threads.map(th => [th.id, th]))
@@ -1289,30 +1295,15 @@ $('cBadge').onclick = e => {
   }
 }
 $('eBadge').onclick = showErrList
-function reanchor() { // keep live ranges on edits; suggestions track exact unique match; deleted quotes never resurrect onto unrelated text
+function reanchor() { // keep live ranges on edits; deleted quotes never resurrect onto unrelated text
   if (!threads.length || !docId || !ytext || (activeFile && mainThreads === null) || window.suggestionDraft || window.changeSession) return // file tab: anchors belong to main
   const t = getT()
   let moved = !!initRanges() // capture whether first sync just derived ranges so highlights always paint after reload
   for (const th of threads) {
     const before = th.a + '|' + th.b
-    const pending = th.suggestion_status === 'pending'
-    const quote = pending ? th.suggestion_old : th.anchor_quote ?? th.quote
-    if (pending) {
-      const i = t || synced ? pendingSuggestionPos(t, th) : -1
-      if (i >= 0) {
-        th.conflict = false
-        th.a = i; th.b = Math.min(t.length, i + quote.length)
-        const line = t.slice(0, i).split('\n').length
-        if (line !== th.anchor) { th.anchor = line; moved = true; dirtyAnchor(th) }
-      } else {
-        th.conflict = true
-        th.a = th.b = null
-        if (t && th.anchor <= t.split('\n').length) {
-          const a = posOfLine(t, th.anchor)
-          th.a = a; th.b = a + t.slice(a).split('\n')[0].length
-        }
-      }
-    } else if (quote) {
+    const quote = th.anchor_quote ?? th.quote
+    if (th.suggestion_status === 'pending') continue // placed by initRanges, moved by mapThreads
+    if (quote) {
       if (th.a != null && th.b != null && th.b > th.a) { // live mapped range: keep it across edits instead of exploding to the whole line
         const line = t.slice(0, Math.min(th.a, t.length)).split('\n').length
         if (line !== th.anchor) { th.anchor = line; moved = true; dirtyAnchor(th) }

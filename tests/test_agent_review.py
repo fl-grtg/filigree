@@ -5,7 +5,7 @@ from test_agent import doc, make_agent, project
 
 from backend import db
 from backend.mcp_review import hunks
-from backend.services.change_packages import apply_changes
+from backend.services import passages
 
 
 def test_hunks_are_unique_non_overlapping_and_rebuild_the_text():
@@ -15,7 +15,7 @@ def test_hunks_are_unique_non_overlapping_and_rebuild_the_text():
     assert len(parts) >= 2
     for h in parts:
         assert base.count(h["old_string"]) == 1
-    assert apply_changes(base, parts) == new
+    assert passages.apply(base, parts) == new
     assert hunks("", "fresh\n") == [{"old_string": "", "new_string": "fresh\n"}]
     assert hunks("same\n", "same\n") == []
 

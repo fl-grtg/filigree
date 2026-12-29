@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from pycrdt import Text
 
 from backend import db, sync
-from backend.services import change_packages, quota
+from backend.services import passages, quota
 from backend.services.change_packages import csv_cell_content
 
 
@@ -62,6 +62,18 @@ def test_csv_added_file_cell_accept_and_permission_validation(c):
     assert partial['files'][0]['action'] == 'modify'
     assert partial['files'][0]['base'] == 'first'
     assert accept(c, project, partial, file_id=file['id'], cell={'row': 0, 'column': 1}).json()['files'] == []
+
+
+def test_bib_field_edit_of_the_editor_fits_a_file_with_windows_line_breaks(c):
+    project, _ = setup(c)
+    base = '@book{key,\n  title={Old},\n  author={Jane}\n}\n'
+    assert put_file(c, project, 'sources.bib', base.replace('\n', '\r\n').encode()).status_code == 200
+    proposed, selected = base.replace('Old', 'New').replace('Jane', 'Joan'), base.replace('Old', 'New')
+    package = submit(c, project, [{'kind': 'file', 'path': 'sources.bib', 'action': 'modify', 'base': base, 'content': proposed,
+                                  'changes': [{'old_string': base, 'new_string': proposed}]}])
+    response = accept(c, project, package, file_id=package['files'][0]['id'], field_edit={'old_string': base, 'new_string': selected})
+    assert response.status_code == 200, response.text
+    assert response.json()['files'][0]['base'] == selected.replace('\n', '\r\n')
 
 
 def test_bib_field_edit_accept_preserves_other_pending_fields(c):
@@ -323,19 +335,24 @@ def test_submission_conflict_keeps_current_source_untouched(c):
     draft = document_change(document, "alpha beta gamma\n", [("beta", "BETA")])
     current = "alpha replaced gamma\n"
     assert c.post(f"/api/docs/{document}/save", json={"content": current, "force": True}).status_code == 200
-    response = c.post(f"/api/projects/{project}/proposals", json={"title": "Conflict", "files": [draft]})
-    assert response.status_code == 409
+    package = submit(c, project, [draft])  # what the author wrote is kept, next to what stands there now
+    file = package["files"][0]
+    assert (file["base"], file["content"], file["changes"]) == (current, current, [])
+    assert [(x["old_string"], x["new_string"], x["now"]) for x in file["conflicts"]] == [("beta", "BETA", "replaced")]
+    response = accept(c, project, package)
+    assert (response.status_code, response.json()["detail"]["code"]) == (409, "conflict")
     assert c.get(f"/api/docs/{document}").json()["content"] == current
-    assert c.get(f"/api/projects/{project}/proposals").json()["packages"] == []
+    # Correcting the proposal settles it.
+    file |= {"content": "alpha BETA gamma\n", "changes": [{"old_string": current, "new_string": "alpha BETA gamma\n"}], "conflicts": []}
+    fixed = c.patch(f"/api/projects/{project}/proposals/{package['id']}", json={"title": "Fixed", "revision": package["revision"], "files": [file]}).json()
+    assert accept(c, project, fixed).json()["open"] is False
+    assert c.get(f"/api/docs/{document}").json()["content"] == "alpha BETA gamma\n"
 
 
-@pytest.mark.parametrize("base,changes,current", [
-    ("beta", [("beta", "beta version")], "beta version"),
-    ("ab something bc", [("ab", "AB"), ("bc", "BC")], "abc"),
-])
-def test_submission_rebase_rejects_applied_insertions_and_new_overlaps(c, base, changes, current):
+def test_submission_of_what_the_text_already_says_is_refused(c):
+    base, current = "beta", "beta version"
     project, document = setup(c, base)
-    draft = document_change(document, base, changes)
+    draft = document_change(document, base, [("beta", "beta version")])
     assert c.post(f"/api/docs/{document}/save", json={"content": current, "force": True}).status_code == 200
     response = c.post(f"/api/projects/{project}/proposals", json={"title": "Conflict", "files": [draft]})
     assert response.status_code == 409, response.text
@@ -490,7 +507,7 @@ def test_correction_can_discard_the_last_pending_change(c):
     assert c.get(f"/api/projects/{project}/proposals").json()["packages"] == []
 
 
-def test_partial_accept_keeps_unrebasable_sibling_marked_stale(c):
+def test_partial_accept_keeps_a_clashing_sibling_as_a_conflict(c):
     project, document = setup(c, "alpha beta gamma\n")
     register_user(c, "bob")
     login(c, "alice")
@@ -508,16 +525,15 @@ def test_partial_accept_keeps_unrebasable_sibling_marked_stale(c):
     assert response.status_code == 200, response.text
     partial = response.json()
     sibling = partial["files"][0]
-    assert sibling["stale"] is True, sibling
-    assert sibling["base"] == "alpha beta gamma\n"  # untouched original state
-    assert sibling["content"] == "alpha beta GAMMA\n"
-    assert [ch["old_string"] for ch in sibling["changes"]] == ["gamma"]
-    # The selected change was applied, the stale sibling was not.
+    assert sibling["base"] == sibling["content"] == "alpha BETA\n"
+    assert sibling["changes"] == []
+    assert [(x["id"], x["old_string"], x["new_string"], x["now"]) for x in sibling["conflicts"]] == [
+        (file["changes"][1]["id"], "alpha BETA gamma\n", "alpha BETA GAMMA\n", "alpha BETA\n")]
+    # The selected change was applied, the clashing sibling was not.
     assert c.get(f"/api/docs/{document}").json()["content"] == "alpha BETA\n"
     assert c.get(f"/api/docs/{document}").json()["content"] != "alpha BETA GAMMA\n"
     saved = c.get(f"/api/projects/{project}/proposals/{package['id']}").json()
-    assert saved["files"][0]["stale"] is True
-    assert saved["files"][0]["base"] == "alpha beta gamma\n"
+    assert saved["files"] == partial["files"]
 
 
 def test_accept_rebases_still_matching_sibling_as_before(c):
@@ -536,7 +552,7 @@ def test_accept_rebases_still_matching_sibling_as_before(c):
     assert response.status_code == 200, response.text
     partial = response.json()
     sibling = partial["files"][0]
-    assert "stale" not in sibling, sibling
+    assert "conflicts" not in sibling, sibling
     assert sibling["base"] == "alpha BETA gamma\n"
     assert accept(c, project, partial, file_id=file["id"]).status_code == 200
     assert c.get(f"/api/docs/{document}").json()["content"] == "alpha BETA GAMMA\n"
@@ -661,41 +677,39 @@ def test_accepting_an_insertion_already_made_by_hand_never_doubles_it(c):
     package = submit(c, project, [{"kind": "document", "doc_id": document, "action": "modify", "base": "intro\n", "content": "intro more\n",
                                    "changes": [{"old_string": "intro", "new_string": "intro more"}]}])
     assert c.post(f"/api/docs/{document}/save", json={"content": "intro more\nnew line\n"}).status_code == 200
-    assert accept(c, project, package).status_code == 409
+    assert c.get(f"/api/projects/{project}/proposals/{package['id']}").json()["files"][0]["changes"] == []  # nothing left to do
+    assert accept(c, project, package).json()["open"] is False
     assert c.get(f"/api/docs/{document}").json()["content"] == "intro more\nnew line\n"
 
 
-def test_many_changes_are_found_like_few(monkeypatch):
+def test_many_changes_are_found_like_few():
     """One walk over the text finds the passages that count and find would, also those that overlap or repeat."""
     r = random.Random(4)
     for _ in range(300):
         text = "".join(r.choice(["a", "ab", "b\n", "ß", "😀 ", "aaaaaaaaaaaaaaaaaaaa"]) for _ in range(r.randint(0, 200)))
-        passages = [text[i:i + r.randint(1, 60)] for i in (r.randrange(len(text) + 1) for _ in range(40))]
-        passages += ["", "a", "aa", "nicht da", "nicht da, und lang genug für jedes Fenster darin"]
-        assert change_packages.occurrences(text, passages) == [(min(text.count(p), 2), text.find(p)) for p in passages]
+        parts = [text[i:i + r.randint(1, 60)] for i in (r.randrange(len(text) + 1) for _ in range(40))]
+        parts += ["", "a", "aa", "nicht da", "nicht da, und lang genug für jedes Fenster darin"]
+        assert passages.occurrences(text, parts) == [(min(text.count(p), 2), text.find(p)) for p in parts]
     lines = [f"Zeile {i} mit Text\n" for i in range(5000)]
     base = "".join(lines)
     changes = [{"old_string": line, "new_string": "neu " + line} for line in lines]
     r.shuffle(changes)
-    assert change_packages.apply_changes(base, changes) == "".join("neu " + line for line in lines)
+    assert passages.apply(base, changes) == "".join("neu " + line for line in lines)
     for stale in (base.replace("Zeile 77 ", "Zeile x "), base + lines[77]):  # gone, or there twice
         with pytest.raises(HTTPException) as e:
-            change_packages.apply_changes(stale, changes)
+            passages.apply(stale, changes)
         assert e.value.status_code == 409
     with pytest.raises(HTTPException) as e:
-        change_packages.apply_changes(base, [*changes, {"old_string": lines[7] + lines[8], "new_string": "x"}])
+        passages.apply(base, [*changes, {"old_string": lines[7] + lines[8], "new_string": "x"}])
     assert e.value.status_code == 400
 
 
-def test_a_large_stale_proposal_is_refused(c):
+def test_a_large_proposal_keeps_what_was_edited_meanwhile(c):
     lines = [f"Zeile {i} mit Text\n" for i in range(400)]
     project, document = setup(c, "".join(lines))
     package = submit(c, project, [{"kind": "document", "doc_id": document, "path": "main.typ", "action": "modify", "base": "".join(lines),
                                    "content": "".join("neu " + x for x in lines),
                                    "changes": [{"old_string": x, "new_string": "neu " + x} for x in lines]}])
     sync.edit_text(document, lambda t: t.replace("Zeile 77 ", "Zeile siebenundsiebzig "))
-    assert accept(c, project, package).status_code == 409
-    assert "neu" not in sync.room_text(document)
-    sync.edit_text(document, lambda t: t.replace("siebenundsiebzig", "77"))
     assert accept(c, project, package).status_code == 200
-    assert sync.room_text(document) == "".join("neu " + x for x in lines)
+    assert sync.room_text(document) == "".join("neu " + x for x in lines).replace("Zeile 77 ", "Zeile siebenundsiebzig ")

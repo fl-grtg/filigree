@@ -37,6 +37,7 @@ from backend.services import (
     quota,
     resources,
     sources,
+    suggestions,
     trash,
 )
 from backend.services import change_packages as packages
@@ -390,11 +391,14 @@ def open_comments(node: dict, package: str = "") -> list[dict]:
     on = "c.path='' AND c.doc_id=?" if node["kind"] == "doc" else "c.path=? AND d.project_id=?"
     con = db.connect()
     try:
-        rows = con.execute("SELECT c.id,c.username,c.author,c.anchor,c.quote,c.text,c.parent_id,c.created_at,c.suggestion_status,c.suggestion_old,c.replacement "
+        found = con.execute("SELECT c.id,c.username,c.author,c.anchor,c.quote,c.text,c.parent_id,c.created_at,c.suggestion_status,c.suggestion_old,c.replacement,c.anchor_range "
                            f"FROM comments c JOIN docs d ON d.id=c.doc_id WHERE {on} AND c.package_id=? AND c.resolved=0 ORDER BY c.created_at",
                            ((node["doc_id"],) if node["kind"] == "doc" else (node["name"], node["project_id"])) + (package,)).fetchall()
     finally:
         con.close()
+    rows = [dict(r) for r in found]
+    if node["kind"] == "doc" and not package:
+        suggestions.view(node["doc_id"], rows)
     threads: dict[str, dict] = {}
     for r in rows:
         who = r["author"] or r["username"]
@@ -402,7 +406,8 @@ def open_comments(node: dict, package: str = "") -> list[dict]:
             threads[r["id"]] = {"id": r["id"], "line": r["anchor"], "quote": r["quote"], "by": who, "text": r["text"],
                                 "owner": r["username"], "agent": r["author"], "replies": []}
             if r["suggestion_status"] == "pending":
-                threads[r["id"]]["suggestion"] = {"old": r["suggestion_old"], "new": r["replacement"]}
+                threads[r["id"]]["suggestion"] = {"old": r["suggestion_old"], "new": r["replacement"], **(
+                    {"conflict": "the text changed here meanwhile", "now": r["suggestion_now"]} if r["suggestion_state"] == "conflict" else {})}
     for r in rows:
         if r["parent_id"] in threads:
             threads[r["parent_id"]]["replies"].append({"id": r["id"], "by": r["author"] or r["username"], "text": r["text"],

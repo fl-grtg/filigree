@@ -19,7 +19,7 @@
   "acceptRelated": "Este cambio requiere otros cambios relacionados. ¿Aceptarlos juntos? Las propuestas independientes quedarán pendientes.",
   "acceptRelatedAction": "Aceptar cambios relacionados",
   "acceptAction": "Aceptar la acción sobre el archivo (dejar pendientes los cambios de contenido)",
-  "staleChange": "El cambio ya no encaja en el texto actual, así que no se ha aplicado nada. Corrígelo o descártalo.",
+  "staleChange": "Algunos cambios ya no encajan en el texto y quedan pendientes. Revisa los pasajes marcados.",
   "reviewMode": "Revisión de la propuesta",
   "draftMode": "Modo de sugerencias",
   "commentCountOne": "1 comentario",

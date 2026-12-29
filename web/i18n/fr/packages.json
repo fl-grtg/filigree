@@ -19,7 +19,7 @@
   "acceptRelated": "Cette modification dépend d’autres modifications. Les accepter ensemble ? Les propositions indépendantes resteront en attente.",
   "acceptRelatedAction": "Accepter les modifications liées",
   "acceptAction": "Accepter l’action sur le fichier (laisser les modifications du contenu en attente)",
-  "staleChange": "Cette modification ne correspond plus au texte actuel. Rien n’a été appliqué. Corrigez-la ou abandonnez-la.",
+  "staleChange": "Certaines modifications ne correspondent plus au texte et restent en attente. Regardez les passages marqués.",
   "reviewMode": "Examen de la proposition",
   "draftMode": "Mode suggestion",
   "commentCountOne": "1 commentaire",

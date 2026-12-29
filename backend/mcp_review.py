@@ -29,7 +29,7 @@ from backend.mcp_fs import (
     resolve,
     version,
 )
-from backend.mcp_view import View, rebase
+from backend.mcp_view import View
 from backend.services import change_packages as cp
 from backend.services import project_files, projects
 
@@ -117,8 +117,7 @@ def _modify(con, pid: str, files: dict, stub: dict, new: str | bytes, binary: bo
     if not binary:
         file["changes"] = hunks(base, content)
     if cur:
-        if cur.get("id"):
-            file["id"] = cur["id"]
+        file.update({x: cur[x] for x in ("id", "conflicts") if cur.get(x)})
         if cur["action"] == "rename":
             file.update(action="rename", target=cur["target"], original_title=cur.get("original_title", ""), folder=cur.get("folder"))
     files[k] = {x: y for x, y in file.items() if y is not None}
@@ -327,7 +326,7 @@ def _propose(ctx: Ctx, project_id: str, ops: list[dict], title: str, package: st
             need_key_package(ctx, project_id, package)
         if from_package and (package or ctx.scope_folder):
             raise err(400, "bad_request", "Fork a proposal with a project-wide key and no destination package")
-        prev = cp.get(con, project_id, package or from_package) if package or from_package else None
+        prev = cp.view(con, project_id, package or from_package) if package or from_package else None
         if prev and (not prev["open"] or (base_revision and base_revision != prev["revision"])):
             raise err(409, "stale_revision", "Reopen the current proposal", revision=prev["revision"])
         if from_package and prev:
@@ -343,11 +342,6 @@ def _propose(ctx: Ctx, project_id: str, ops: list[dict], title: str, package: st
                 if not row:
                     raise err(409, "conflict", "Original document gone")
                 f["folder"] = row["folder"]
-            if f["action"] == "modify" and not f.get("binary"):
-                current = cp.snapshot(con, project_id, f)
-                if current != f["base"]:
-                    f["content"] = rebase(f, current)
-                    f["base"] = current
         for op in ops:
             _apply_op(con, ctx, project_id, op, files)
     finally:
@@ -360,7 +354,7 @@ def _propose(ctx: Ctx, project_id: str, ops: list[dict], title: str, package: st
         raise err(400, "bad_request", "Nothing to propose: the change equals the current text")
     title = (title or (prev["title"] if prev else "") or (f"{len(ops)} changes by {ctx.author}" if ctx.author and len(ops) > 1 else
                                                           f"Changes by {ctx.author or 'agent'}"))[:100]
-    saved = cp.save(ctx.user, project_id, title, list(files.values()), package, prev["revision"] if prev else 0, ctx.author, rebased=True)
+    saved = cp.save(ctx.user, project_id, title, list(files.values()), package, prev["revision"] if prev else 0, ctx.author)
     return {"proposal": saved["id"], "revision": saved["revision"], "title": saved["title"], "files": len(saved["files"]),
             "changes": sum(max(len(f.get("changes", [])), 1) for f in saved["files"]),
             "next": "Read, render and refine the proposed state with package=" + saved["id"]}
@@ -393,6 +387,8 @@ def read_proposal(ctx: Ctx, node: dict):
             entry["to"] = f"/{node['pname']}/{f['target']}"
         if f.get("changes"):
             entry["changes"] = [{"id": c["id"], "old": c["old_string"][:CLIP], "new": c["new_string"][:CLIP]} for c in f["changes"]]
+        if f.get("conflicts"):  # the same place was changed since: edit the proposal to say what should stand there
+            entry["conflicts"] = [{"id": c["id"], "old": c["old_string"][:CLIP], "new": c["new_string"][:CLIP], "now": c["now"][:CLIP]} for c in f["conflicts"]]
         if name and f["action"] == "add" and f["kind"] != "document":
             entry["size"] = len(f.get("content") or "")
         files.append(entry)

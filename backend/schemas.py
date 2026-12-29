@@ -90,6 +90,11 @@ class SuggestionNew(BaseModel):
 
 class SuggestionBatch(BaseModel):
     changes: list[SuggestionNew] = Field(min_length=1, max_length=50)
+    base: str | None = Field(default=None, max_length=MAX_TXT)  # the text they were made on
+
+
+class SuggestionAccept(BaseModel):
+    now: str | None = Field(default=None, max_length=MAX_TXT)  # for a conflict: the passage to replace all the same
 
 
 class SpellPreference(BaseModel):
