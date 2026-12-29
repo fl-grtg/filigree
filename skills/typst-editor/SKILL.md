@@ -49,7 +49,7 @@ Not connected? Ask the user for the server address and an API key (Settings → 
 
 ## Proposals and versions
 
-- One task is one proposal. Pass its id as `package` to every further call; `ls`, `read`, `search`, `render` and `export` then show the project as proposed. Withdraw your own with `delete("/P/.proposals/<id>")`.
+- One task is one proposal. Pass its id as `package` to every further call; `ls`, `read`, `search`, `render` and `export` then show the project as proposed. A change without it joins your open proposal of the last hour (`joined`); start a separate task with `propose`. Withdraw your own with `delete("/P/.proposals/<id>")`.
 - Review with `diff(path, after="package:<id>")` and `review`. Accept only when asked: `merge(dry_run=true, render_path=…)`, look, then `merge` the same revision. `suggestion` decides single inline suggestions. `conflicts` are changes whose words somebody rewrote meanwhile: they stay open, with the text of `now`; edit the proposal to settle them.
 - `history` lists versions, `restore` brings one back as a proposal.
 - `share`, `git` push and Zotero sync reach other people: only on request. `fonts` lists what is installed, `library` copies a module with its dependencies.
