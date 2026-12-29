@@ -21,6 +21,16 @@ def actor(owner: str, name: str) -> str:
     return f"{name} (Agent @{owner})" if name else owner
 
 
+_ACTOR = re.compile(r"(.+) \(Agent @([^()]+)\)", re.S)
+
+
+def split_actor(text: str, recipient: str, users: set[str], icons: dict[tuple[str, str], str]) -> dict:
+    """The parts of a stored actor: who it is, the agent's name and its icon. A bare name that is no user is the recipient's own agent."""
+    m = _ACTOR.fullmatch(text)
+    name, owner = (m[1], m[2]) if m else ("", text) if not text or text in users else (text, recipient)
+    return {"username": owner, "agent": name, "icon": icons.get((owner, name), "") if name else ""}
+
+
 # Agent icons, matched against the key/agent name. The keyword that occurs
 # first in the name wins (ties: longer keyword, then table order); short
 # words (_BOUNDARY_WORDS, e.g. "pi", "ai", "key") only count standalone.

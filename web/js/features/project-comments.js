@@ -226,6 +226,22 @@ function reviewMatches(q) {
   })
 }
 
+function threadStatusMenu(button, filter, open, total, pick) { // open, resolved or all threads: the same button in both comment lists
+  const options = [
+    ['open', t('comments.filterOpen'), open, '<span class="cRowDot" aria-hidden="true"></span>'],
+    ['resolved', t('comments.filterResolved'), total - open, ICO_CHECK],
+    ['all', t('comments.filterAll'), total, ICO_COMMENT],
+  ]
+  const [, label, count, icon] = options.find(([key]) => key === filter)
+  button.replaceChildren(navGlyph(icon), label, el('span', 'cCnt', String(count)))
+  button.onclick = e => {
+    e.stopPropagation()
+    if (button.getAttribute('aria-expanded') === 'true') return window.closeMenu(true)
+    window.showMenuAt(button, options.map(([key, label, count, icon]) => ({
+      label, count, icon, checked: key === filter, run: () => pick(key),
+    })), 'left', { name: 'reviewStatus', focusChecked: true })
+  }
+}
 function renderReviewList() {
   const q = $('reviewQ').value.trim().toLowerCase()
   const { authors, files, personal } = reviewSelected
@@ -235,21 +251,7 @@ function renderReviewList() {
   reviewFilters.update()
   const status = $('reviewStatus'), list = $('reviewList')
   const open = matches.filter(c => !c.resolved).length
-  const options = [
-    ['open', t('comments.filterOpen'), open, '<span class="cRowDot" aria-hidden="true"></span>'],
-    ['resolved', t('comments.filterResolved'), matches.length - open, ICO_CHECK],
-    ['all', t('comments.filterAll'), matches.length, ICO_COMMENT],
-  ]
-  const [, label, count, icon] = options.find(([key]) => key === reviewFilter)
-  status.replaceChildren(navGlyph(icon), label, el('span', 'cCnt', String(count)))
-  status.onclick = e => {
-    e.stopPropagation()
-    if (status.getAttribute('aria-expanded') === 'true') return window.closeMenu(true)
-    window.showMenuAt(status, options.map(([key, label, count, icon]) => ({
-      label, count, icon, checked: key === reviewFilter,
-      run: () => { reviewFilter = key; renderReviewList(); status.focus() },
-    })), 'left', { name: 'reviewStatus', focusChecked: true })
-  }
+  threadStatusMenu(status, reviewFilter, open, matches.length, key => { reviewFilter = key; renderReviewList(); status.focus() })
   const groups = new Map()
   for (const c of matches) {
     if (reviewFilter !== 'all' && reviewFilter !== (c.resolved ? 'resolved' : 'open')) continue
@@ -286,24 +288,27 @@ function renderReviewList() {
 }
 
 function highlightReviewThread() {
-  const selected = $('reviewList').querySelector('.selected')
-  if (selected?.dataset.thread === popThreadId) return
-  selected?.classList.remove('selected')
-  if (popThreadId) $('reviewList').querySelector(`[data-thread="${CSS.escape(popThreadId)}"]`)?.classList.add('selected')
+  for (const list of [$('reviewList'), $('commentsPop')]) {
+    const selected = list.querySelector('.selected')
+    if (selected?.dataset.thread === popThreadId) continue
+    selected?.classList.remove('selected')
+    if (popThreadId) list.querySelector(`[data-thread="${CSS.escape(popThreadId)}"]`)?.classList.add('selected')
+  }
 }
 new MutationObserver(highlightReviewThread).observe($('pop'), { childList: true, attributes: true, attributeFilter: ['style'] })
 $('reviewQ').oninput = renderReviewList
 $('reviewQClear').onclick = () => { $('reviewQ').value = ''; renderReviewList(); $('reviewQ').focus() }
 
-function reviewRow(th) {
+// One thread as a row, here and in the list behind the comment badge.
+function commentRow(th, open) {
   const row = el('div', 'cRow' + (th.resolved ? ' is-done' : ''))
   row.dataset.thread = th.id
   const main = el('div', 'cRowMain'), body = el('div', 'cRowT'), sub = el('div', 'cRowSub'), name = commentAuthor(th)
   if (th.suggestion_status) body.append(suggestionLine(th), th.text ? ' ' : '')
   if (th.text) appendMentionNodes(body, th.text, false)
   // The words lead; who, where and when stay one quiet line. The own name is left out: the avatar says it.
-  sub.append(el('span', 'cRowLn', [th.username !== user || th.author ? name : '', t('comments.lineHead', { n: th.anchor }), ago(th.created_at)].filter(Boolean).join(' · ')))
-  if (th.personal.mentions) sub.append(el('span', 'reviewAt', '@'))
+  sub.append(el('span', 'cRowLn', [th.author || (th.username !== user ? name : ''), t('comments.lineHead', { n: th.anchor }), ago(th.created_at)].filter(Boolean).join(' · ')))
+  if (th.personal?.mentions) sub.append(el('span', 'reviewAt', '@'))
   if (th.resolved) {
     const mark = el('span', 'reviewMark')
     mark.innerHTML = ICO_CHECK
@@ -322,6 +327,10 @@ function reviewRow(th) {
   row.title = [th.text, th.quote, name].filter(Boolean).join('\n')
   main.append(body, sub)
   row.append(reviewAvatar(th), main)
+  row.onclick = open; kb(row, open)
+  return row
+}
+function reviewRow(th) {
   // A shared module opens from any live document, not just the one its comment was stored under.
   const open = () => {
     let doc = th.doc_id
@@ -334,6 +343,5 @@ function reviewRow(th) {
     if (document.body.classList.contains('read')) setView('split')
     goInbox({ type: 'comment', is_read: true, ref: th.id, doc_id: doc, path: th.path }).catch(e => toast(e.message))
   }
-  row.onclick = open; kb(row, open)
-  return row
+  return commentRow(th, open)
 }

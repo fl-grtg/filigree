@@ -640,6 +640,7 @@ function scCloseLayer() {
   }
   if (findOpen) { closeFind(); return true }
   if (document.getElementById('watchBox')) { closeWatchBox(true); return true } // watch menu: same, focus the bell
+  if ($('pop').style.display !== 'none' && ['inboxPop', 'commentsPop'].some(id => popPinned($(id)))) { closePop(true); return true } // first the card, then the list it came from
   closePop(); hidePops()
   if (document.getElementById('searchFilters')) { closeSearchFilters(); $(sfFor).focus(); return true }
   if (findQ && $('side').contains(document.activeElement)) { clearSearch(document.activeElement === $('q')); return true } // only with focus in the search/sidebar: Esc in the editor must not wipe it

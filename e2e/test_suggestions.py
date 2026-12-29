@@ -68,9 +68,10 @@ def test_two_suggestions_in_one_line_are_accepted_one_after_the_other_and_undone
     expect(page.locator('.suggestionDeleted')).to_have_text('two')
 
     page.locator('#cBadge').click()  # what was decided stays readable, with its answers
-    page.locator('#commentsPop .cTab', has_text='Resolved').click()
+    page.locator('#commentsPop .reviewStatus').click()
+    page.locator('#menu button', has_text='Resolved').click()
     row = page.locator('#commentsPop .cRow')
-    expect(row).to_contain_text('1 reply')
+    expect(row.locator('.cRowRep')).to_have_attribute('title', '+1 reply')
     row.click()
     expect(page.locator('#pop')).to_contain_text('Good point')
     page.locator('#pop button[title="Undo"]').click()
@@ -193,7 +194,8 @@ def test_lists_show_the_changed_words_and_a_reply_is_edited_in_its_card(page):
     page.locator('#cBadge').click()
     lines = page.locator('#commentsPop .sugLine')
     expect(lines).to_have_text(['shouldmust'])
-    page.locator('#commentsPop .cTab', has_text='All').click()
+    page.locator('#commentsPop .reviewStatus').click()
+    page.locator('#menu button', has_text='All').click()
     expect(lines).to_have_text(['shouldmust', 'oldancient'])
     page.keyboard.press('Escape')
     page.click('#reviewRail')

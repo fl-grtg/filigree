@@ -313,7 +313,7 @@ test('confirmation dialog, toast and row menu clicks do not close the history po
   const src = read('88-share-offline.js')
   const events = {}, box = { style: { display: '' }, contains: () => false }
   const c = vm.createContext({ document: { addEventListener: (name, fn) => { events[name] = fn } },
-    POP_BTN: { histPop: 'histBtn' }, popTriggers: () => [], $: id => id === 'histPop' ? box : null })
+    POP_BTN: { histPop: 'histBtn' }, popTriggers: () => [], popPinned: () => false, $: id => id === 'histPop' ? box : null })
   vm.runInContext(src.slice(src.indexOf('const POP_EXTRA_TRIGGERS')), c)
   for (const event of ['click', 'pointerdown']) {
     for (const id of ['#modal', '#toast', '#menu', '#submenu', '[role^=menuitem]']) {

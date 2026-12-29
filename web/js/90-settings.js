@@ -463,21 +463,23 @@ function appearanceChoices(label, value, options, change) {
       tile.innerHTML = icon
       button.append(tile)
     } else {
-      button.dataset.palette = mode
-      button.classList.add('palettePreview')
+      const card = el('span', 'paletteCard palettePreview')
+      card.dataset.palette = mode
+      card.append(el('i'), el('i'))
+      button.append(card, title)
     }
-    if (mode === value) current.textContent = title
+    if (icon && mode === value) current.textContent = title
     button.type = 'button'
     button.title = title; button.setAttribute('aria-label', title)
     button.setAttribute('aria-pressed', String(mode === value))
     button.onclick = () => {
       change(mode)
-      current.textContent = title
+      if (icon) current.textContent = title
       for (const item of group.children) item.setAttribute('aria-pressed', String(item === button))
     }
     group.append(button)
   }
-  row.append(el('span', null, label), current, group)
+  row.append(el('span', null, label), ...current.textContent ? [current] : [], group)
   return row
 }
 function settingPicker(label, value, options, change, opts = {}) { // opts.checked: mark the current value in the menu (only where the caller wants it)

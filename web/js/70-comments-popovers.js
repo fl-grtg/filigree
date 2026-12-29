@@ -587,7 +587,7 @@ function openPop(anchor, fresh, suggestion = null, focusId = null) {
   popUp = null
   popLayoutTries = 0
   popT = Date.now() // opening click must not close at once
-  hidePops() // only one popover at a time
+  hidePops(true) // only one popover at a time, next to the list it was picked from
   const pp = $('pop'); pp.replaceChildren(); pp.classList.remove('errs'); pp.style.display = ''; pp.tabIndex = -1; pp.setAttribute('role', 'dialog'); pp.setAttribute('aria-labelledby', 'commentPopTitle'); paintCardView()
   $('cNew').setAttribute('aria-expanded', 'true'); if (!$('cNew').getAttribute('aria-controls')) $('cNew').setAttribute('aria-controls', 'pop')
   renderPop()
@@ -597,14 +597,18 @@ function closePop(force) { if (!force && $('pop').classList.contains('errs') && 
   if ($('pop').contains(document.activeElement)) try { cm.focus() } catch (e) {}; popAnchor = null; popThreadId = popHomeId = popUp = null; popDrafts.clear(); window.suggestionPopup = null; cm.contentDOM.style.paddingTop = ''; $('pop').style.display = 'none'; window.paintBibMarks?.(); const c = $('cNew'); if (c) c.setAttribute('aria-expanded', 'false'); const eb = $('eBadge'); if (eb) eb.setAttribute('aria-expanded', 'false'); paintCardView()
   if (window.changeSession?.moved) { window.changeSession.moved = false; sessionPackageMoved() } }
 const popTriggers = id => document.querySelectorAll(`[aria-controls="${id}"]`)
-function closeHeaderPops(inside = null) { // inside: keep the popover holding this element (a row menu opened from it)
+// A list you work through (inbox, comments) stays open once a row was picked: answer, accept, resolve or delete there and pick the next one.
+// It goes with its x, its button, Escape or another popover. A phone shows one sheet at a time.
+const pinPop = id => { if (!mobileLayout.matches) $(id).dataset.pinned = '1' }
+const popPinned = p => !!p.dataset.pinned && p.style.display !== 'none' && !mobileLayout.matches
+function closeHeaderPops(inside = null, keep = false) { // inside: keep the popover holding this element (a row menu opened from it); keep: a pinned list stays (true = any, else its id)
   if (!inside && typeof cancelHistOpen === 'function') cancelHistOpen()
-  for (const p of ['sharePop', 'tplPop', 'histPop', 'symPop', 'setPop', 'inboxPop', 'exportPop', 'commentsPop']) { const b = $(p); if (b && b.style.display !== 'none' && !(inside && b.contains(inside))) { b.style.display = 'none'; popTriggers(p).forEach(t => t.setAttribute('aria-expanded', 'false')); const btn = $(POP_BTN[p]); if (btn && b.contains(document.activeElement)) try { btn.focus() } catch (e) {} } }
+  for (const p of ['sharePop', 'tplPop', 'histPop', 'symPop', 'setPop', 'inboxPop', 'exportPop', 'commentsPop']) { const b = $(p); if (b && b.style.display !== 'none' && !(inside && b.contains(inside)) && !(popPinned(b) && (keep === true || keep === p))) { b.style.display = 'none'; delete b.dataset.pinned; popTriggers(p).forEach(t => t.setAttribute('aria-expanded', 'false')); const btn = $(POP_BTN[p]); if (btn && b.contains(document.activeElement)) try { btn.focus() } catch (e) {} } }
 }
-function hidePops() { // close all header popups (share/tpl/history/symbols/settings + export menu)
+function hidePops(keep = false) { // close all header popups (share/tpl/history/symbols/settings + export menu)
   if (window.closeMenu) window.closeMenu(false)
   closePickPop()
-  closeHeaderPops()
+  closeHeaderPops(null, keep)
   if (typeof closeWatchBox === 'function') closeWatchBox()
 }
 window.closeFloatPanels = function (keep, inside) { // one floating panel at a time: menu, popover, comment card, watch menu
@@ -612,7 +616,7 @@ window.closeFloatPanels = function (keep, inside) { // one floating panel at a t
   if (keep !== 'pop') closePop(true)
   if (keep !== 'menu' && window.closeMenu) window.closeMenu(false)
   closePickPop()
-  closeHeaderPops(inside)
+  closeHeaderPops(inside, true)
 }
 const POP_BTN = { sharePop: 'shareBtn', tplPop: 'insertMore', histPop: 'histBtn', symPop: 'insertMore', setPop: 'userMain', inboxPop: 'inboxBtn', exportPop: 'exportBtn', commentsPop: 'cBadge' }
 function showPop(id) { // toggle one popup, close rest (one helper not 5 blocks)
@@ -637,7 +641,8 @@ function anchorPop(p, btn, align = 'left') { // popover under its trigger: getBo
     const r = btn.getBoundingClientRect(), pr = p.offsetParent.getBoundingClientRect()
     const w = p.offsetWidth || 300
     const raw = align === 'right' ? r.right - pr.left - w : typeof align === 'number' ? r.left - pr.left + align : r.left - pr.left
-    const left = Math.max(8, Math.min(raw, pr.width - w - 8))
+    const beside = $('editWrap').getBoundingClientRect().right - pr.left + 8 // the comment list leaves the text and its cards free where there is room
+    const left = Math.max(8, Math.min(p.id === 'commentsPop' && beside + w + 8 <= pr.width ? Math.max(raw, beside) : raw, pr.width - w - 8))
     p.style.left = left + 'px'
     if (p.id !== 'setPop') p.style.maxHeight = 'min(70vh, calc(var(--visible-height, 100dvh) - 4rem))' // settings never scrolls: card grows with content
   } catch (e) {}
@@ -700,7 +705,9 @@ function movePop() {
   pop.style.top = (up ? top - r.top - height - 10 : bottom - r.top + 10) + 'px'
   if (nodes.length && !boxes.length && pop.style.left) return // its mark is gone: the card stays where it was opened
   const left = boxes.length ? boxes[0].left : first ? first.left : r.left + 56 // the card's first mark wins over the line start
-  pop.style.left = Math.max(8, Math.min(left - r.left, r.width - pop.offsetWidth - 8)) + 'px'
+  const lists = ['inboxPop', 'commentsPop'].map($).filter(popPinned).map(p => p.getBoundingClientRect().left - r.left)
+  const right = Math.min(r.width, ...lists.filter(x => x >= pop.offsetWidth + 16)) // the card stays clear of an open list
+  pop.style.left = Math.max(8, Math.min(left - r.left, right - pop.offsetWidth - 8)) + 'px'
 }
 function pinThread(box) { // what everybody answers stays in view above the replies, as long as the replies keep room of their own
   const all = box.querySelectorAll(':scope > .th'), th = all.length === 1 ? all[0] : null, top = th?.querySelector(':scope > .rp') && th.querySelector(':scope > .thTop'), bar = box.querySelector(':scope > .bar')
@@ -1274,7 +1281,17 @@ async function loadComments(force) {
   paintBadge()
   paintPop()
 }
-let cListFilter = 'open', cListAuthor = ''
+function fadeEdges(list, scroll = 0) { // a list scrolling inside its popover fades out where more follows
+  const paint = () => {
+    list.classList.toggle('moreAbove', list.scrollTop > 1)
+    list.classList.toggle('moreBelow', list.scrollHeight - list.clientHeight - list.scrollTop > 1)
+  }
+  list.classList.add('scrollFade')
+  list.scrollTop = scroll
+  list.onscroll = paint
+  new ResizeObserver(paint).observe(list) // the popover gets its height only after the first paint
+}
+let cListFilter = 'open'
 function paintBadge() { // show badge whenever the document has comments (open or resolved)
   const b = $('cBadge'), visible = threads.filter(x => !x._deleted), open = visible.filter(x => !x.resolved)
   if (!docId || !visible.length) {
@@ -1293,65 +1310,26 @@ function paintBadge() { // show badge whenever the document has comments (open o
 function renderCommentsList() {
   const p = $('commentsPop')
   if (!p) return
+  const scroll = p.querySelector('.cList')?.scrollTop
   p.replaceChildren()
   const visible = threads.filter(x => !x._deleted)
   const top = el('div', 'sTop')
-  const authors = [...new Set(visible.map(commentAuthor))].sort((a, b) => a.localeCompare(b))
-  if (cListAuthor && !authors.includes(cListAuthor)) cListAuthor = ''
-  p.setAttribute('aria-label', t('comments.listTitle')) // the tabs are the title row
-  if (authors.length > 1) {
-    const sel = el('select', 'cAuth'); sel.setAttribute('aria-label', t('comments.allAuthors'))
-    const allOpt = el('option', null, t('comments.allAuthors')); allOpt.value = ''; sel.appendChild(allOpt)
-    authors.forEach(a => { const o = el('option', null, a); o.value = a; if (a === cListAuthor) o.selected = true; sel.appendChild(o) })
-    sel.onclick = e => e.stopPropagation()
-    sel.onchange = () => { cListAuthor = sel.value; renderCommentsList() }
-    top.appendChild(sel)
-  }
   const close = icoBtn(null, ICO_X); close.title = t('common.close'); close.setAttribute('aria-label', close.title)
   close.onclick = e => { e.stopPropagation(); hidePops() }
-  const openN = visible.filter(x => !x.resolved).length, resN = visible.length - openN
-  const tabs = el('div', 'cTabs')
-  ;[['open', t('comments.filterOpen'), openN], ['resolved', t('comments.filterResolved'), resN], ['all', t('comments.filterAll'), visible.length]].forEach(([k, lab, n]) => {
-    const b = el('button', 'cTab' + (cListFilter === k ? ' on' : ''))
-    b.type = 'button'; b.setAttribute('aria-pressed', String(cListFilter === k))
-    b.append(document.createTextNode(lab), el('span', 'cCnt', String(n)))
-    b.onclick = e => { e.stopPropagation(); cListFilter = k; renderCommentsList() }
-    tabs.appendChild(b)
-  })
-  top.prepend(tabs); top.appendChild(close); p.appendChild(top)
+  const openN = visible.filter(x => !x.resolved).length
+  const status = el('button', 'reviewStatus'); status.type = 'button'
+  status.setAttribute('aria-haspopup', 'menu'); status.setAttribute('aria-expanded', 'false')
+  threadStatusMenu(status, cListFilter, openN, visible.length, key => { cListFilter = key; renderCommentsList(); p.querySelector('.reviewStatus').focus() })
+  top.append(el('b', null, t('comments.listTitle')), status, close); p.appendChild(top)
   const shown = visible
-    .filter(x => (cListFilter === 'all' || (cListFilter === 'open' ? !x.resolved : !!x.resolved)) && (!cListAuthor || commentAuthor(x) === cListAuthor))
+    .filter(x => cListFilter === 'all' || (cListFilter === 'open' ? !x.resolved : !!x.resolved))
     .sort((a, b) => (a.anchor - b.anchor) || String(a.created_at || '').localeCompare(String(b.created_at || '')))
   if (!shown.length) { p.appendChild(el('div', 'histEmpty', t('comments.emptyFilter'))); return }
   const list = el('div', 'cList')
-  shown.forEach(th => {
-    const row = el('div', 'cRow' + (th.resolved ? ' is-done' : ''))
-    const ico = el('span', 'av')
-    paintAuthorAvatar(ico, th.username, th.author, th.icon)
-    const main = el('div', 'cRowMain')
-    const head = el('div', 'cRowMeta')
-    head.append(el('b', null, commentAuthor(th)), el('span', 'cRowLn', t('comments.lineHead', { n: th.anchor })), el('span', 'tm', ago(th.created_at)))
-    main.appendChild(head)
-    const decided = { accepted: t('comments.suggestionaccepted'), rejected: t('comments.suggestionrejected') }[th.suggestion_status]
-    const body = el('div', 'cRowT')
-    if (th.suggestion_status) body.append(suggestionLine(th), th.text ? ' ' : '')
-    if (th.text) appendMentionNodes(body, th.text, false)
-    main.appendChild(body)
-    const rc = (th.replies || []).length
-    const quote = !th.suggestion_status && th.quote
-    if (quote || decided || rc) {
-      const sub = el('div', 'cRowSub')
-      if (decided) sub.append(decided)
-      if (quote) sub.appendChild(el('span', 'cRowQ', th.quote))
-      if (rc) sub.appendChild(el('span', 'cRowRep', t(rc === 1 ? 'comments.repliesOne' : 'comments.repliesMany', { n: rc })))
-      main.appendChild(sub)
-    }
-    row.append(ico, main)
-    const open = () => { hidePops(); jumpThread(th) }
-    row.onclick = open; kb(row, open)
-    list.appendChild(row)
-  })
+  for (const th of shown) list.append(commentRow(th, () => { pinPop('commentsPop'); hidePops(true); jumpThread(th) }))
   p.appendChild(list)
+  fadeEdges(list, scroll)
+  highlightReviewThread()
 }
 $('cBadge').onclick = e => {
   e.stopPropagation()
