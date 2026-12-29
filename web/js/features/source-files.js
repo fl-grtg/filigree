@@ -228,9 +228,8 @@ function srcGuess(entries, doi, text) {
   return entries.find(e => wanted && zoteroNormDoi(e.doi) === wanted || arxiv && citeArxiv(e) === arxiv) ||
     entries.filter(e => zoteroNorm(srcPlain(e.title)).length > 14 && page.includes(zoteroNorm(srcPlain(e.title)))).sort((a, b) => b.title.length - a.title.length)[0] || null
 }
-const srcPdfOptions = { isEvalSupported: false, enableXfa: false } // strangers' files: pdf.js 3.11 would run code hidden in a font otherwise (CVE-2024-4367)
 async function readPdfStart(file) {
-  const task = pdfjsLib.getDocument({ ...srcPdfOptions, data: new Uint8Array(await file.arrayBuffer()) })
+  const task = openPdf({ data: new Uint8Array(await file.arrayBuffer()) })
   try {
     const pdf = await task.promise, info = (await pdf.getMetadata().catch(() => null))?.info || {}
     let text = ''

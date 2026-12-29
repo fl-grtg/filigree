@@ -130,7 +130,7 @@ function renderContext() {
       const doc = {
         numPages: 1, destroyed: false,
         getPage: () => gate ? gate.then(() => page) : Promise.resolve(page),
-        destroy() { this.destroyed = true },
+        loadingTask: { destroy: async () => { doc.destroyed = true } },
       }
       docs[data] = doc
       return { promise: Promise.resolve(doc) }
@@ -155,6 +155,8 @@ function renderContext() {
     publishDiagnostics(diags) { c.__errors += diags.filter(d => d.severity === 'error').length },
   })
   c.__errors = 0
+  const imports = read('00-imports.js')
+  vm.runInContext(imports.slice(imports.indexOf('const PDF_WASM'), imports.indexOf('const $ =')), c)
   vm.runInContext(src, c)
   const wait = async fn => { for (let i = 0; i < 200; i++) { if (fn()) return; await new Promise(r => setImmediate(r)) } throw new Error('timeout') }
   return {

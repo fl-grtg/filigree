@@ -203,7 +203,8 @@ aside .srcRow .renameInput { height: 22px; min-height: 22px; margin: -2px 0; lin
 .srcPage .textLayer { position: absolute; inset: 0; overflow: clip; line-height: 1; text-align: initial; forced-color-adjust: none; -webkit-text-size-adjust: none; text-size-adjust: none; }
 .srcPage .textLayer :is(span, br) { position: absolute; color: transparent; white-space: pre; cursor: text; transform-origin: 0 0; }
 .srcPage .textLayer ::selection { background: transparent; } /* .srcSel shows it */
-.srcPage .textLayer span { z-index: 1; }
+.srcPage .textLayer { --scale-round-x: 1px; --scale-round-y: 1px; }
+.srcPage .textLayer span { z-index: 1; font-size: calc(var(--total-scale-factor) * var(--min-font-size, 1) * var(--font-height, 0)); transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(calc(1 / var(--min-font-size, 1))); } /* pdf.js 6 gives only the numbers */
 .srcPage .endOfContent { position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; -webkit-user-select: none; }
 .srcPage .selecting .endOfContent { top: 0; }
 .srcSel i { position: absolute; background: rgb(47 123 246 / .28); }

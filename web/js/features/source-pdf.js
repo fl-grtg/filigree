@@ -88,7 +88,7 @@ async function openSourceDoc(info) {
   d.panes.addEventListener('wheel', e => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoom(d.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)) } }, { passive: false })
   d.panes.onscroll = () => { if (!srcFile.hidden) d.top = d.panes.scrollTop; paintSourcePager(d); hideSourceBar(); srcTipHide(); placeSourceCard() }
   try {
-    d.task = pdfjsLib.getDocument({ ...srcPdfOptions, ...d.path ? info.load() : { url: srcUrl(info.id, '/pdf') } })
+    d.task = openPdf(d.path ? info.load() : { url: srcUrl(info.id, '/pdf') })
     d.pdf = await d.task.promise
     const [first, stored, entries] = await Promise.all([d.pdf.getPage(1), d.pdf.getPageLabels().catch(() => null), d.path ? null : srcProjectEntries().catch(() => [])])
     d.entry = entries && srcEntryOf(entries, info.id); paintSourceState()
@@ -181,7 +181,7 @@ function layoutSourcePages(d, size) {
 const srcScale = (d, p) => Math.min((Math.max(80, d.panes.clientWidth) - uiPx(24)) / p.w, 2) * d.zoom
 const srcWhole = size => Math.round(size * (devicePixelRatio || 1)) / (devicePixelRatio || 1) // full screen pixels: a page stretched by half of one looks blurred
 function sizeSourcePages(d) {
-  for (const p of d.pages) { const s = srcScale(d, p); p.scale = s; p.box.style.width = srcWhole(p.w * s) + 'px'; p.box.style.height = srcWhole(p.h * s) + 'px'; p.box.querySelector('.textLayer')?.style.setProperty('--scale-factor', s) }
+  for (const p of d.pages) { const s = srcScale(d, p); p.scale = s; p.box.style.width = srcWhole(p.w * s) + 'px'; p.box.style.height = srcWhole(p.h * s) + 'px'; p.box.querySelector('.textLayer')?.style.setProperty('--total-scale-factor', s) }
 }
 function keepSourcePlace(d, line, change) { // the text at this height of the view stays there while the pages change size
   const { panes } = d, top = panes.scrollTop, p = d.pages.findLast(p => p.box.offsetTop <= top + line) || d.pages[0]
@@ -245,10 +245,10 @@ async function drawSourcePage(d, p) {
     await sourcePageText(d, p)
     p.links ||= await pvPageLinks(d.pdf, p.page, p.page.getViewport({ scale: 1 }))
     if (d.closed || p.drawn !== scale) return
-    layer.style.setProperty('--scale-factor', scale)
-    const divs = []
-    p.text = pdfjsLib.renderTextLayer({ textContentSource: p.content, container: layer, viewport, textDivs: divs })
-    await p.text.promise
+    layer.style.setProperty('--total-scale-factor', scale)
+    p.text = new pdfjsLib.TextLayer({ textContentSource: p.content, container: layer, viewport })
+    const divs = p.text.textDivs
+    await p.text.render()
     if (d.closed || p.drawn !== scale) return
     layer.append(end)
     layer.onpointerdown = e => { if (e.pointerType === 'mouse') layer.classList.add('selecting') } // a drag past the last word keeps the selection

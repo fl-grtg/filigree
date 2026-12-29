@@ -44,9 +44,17 @@ test('a decoration box without a source cannot steal the first image line', () =
   vm.runInContext(settings.slice(settings.indexOf('function pvImgMatch'), settings.indexOf('function pvImgLineHit')), c)
   assert.equal(JSON.stringify(c.pvImgMatch().map(m => [m.id, m.src.line])), JSON.stringify([['img1', 10], ['img2', 20]]))
 })
+function sent(image) { // like pdf.js: an image may come later than the operator list, and asking for it before throws
+  let here = false
+  return { get(id, done) {
+    if (done) setTimeout(() => { here = true; done(image) })
+    else if (here) return image
+    else throw new Error('not resolved yet')
+  } }
+}
 test('inline images hash their own pixels and large images resolve from commonObjs', async () => {
-  const OPS = { save: 1, restore: 2, transform: 3, paintFormXObjectBegin: 4, paintFormXObjectEnd: 5, paintImageXObject: 6, paintJpegXObject: 7, paintInlineImageXObject: 8, paintImageMaskXObject: 9 }
-  const c = vm.createContext({ window: { pdfjsLib: { OPS } }, pdfjsLib: { OPS } })
+  const OPS = { save: 1, restore: 2, transform: 3, paintFormXObjectBegin: 4, paintFormXObjectEnd: 5, paintImageXObject: 6, paintInlineImageXObject: 8, paintImageMaskXObject: 9 }
+  const c = vm.createContext({ window: { pdfjsLib: { OPS } }, pdfjsLib: { OPS }, setTimeout, clearTimeout })
   vm.runInContext(preview.slice(preview.indexOf('function pvMat'), preview.indexOf('const PV_LINK_SCHEME')), c)
   const view = { transform: [1, 0, 0, 1, 0, 0], width: 100, height: 100 }
   const inline = data => ({
@@ -66,20 +74,34 @@ test('inline images hash their own pixels and large images resolve from commonOb
   const large = {
     getOperatorList: async () => ({ fnArray: [OPS.transform, OPS.paintImageXObject], argsArray: [[10, 0, 0, 10, 0, 0], ['g_1']] }),
     objs: { get: () => { throw new Error('only commonObjs has it') } },
-    commonObjs: { get: id => id === 'g_1' ? { width: 8, height: 8, data: pixels } : null },
+    commonObjs: sent({ width: 8, height: 8, data: pixels }),
   }
   const box = await c.pvPageImgs(large, view)
   assert.equal(box.length, 1)
   assert.ok(box[0].sig) // a large image is resolved from commonObjs, not dropped to geometry
 })
+test('an image inside a scaled form (an embedded PDF) keeps its place', async () => {
+  const OPS = { transform: 3, paintFormXObjectBegin: 4, paintFormXObjectEnd: 5, paintImageXObject: 6 }
+  const c = vm.createContext({ window: { pdfjsLib: { OPS } }, pdfjsLib: { OPS }, setTimeout, clearTimeout })
+  vm.runInContext(preview.slice(preview.indexOf('function pvMat'), preview.indexOf('const PV_LINK_SCHEME')), c)
+  const page = {
+    getOperatorList: async () => ({ // pdf.js gives a form's matrix as a typed array
+      fnArray: [OPS.paintFormXObjectBegin, OPS.transform, OPS.paintImageXObject, OPS.paintFormXObjectEnd],
+      argsArray: [[new Float32Array([2, 0, 0, 2, 5, 5]), null], [10, 0, 0, 10, 0, 0], ['img'], []],
+    }),
+    objs: sent(null), commonObjs: sent(null),
+  }
+  const [box] = await c.pvPageImgs(page, { transform: [1, 0, 0, 1, 0, 0], width: 100, height: 100 })
+  assert.deepEqual([box.x0, box.y0, box.w, box.h], [5, 5, 20, 20])
+})
 test('rendered image boxes carry a content fingerprint', async () => {
-  const OPS = { save: 1, restore: 2, transform: 3, paintFormXObjectBegin: 4, paintFormXObjectEnd: 5, paintImageXObject: 6, paintJpegXObject: 7, paintInlineImageXObject: 8, paintImageMaskXObject: 9 }
-  const c = vm.createContext({ window: { pdfjsLib: { OPS } }, pdfjsLib: { OPS } })
+  const OPS = { save: 1, restore: 2, transform: 3, paintFormXObjectBegin: 4, paintFormXObjectEnd: 5, paintImageXObject: 6, paintInlineImageXObject: 8, paintImageMaskXObject: 9 }
+  const c = vm.createContext({ window: { pdfjsLib: { OPS } }, pdfjsLib: { OPS }, setTimeout, clearTimeout })
   vm.runInContext(preview.slice(preview.indexOf('function pvMat'), preview.indexOf('function pvImgRepeat')), c)
   vm.runInContext(sigSlice, c)
   const page = data => ({
     getOperatorList: async () => ({ fnArray: [OPS.transform, OPS.paintImageXObject], argsArray: [[10, 0, 0, 10, 0, 0], ['img1']] }),
-    objs: { get: () => ({ width: 32, height: 12, kind: 2, data }) },
+    objs: sent({ width: 32, height: 12, kind: 2, data }),
   })
   const view = { transform: [1, 0, 0, 1, 0, 0], width: 100, height: 100 }
   const one = await c.pvPageImgs(page(new Uint8Array([1, 2, 3, 4, 5, 6])), view)

@@ -74,7 +74,7 @@ async function openReadView(token) {
       await window.$typst.resetShadow()
       pdfBytes = await window.$typst.pdf({ mainContent: data.content || '' })
       if (!pdfBytes || !window.pdfjsLib) throw new Error('pdf')
-      pdfDoc = await window.pdfjsLib.getDocument({ data: pdfBytes.slice() }).promise
+      pdfDoc = await openPdf({ data: pdfBytes.slice() }).promise
       dl.disabled = false
       await paintPages()
     } catch (e) {
