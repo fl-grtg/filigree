@@ -189,10 +189,10 @@ def build() -> dict[str, object]:
 def update_typst() -> None:
     """Replace only what a typst.ts release brings. The rest stays: esm.sh resolves their dependencies anew."""
     manifest = json.loads(MANIFEST.read_text("utf-8"))
-    for key, url, _, stem, ext in ENTRIES:
-        if key not in ("typst", "typst-renderer-wasm"):
-            continue
-        data, _ = _get(url)
+    # Fetch everything first: a failed download changes nothing.
+    fetched = [(key, _get(url)[0], stem, ext) for key, url, _, stem, ext in ENTRIES
+               if key in ("typst", "typst-renderer-wasm")]
+    for key, data, stem, ext in fetched:
         old, name = manifest["entry"][key], Mirror().store(stem, ext, data)
         print(f"{key} -> {name}")
         if name == old:

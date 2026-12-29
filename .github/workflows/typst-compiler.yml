@@ -132,6 +132,10 @@ jobs:
           branch="typst/ts-$VERSION"
           git switch -c "$branch"
           git apply --index "$RUNNER_TEMP/bump.patch"
+          # The build job ran upstream's code: take nothing from it but the files an update changes.
+          extra=$(git diff --cached --no-renames --name-only | grep -vxE \
+            'vendor/(manifest\.json|typst-[^/]+)|web/js/50-preview\.js|NOTICE|Dockerfile|compiler/(build\.sh|README\.md)|scripts/vendor\.py|backend/services/package_index\.py' || true)
+          if [[ -n "$extra" ]]; then echo "::error::The build changed unexpected files:" $extra; exit 1; fi
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -m "Update the Typst compiler to typst.ts $VERSION"
           git push origin "$branch"

@@ -85,7 +85,7 @@ def check(root: Path = ROOT) -> list[str]:
     entry = json.loads(_read(root, "vendor/manifest.json"))["entry"]
     for key, stem in (("typst", "typst-all-in-one"), ("typst-renderer-wasm", "typst-renderer"),
                       ("typst-compiler-wasm", "typst-compiler")):
-        if not entry[key].startswith(f"{stem}-{ts}-"):
+        if not re.fullmatch(rf"{stem}-{re.escape(ts)}(-map)?-[0-9a-f]+\.(js|wasm)", entry[key]):
             problems.append(f"vendor/{entry[key]} is not from typst.ts {ts}")
     # The crate folders are part of the compiler's panic messages, so the wasm names its Typst version.
     wasm = (root / "vendor" / entry["typst-compiler-wasm"]).read_bytes()
@@ -172,6 +172,9 @@ def main() -> int:
     info = upstream(version)
     # The server needs the CLI of exactly this version.
     _get(f"https://api.github.com/repos/typst/typst/releases/tags/v{info['typst']}")
+    now = _find(ROOT, *CLI_PINS["Dockerfile"])[0]
+    if (_order(info["typst"]) or ()) < (_order(now) or ()):
+        raise SystemExit(f"typst.ts {version} has Typst {info['typst']}, older than the server's {now}")
     bump(version, info)
     print(f"typst.ts {version}: Typst {info['typst']}, Rust {info['rust']}, wasm-bindgen {info['bindgen']}")
     return 0

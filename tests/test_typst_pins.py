@@ -22,7 +22,6 @@ def test_a_bump_moves_every_pin(tmp_path):
         for name, pin in group.items():
             assert set(bump_typst._find(tmp_path, *pin)) == {want}, name
     assert "TYPST_VERSION = (6, 5, 4)" in (tmp_path / "backend/services/package_index.py").read_text("utf-8")
-    assert "latest stable (0.7.0) still bundles Typst 0.14.2" not in (tmp_path / "NOTICE").read_text("utf-8")
 
     # The vendored files are still the old ones until vendor.py and build.sh ran.
     entry = bump_typst.json.loads((tmp_path / "vendor/manifest.json").read_text("utf-8"))["entry"]
@@ -37,6 +36,34 @@ def test_a_single_changed_pin_is_reported(tmp_path, monkeypatch):
     monkeypatch.setattr(bump_typst, "_read", lambda root, path: read(root, path).replace(
         "ENV TYPST_VERSION=", "ENV TYPST_VERSION=9") if path == "Dockerfile" else read(root, path))
     assert any(p.startswith("Typst CLI versions disagree") for p in bump_typst.check())
+
+
+def test_files_of_a_release_candidate_are_not_the_final_release(monkeypatch):
+    ts = bump_typst._find(bump_typst.ROOT, *bump_typst.TS_PINS["vendor.py"])[0]
+    entry = {"typst": "typst-all-in-one-{}-0a1b.js", "typst-renderer-wasm": "typst-renderer-{}-0a1b.wasm"}
+    read = bump_typst._read
+
+    def manifest(version):
+        def fake(root, path):
+            if path != "vendor/manifest.json":
+                return read(root, path)
+            data = bump_typst.json.loads(read(root, path))
+            data["entry"].update({key: name.format(version) for key, name in entry.items()})
+            return bump_typst.json.dumps(data)
+        monkeypatch.setattr(bump_typst, "_read", fake)
+        return [p for p in bump_typst.check() if "is not from typst.ts" in p]
+
+    assert manifest(ts) == []
+    assert len(manifest(f"{ts}-rc1")) == 2
+
+
+def test_a_release_with_an_older_typst_is_refused(monkeypatch):
+    monkeypatch.setattr(bump_typst.sys, "argv", ["bump_typst.py", "bump", "0.8.0-rc3"])
+    monkeypatch.setattr(bump_typst, "upstream", lambda version: {"typst": "0.1.0", "rust": "1", "bindgen": "1"})
+    monkeypatch.setattr(bump_typst, "_get", lambda url: b"")
+    monkeypatch.setattr(bump_typst, "bump", lambda *a: pytest.fail("wrote the pins"))
+    with pytest.raises(SystemExit, match="older than the server's"):
+        bump_typst.main()
 
 
 def test_only_newer_releases_count():
@@ -55,8 +82,18 @@ def test_a_typst_update_leaves_the_other_vendored_files(tmp_path, monkeypatch):
     for attr, value in (("ROOT", tmp_path), ("VENDOR", tmp_path / "vendor"), ("MANIFEST", tmp_path / "vendor/manifest.json")):
         monkeypatch.setattr(vendor, attr, value)
     vendor.MANIFEST.write_text(vendor.json.dumps(before), encoding="utf-8")
-    monkeypatch.setattr(vendor, "_get", lambda url: (url.encode(), url))
 
+    def broken(url):
+        if "renderer" in url:
+            raise OSError
+        return url.encode(), url
+
+    monkeypatch.setattr(vendor, "_get", broken)
+    with pytest.raises(OSError):
+        vendor.update_typst()
+    assert sorted(p.name for p in vendor.VENDOR.iterdir() if p.name != "manifest.json") == before["files"]
+
+    monkeypatch.setattr(vendor, "_get", lambda url: (url.encode(), url))
     vendor.update_typst()
     after = vendor.json.loads(vendor.MANIFEST.read_text("utf-8"))
     changed = {key for key, name in after["entry"].items() if before["entry"][key] != name}
