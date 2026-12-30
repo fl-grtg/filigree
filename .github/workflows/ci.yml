@@ -50,7 +50,7 @@ jobs:
           python web/build.py
           wait $typst; wait $pandoc; wait $warm
           typst --version
-      - run: pytest -q -n auto --dist worksteal --durations=10 --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      - run: pytest -q -n auto --dist worksteal --durations=0 --durations-min=1 --shard=${{ matrix.shard }}/${{ strategy.job-total }}
         env:
           REQUIRE_TYPST: "1"
           REQUIRE_PANDOC: "1"
@@ -208,7 +208,7 @@ jobs:
               p.chromium.launch().close()
           ' || playwright install-deps chromium-headless-shell
           wait $typst; wait $page; wait $server; wait $suite
-      - run: pytest e2e -q -n 4 --dist worksteal --durations=10 --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      - run: pytest e2e -q -n 4 --dist worksteal --durations=0 --durations-min=1 --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
