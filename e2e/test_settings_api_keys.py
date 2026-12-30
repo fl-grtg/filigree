@@ -163,11 +163,7 @@ def test_password_change_asks_about_the_api_keys(page):
         return page.request.get("/api/keys").json()["keys"]
 
     submit("pass1234pass", "pass12341")  # no keys, no question
-    assert page.request.post("/api/keys", data={"name": "bot"}).ok
-    page.keyboard.press("Escape")
-    expect(pop).to_be_hidden()
-    open_settings(page)
-    expect(pop.locator(".keyRevokeBtn")).to_be_attached()
+    assert page.request.post("/api/keys", data={"name": "bot"}).ok  # made elsewhere: this page does not know it yet
     submit("pass12341", "pass12342", "Keep keys")
     assert len(keys()) == 1
     old.fill("pass12342")
@@ -175,7 +171,7 @@ def test_password_change_asks_about_the_api_keys(page):
     new.fill("pass12343")
     change.click()
     dialog.get_by_role("button", name="Cancel").click()
-    expect(change).to_be_enabled()
+    expect(change).to_be_focused()
     expect(new).to_have_value("pass12343")  # nothing changed, nothing lost
     submit("pass12342", "pass12343", "Revoke all")
     assert keys() == []

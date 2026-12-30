@@ -897,7 +897,9 @@ function renderSettings() {
       pok.disabled = true
       try {
         const body = { old: po.value, new: pn.value }
-        if ((apiKeys || (await api('GET', '/api/keys')).keys).length) {
+        const { keys } = await api('GET', '/api/keys') // fresh: the list on this page may be old or may have failed to load
+        if ($('setPop').style.display === 'none') return // closed meanwhile
+        if (keys.length) {
           const pick = await ask(t('settings.pwKeysAsk'), { noInput: true, ok: t('settings.pwKeysKeep'), alt: t('settings.pwKeysRevoke') })
           if (!pick) return
           body.revoke_keys = pick === 'alt'
@@ -910,7 +912,10 @@ function renderSettings() {
         toast(t('settings.pwChanged'))
         if (body.revoke_keys) { apiKeys = null; loadKeys() }
         sessList = null; loadSess() // password changes rotate the current session and revoke the others
-      } catch (e) { settingsError(e.message) } finally { pok.disabled = false }
+      } catch (e) { settingsError(e.message) } finally {
+        pok.disabled = false
+        if (document.activeElement === document.body) pok.focus() // the dialog could not return the focus to a disabled button
+      }
     }
     pr.append(newPasswordField, oldPasswordField, pok); put('account', grp(t('settings.pwGroup'), sec(pr)))
   }
