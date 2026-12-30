@@ -510,7 +510,7 @@ function scheduleErrTip(line = null) {
         b.type = 'button'
         b.onmousedown = e => e.preventDefault()
         b.onclick = () => {
-          errTipHide()
+          errTipHide(); sigHelpHide()
           forEachDiagnostic(cm.state, (d, from, to) => {
             if (d.actions?.includes(fix)) fix.apply(cm, from, to)
           })

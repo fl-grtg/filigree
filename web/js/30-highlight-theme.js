@@ -109,7 +109,7 @@ const cmExtensions = [keymap.of([ // first: highest priority before the base def
       else if (window.__booted && findOpen && u.startState.facet(EditorView.editable) !== u.state.facet(EditorView.editable)) findActions()
       if (u.docChanged) errKey = '' // re-anchor mapped marks even if the next compile reports identical positions
       if (u.docChanged || u.selectionSet || u.focusChanged || CMV.completionStatus(u.startState) !== CMV.completionStatus(u.state)) scheduleErrTip()
-      if (u.docChanged || u.selectionSet || u.focusChanged) { if (typeof sigHelpSchedule === 'function') sigHelpSchedule(u.view) }
+      if (u.docChanged || u.selectionSet || u.focusChanged) { if (typeof sigHelpUpdate === 'function') sigHelpUpdate(u) }
       if (u.selectionSet || u.docChanged || u.focusChanged) { pushPresence(); paperLive() }
       if (u.selectionSet) try { updCNewTip() } catch (e) {}
       if (u.docChanged && !applying) { cmSelT = Date.now(); queueSyncPvEdit() } // typing: wait for the matching preview

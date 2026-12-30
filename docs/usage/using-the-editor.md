@@ -12,7 +12,7 @@ If you are signed out while you work, for example because the session was ended 
 
 ### Typst navigation
 
-Use Ctrl+Space for suggestions, including imported functions and their named arguments. Signature help appears inside a call. Escape dismisses the suggestions and signature help.
+Use Ctrl+Space for suggestions, including imported functions and their named arguments. Signature help appears while you write a call, and with Ctrl+Space inside an existing one. Escape dismisses the suggestions and signature help.
 
 Tab accepts a suggestion. Enter accepts it too once you have typed two letters of the word or chosen an entry with the arrow keys. If the word is already complete, or in a formula, Enter starts a new line.
 

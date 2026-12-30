@@ -127,7 +127,7 @@ const SC_ACTIONS = [
   { id: 'underline', cat: 'edit', label: 'shortcuts.underline', def: 'mod+u', typing: true, when: () => cm.hasFocus, run: () => { fmtApply('underline'); return true } },
   { id: 'format', cat: 'edit', label: 'shortcuts.format', def: 'alt+shift+f', when: () => scAppOn() && !scInField(), run: () => { if (!fmtEditable()) return false; formatDoc(false); return true } },
   // Editor: CodeMirror commands the registry owns
-  { id: 'complete', cat: 'editor', label: 'shortcuts.complete', def: 'ctrl+space', typing: true, when: () => cm.hasFocus && !cm.state.readOnly, run: () => startCompletion(cm) },
+  { id: 'complete', cat: 'editor', label: 'shortcuts.complete', def: 'ctrl+space', typing: true, when: () => cm.hasFocus && !cm.state.readOnly, run: () => { sigHelpAsk(cm); return startCompletion(cm) } },
   { id: 'toggleComment', cat: 'editor', label: 'shortcuts.toggleComment', def: 'mod+/', typing: true, when: () => cm.hasFocus && !cm.state.readOnly, run: () => toggleComment(cm) },
   { id: 'moveLineUp', cat: 'editor', label: 'shortcuts.moveLineUp', def: 'alt+arrowup', typing: true, when: () => cm.hasFocus && !cm.state.readOnly, run: () => moveLineUp(cm) },
   { id: 'moveLineDown', cat: 'editor', label: 'shortcuts.moveLineDown', def: 'alt+arrowdown', typing: true, when: () => cm.hasFocus && !cm.state.readOnly, run: () => moveLineDown(cm) },
