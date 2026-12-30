@@ -22,7 +22,7 @@ function inboxText(it) { // the whole event as one sentence: tooltip and screen 
   const v = { actor: it.actor, project: it.project_title || '', title: it.text }, verdict = inboxVerdict(it)
   return it.type === 'mention' ? t('inbox.mention', v)
     : it.type === 'comment' ? t('inbox.comment', v)
-    : it.type === 'share' ? t('inbox.share', v)
+    : it.type === 'share' ? t(it.text === 'owner' ? 'inbox.owner' : 'inbox.share', v)
     : it.type === 'joined' ? t('inbox.joined', v)
     : it.type === 'proposal' ? t('inbox.proposal', v)
     : it.type === 'changes' ? t('inbox.changes', v)

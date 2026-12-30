@@ -20,5 +20,6 @@
   "title": "Boîte de réception",
   "watchBtn": "Notifications : {level}",
   "watchMenu": "Notifications",
-  "joined": "{actor} a rejoint {project} via votre lien d’invitation"
+  "joined": "{actor} a rejoint {project} via votre lien d’invitation",
+  "owner": "{project} vous appartient désormais, le compte de {actor} a été supprimé"
 }

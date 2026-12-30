@@ -73,6 +73,10 @@ OIDC_AUTO_REDIRECT=true
 
 With `DISABLE_PASSWORD_LOGIN=true` the password form and local registration disappear. The server refuses to start if OIDC is not fully configured, so you cannot lock yourself out by accident.
 
+## Administrators and blocked accounts
+
+Groups of the provider do not make anybody an administrator. Choose the first one with `scripts/admin.py`, see [Managing accounts](installation.md#managing-accounts). A blocked account cannot sign in through the provider either.
+
 ## Invite links
 
 Project invite links also work with SSO: a signed-out user who opens an invite link is sent through the provider and joins the project after signing in.
@@ -86,6 +90,7 @@ After a failed login the app redirects to `/?oidc_error=<code>` and logs the det
 | `access_denied` | The provider denied the request, or the user is not in `OIDC_ALLOWED_GROUPS`. |
 | `registration_disabled` | No account exists for this identity and `OIDC_AUTO_REGISTER=false`. |
 | `state_invalid` | The login took too long (over 10 minutes), was opened twice, or the callback URL does not match. |
+| `blocked` | An administrator blocked this account. |
 | `rate_limited` | Too many login attempts, see `RATE_LOGIN_PER_MIN` and `RATE_AUTH_PER_MIN`. |
 | `failed` | Anything else: discovery, token exchange or token validation failed. Check the container log. |
 

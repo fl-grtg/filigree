@@ -19,5 +19,6 @@
   "ssoDefault": "SSO",
   "joinNote": "Vous avez reçu une invitation à un projet. Connectez-vous ou créez un compte pour le rejoindre.",
   "endedTitle": "Vous avez été déconnecté",
-  "endedText": "Reconnectez-vous pour continuer. Votre texte est toujours là."
+  "endedText": "Reconnectez-vous pour continuer. Votre texte est toujours là.",
+  "blocked": "Ce compte est bloqué. Contactez votre administrateur."
 }

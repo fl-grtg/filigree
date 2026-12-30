@@ -548,6 +548,8 @@ body.settings-open :is(#menu, #submenu) { z-index: 303; } /* menus opened from t
 #setPop .setOut { display: flex; align-items: center; margin-top: auto; gap: 8px; line-height: 1; color: var(--sub); }
 #setPop .setOut svg { flex: none; display: block; transform: translateY(1px); }
 #setPop .setOut:hover { background: var(--danger-soft); color: var(--danger); }
+#setPop .setAdmin:hover { background: var(--hover); color: var(--text); }
+#setPop .setAdmin + .setOut { margin-top: 0; }
 #setPop .setContent { position: relative; min-width: 0; overflow: auto; overscroll-behavior: contain; padding: 16px 22px 22px; background: var(--card); }
 #setPop .setView { display: none; max-width: 760px; }
 #setPop .setView.active { display: block; }

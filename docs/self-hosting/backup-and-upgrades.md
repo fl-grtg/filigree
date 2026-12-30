@@ -116,9 +116,9 @@ Do not point older code at an upgraded database. Stop both services, retain the 
 ## Rotating the invite code
 
 - If you set `REGISTRATION_INVITE_TOKEN`: change the value in `.env` and run `docker compose up -d`.
-- If the code was generated: the entrypoint only generates and applies it on the start that creates the database, so after a restart it is no longer active. Set `REGISTRATION_INVITE_TOKEN` explicitly to enable sign-up with a code again.
+- If the code was generated: the entrypoint only generates and applies it on the start that creates the database, so after a restart it is no longer active. Invite people from the [administration page](installation.md#managing-accounts), or set `REGISTRATION_INVITE_TOKEN` to enable sign-up with a code again.
 
-Existing accounts and project invite links are not affected.
+Existing accounts, personal invitations and project invite links are not affected.
 
 ## Logs
 

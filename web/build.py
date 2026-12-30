@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble the single-file frontend (index.html) from web/ sources.
+"""Assemble the single-file frontend (index.html) and the account page (admin.html) from web/ sources.
 
 Usage:
     python web/build.py            # write index.html (not committed; the Docker build runs this too)
@@ -30,7 +30,7 @@ OUT = WEB.parent / "index.html"
 SHELL = WEB / "index.shell.html"
 MARK = re.compile(r"^@@include ([\w./-]+)@@\n", re.M)
 GLOB_MARK = re.compile(r"^@@include-glob ([\w./*?-]+)@@\n", re.M)
-I18N_MARK = re.compile(r"^@@i18n@@\n", re.M)
+I18N_MARK = re.compile(r"^@@i18n( admin)?@@\n", re.M)
 
 CSS_PX = re.compile(r'(@media[^{]*|url\("[^"]*"\))|(?<![\w.])(\d*\.?\d+)px\b')
 SVG_TAG = re.compile(r"<svg\s[^<>]*>")
@@ -54,7 +54,7 @@ def _read(p: Path) -> str:
         return f.read()
 
 
-def _i18n_tag() -> str:
+def _i18n_tag(admin: bool) -> str:
     # Merge web/i18n/<lang>/<area>.json into the
     # page as {"<lang>": {"<area>": {...}}}. Absent dir -> empty (skip
     # silently); broken JSON -> loud failure with the filename.
@@ -63,6 +63,8 @@ def _i18n_tag() -> str:
         return ""
     merged: dict[str, dict[str, object]] = {}
     for p in sorted(base.glob("*/*.json")):
+        if p.stem not in ("admin", "common", "shell") if admin else p.stem == "admin":
+            continue  # the account page gets its own words and the shared ones, the editor all others
         try:
             data = json.loads(_read(p))
         except ValueError as e:
@@ -85,7 +87,7 @@ def _vendor_url(key: str) -> str:
     return "/vendor/" + name
 
 
-def build() -> str:
+def build(shell: Path = SHELL) -> str:
     def sub(m: re.Match[str]) -> str:
         p = (WEB / m.group(1)).resolve()
         if WEB not in p.parents:
@@ -103,11 +105,11 @@ def build() -> str:
             parts.append(t if t.endswith("\n") else t + "\n")
         return "".join(parts)
 
-    out = MARK.sub(sub, _read(SHELL))
+    out = MARK.sub(sub, _read(shell))
     out = scalable_icons(GLOB_MARK.sub(sub_glob, out))
     out = out.replace("@@typstyle-wasm@@", _vendor_url("typstyle-wasm"))
     out = out.replace("@@typstyle-glue@@", _vendor_url("typstyle-glue"))
-    return I18N_MARK.sub(lambda _: _i18n_tag(), out)
+    return I18N_MARK.sub(lambda m: _i18n_tag(bool(m.group(1))), out)
 
 
 def main() -> int:
@@ -115,6 +117,8 @@ def main() -> int:
     with OUT.open("w", encoding="utf-8", newline="") as f:
         f.write(built)
     print(f"wrote {OUT.name} ({len(built.encode('utf-8'))} bytes)")
+    with (OUT.parent / "admin.html").open("w", encoding="utf-8", newline="") as f:
+        f.write(build(WEB / "admin.shell.html"))  # /admin and /set-password
     return 0
 
 

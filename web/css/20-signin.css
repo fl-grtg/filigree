@@ -1,6 +1,7 @@
 /* ==========================================================================
    Sign in
    ========================================================================== */
+html.resume #login { visibility: hidden; } /* signed in last time: no flash of the form while the session comes back */
 #login {
   width: min(380px, 92vw); margin: max(48px, 13vh) auto 0;
   display: flex; flex-direction: column; gap: 10px;

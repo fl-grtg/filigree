@@ -93,5 +93,6 @@
   "wsNone": "Geen project geopend.",
   "wsSearch": "Project doorzoeken",
   "wsSearchProjects": "Projecten zoeken",
-  "wsSwitch": "Van project wisselen"
+  "wsSwitch": "Van project wisselen",
+  "admin": "Beheer"
 }

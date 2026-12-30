@@ -20,5 +20,6 @@
   "title": "Postvak IN",
   "watchBtn": "Meldingen: {level}",
   "watchMenu": "Meldingen",
-  "joined": "{actor} heeft zich via je uitnodigingslink aangesloten bij {project}"
+  "joined": "{actor} heeft zich via je uitnodigingslink aangesloten bij {project}",
+  "owner": "{project} is nu van jou, het account van {actor} is verwijderd"
 }

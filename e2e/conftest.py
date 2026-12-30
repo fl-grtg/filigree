@@ -150,6 +150,13 @@ def base_url(tmp_path_factory):
         logf.close()
 
 
+@pytest.fixture(scope="session")
+def data_dir(base_url):
+    """The server's DATA_DIR, for state that no page can create."""
+    assert _SERVER_LOG_PATH
+    return _SERVER_LOG_PATH.parent
+
+
 _BROWSER_RECYCLE = 10
 # Every test compiles the 29 MB Typst compiler again. The baseline tier is enough for test documents.
 # V8 stops at the first flag it does not know and ignores the rest without a word: check a new one with --expose-gc behind it.

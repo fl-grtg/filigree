@@ -34,6 +34,10 @@ def has_password(stored_hash: str) -> bool:
     return bool(stored_hash) and not stored_hash.startswith("!")
 
 
+class Blocked(Exception):
+    """The password was right, but an administrator blocked the account."""
+
+
 def provision_user(
     con: _sqlite3.Connection,
     name: str,
@@ -46,8 +50,8 @@ def provision_user(
     from backend.services.tutorial import TUTORIAL
 
     con.execute(
-        "INSERT INTO users (name, hash, oidc_issuer, oidc_sub) VALUES (?,?,?,?)",
-        (name, password_hash, oidc_issuer, oidc_sub),
+        "INSERT INTO users (name, hash, oidc_issuer, oidc_sub, created_at) VALUES (?,?,?,?,?)",
+        (name, password_hash, oidc_issuer, oidc_sub, db.now_iso()),
     )
     did, now = db.new_id("d_"), db.now_iso()
     con.execute(
@@ -318,7 +322,8 @@ def verify_login_token(token: str) -> dict | None:
         return None
     con = db.connect()
     try:
-        row = con.execute("SELECT id, username FROM login_tokens WHERE token_hash=?",
+        row = con.execute("SELECT t.id, t.username FROM login_tokens t JOIN users u ON u.name=t.username "
+                          "WHERE t.token_hash=? AND u.blocked_at=''",
                           (sha(token),)).fetchone()
         if not row:
             return None
@@ -374,10 +379,12 @@ def revoke_login_token(tid: str, username: str = "") -> bool:
 def create_session(username: str, password: str, os_name: str = "") -> str | None:
     con = db.connect()
     try:
-        row = con.execute("SELECT name, hash FROM users WHERE name=? COLLATE NOCASE", (username,)).fetchone()
+        row = con.execute("SELECT name, hash, blocked_at FROM users WHERE name=? COLLATE NOCASE", (username,)).fetchone()
         ok = check_password(password, row["hash"] if row else DUMMY_HASH)
         if not row or not ok:
             return None
+        if row["blocked_at"]:
+            raise Blocked
         canonical = row["name"]
         stored = row["hash"]
         # Rehash-on-login when stored rounds are stale. Best-effort:
@@ -409,7 +416,8 @@ def verify_session(token: str) -> str | None:
         log.warning("verify_session connect failed: %s", e)
         return None
     try:
-        row = con.execute("SELECT username, expires FROM sessions WHERE token_hash=?",
+        row = con.execute("SELECT s.username, s.expires FROM sessions s JOIN users u ON u.name=s.username "
+                          "WHERE s.token_hash=? AND u.blocked_at=''",
                           (sha(token),)).fetchone()
     except Exception as e:
         log.warning("verify_session select failed: %s", e)

@@ -6,6 +6,7 @@
 scripts/*
 !scripts/backup.py
 !scripts/reset_password.py
+!scripts/admin.py
 !web/
 !vendor-cm.js
 !manifest.json

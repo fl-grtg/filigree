@@ -30,6 +30,7 @@ def reset_password(username: str, password: str, revoke_keys: bool = False) -> s
         con.execute("UPDATE users SET hash=? WHERE name=?", (auth.hash_password(password), row["name"]))
         con.execute("DELETE FROM sessions WHERE username=?", (row["name"],))
         con.execute("DELETE FROM login_tokens WHERE username=?", (row["name"],))
+        con.execute("DELETE FROM password_resets WHERE username=?", (row["name"],))
         if revoke_keys:
             con.execute("UPDATE api_keys SET revoked=1 WHERE username=?", (row["name"],))
         con.commit()

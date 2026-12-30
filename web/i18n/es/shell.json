@@ -93,5 +93,6 @@
   "wsNone": "No hay ningún proyecto abierto.",
   "wsSearch": "Buscar en el proyecto",
   "wsSearchProjects": "Buscar proyectos",
-  "wsSwitch": "Cambiar de proyecto"
+  "wsSwitch": "Cambiar de proyecto",
+  "admin": "Administración"
 }

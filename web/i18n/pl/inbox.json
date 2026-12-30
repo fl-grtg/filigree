@@ -20,5 +20,6 @@
   "title": "Skrzynka odbiorcza",
   "watchBtn": "Powiadomienia: {level}",
   "watchMenu": "Powiadomienia",
-  "joined": "{actor}: dołączenie do projektu {project} przez Twój link z zaproszeniem"
+  "joined": "{actor}: dołączenie do projektu {project} przez Twój link z zaproszeniem",
+  "owner": "{project} należy teraz do Ciebie, konto {actor} zostało usunięte"
 }

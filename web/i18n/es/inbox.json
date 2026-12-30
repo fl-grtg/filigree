@@ -20,5 +20,6 @@
   "title": "Bandeja de entrada",
   "watchBtn": "Notificaciones: {level}",
   "watchMenu": "Notificaciones",
-  "joined": "{actor} se ha unido a {project} mediante tu enlace de invitación"
+  "joined": "{actor} se ha unido a {project} mediante tu enlace de invitación",
+  "owner": "{project} ahora es tuyo, la cuenta de {actor} se eliminó"
 }
