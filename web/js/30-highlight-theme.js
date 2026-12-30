@@ -118,7 +118,7 @@ const cmExtensions = [keymap.of([ // first: highest priority before the base def
       else if (window.__booted && findOpen && u.startState.facet(EditorView.editable) !== u.state.facet(EditorView.editable)) findActions()
       if (u.docChanged) errKey = '' // re-anchor mapped marks even if the next compile reports identical positions
       if (u.docChanged || u.selectionSet || u.focusChanged || CMV.completionStatus(u.startState) !== CMV.completionStatus(u.state)) scheduleErrTip()
-      if (u.docChanged || u.selectionSet || u.focusChanged) { if (typeof sigHelpUpdate === 'function') sigHelpUpdate(u) }
+      if (u.docChanged || u.selectionSet || u.focusChanged || CMV.completionStatus(u.startState) !== CMV.completionStatus(u.state)) { if (typeof sigHelpUpdate === 'function') sigHelpUpdate(u) }
       if (u.selectionSet || u.docChanged || u.focusChanged) { pushPresence(); paperLive() }
       if (u.selectionSet) try { updCNewTip() } catch (e) {}
       if (u.docChanged && !applying) { cmSelT = Date.now(); queueSyncPvEdit() } // typing: wait for the matching preview
@@ -126,6 +126,7 @@ const cmExtensions = [keymap.of([ // first: highest priority before the base def
       if (u.selectionSet || u.docChanged) try { updPos() } catch (e) {} // F24 status: Ln/Col/words follow cursor
     })]
 const cm = new EditorView({ parent: $('cm'), extensions: cmExtensions })
+cm.scrollDOM.addEventListener('scroll', () => { if (sigHelpEl) sigHelpSchedule(cm) }, { passive: true })
 function paintWrap() { $('cmWrap').classList.toggle('wrapOff', !wrapOn) } // scrollbar class only: never dispatch before the rest of the module has initialized
 function setWrap(on) { // F26: wrapping lives in a compartment so the setting switches without a reload
   wrapOn = !!on

@@ -12,7 +12,7 @@ If you are signed out while you work, for example because the session was ended 
 
 ### Typst navigation
 
-Use Ctrl+Space for suggestions, including imported functions and their named arguments. While you write a call, one box shows at a time: suggestions when there is something to pick, otherwise the signature help. Ctrl+Space shows both, also inside an existing call. Clicking or moving through finished text opens neither. Escape dismisses the suggestions and signature help.
+Use Ctrl+Space for suggestions, including imported functions and their named arguments. While you write a call, the signature help stays above the line until the call is closed, and suggestions open below the line when there is something to pick. Ctrl+Space shows both inside an existing call. Clicking or moving through finished text opens neither. Escape dismisses the suggestions and signature help.
 
 Tab accepts a suggestion. Enter accepts it too once you have typed two letters of the word or chosen an entry with the arrow keys. If the word is already complete, or in a formula, Enter starts a new line.
 
