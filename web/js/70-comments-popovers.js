@@ -616,6 +616,7 @@ window.closeFloatPanels = function (keep, inside) { // one floating panel at a t
   if (keep !== 'pop') closePop(true)
   if (keep !== 'menu' && window.closeMenu) window.closeMenu(false)
   closePickPop()
+  for (const id in POP_BTN) if (inside && inside.id === POP_BTN[id]) delete $(id)?.dataset.pinned // its own button opens a menu in the same place
   closeHeaderPops(inside, true)
 }
 const POP_BTN = { sharePop: 'shareBtn', tplPop: 'insertMore', histPop: 'histBtn', symPop: 'insertMore', setPop: 'userMain', inboxPop: 'inboxBtn', exportPop: 'exportBtn', commentsPop: 'cBadge', checkPop: 'exportBtn' }

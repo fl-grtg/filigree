@@ -48,6 +48,12 @@ def test_list_stays_open_while_the_problems_are_fixed(page):
     put_source(page, "== End\nDone.")
     expect(page.locator("#checkPop")).to_be_visible()
 
+    page.click("#exportBtn")  # its menu opens in the same place
+    expect(page.get_by_role("menuitem", name="Check before submitting")).to_be_visible()
+    expect(page.locator("#checkPop")).to_be_hidden()
+    page.get_by_role("menuitem", name="Check before submitting").click()
+    expect(page.locator("#checkPop .checkList")).to_be_visible()
+
     _rows(page).nth(0).click()  # back in the document
     _caret_in(page, "@lost")
     put_source(page, MAIN.replace("@lost", "@two"))

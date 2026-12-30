@@ -497,10 +497,12 @@ function scheduleErrTip(line = null) {
     if (r.bottom < bounds.top || r.top > bounds.bottom) return
     errTipHover = line
     const tip = errTipEl = el('div', 'typ-hover err')
-    tip.append(el('div', 'errTipText', mark.dataset.err))
     const errLineNo = +(mark.dataset.line || 0)
     const errRow = errLineNo && typeof errLines !== 'undefined' ? errLines.find(x => x.line === errLineNo) : null
     tip.classList.toggle('warn', !!errRow?.warn)
+    const sign = el('span', 'errTipIcon'); sign.innerHTML = ICO_WARN; sign.setAttribute('aria-hidden', 'true')
+    const body = el('div', 'errTipBody'); tip.append(sign, body)
+    body.append(el('div', 'errTipText', errRow?.plain ? [...errRow.plain].join('\n') : mark.dataset.err)) // without the line number: the card is at the line
     if (errRow?.fixes?.length && !cm.state.readOnly) {
       const bar = el('div', 'errFixes')
       for (const fix of errRow.fixes) {
@@ -515,7 +517,7 @@ function scheduleErrTip(line = null) {
         }
         bar.append(b)
       }
-      tip.append(bar)
+      body.append(bar)
     }
     tip.onmouseleave = errTipLeave
     document.body.appendChild(tip)

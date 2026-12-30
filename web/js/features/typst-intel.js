@@ -456,7 +456,9 @@ function typstQuickFixes(doc, diag, from, to) { // return [{ name, apply(view) }
       }
     }
     if (!fixes.length && typeof typstGlobalCompletions !== 'undefined' && to > from) {
-      const closest = typstClosest(name, typstGlobalCompletions.map(c => c.label))
+      const letters = s => [...s.toLowerCase()].sort().join(''), names = typstGlobalCompletions.map(c => c.label)
+      // Swapped letters first (tabel is table, not label). Two of four letters changed is another word (todo, toml)
+      const closest = typstClosest(name, names.filter(n => letters(n) === letters(name))) || typstClosest(name, names, name.length > 4 ? 2 : 1)
       if (closest) fixes.push(replaceFix(t('editor.fixReplace', { name: closest }), closest))
     }
   }

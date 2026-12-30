@@ -333,6 +333,10 @@ test('typst-intel provides signature help, import/show/param completions, and di
   assert.ok(!hiddenFixes.some(f => f.name.includes('fixImport')))
   const hintFixes = ctx.typstQuickFixes(doc6, { message: 'unknown variable: txt', hints: ['did you mean `text`?'] }, 40, 43)
   assert.ok(hintFixes.some(f => f.name.includes('text')))
+  const typo = name => ctx.typstQuickFixes(CMV.EditorState.create({ doc: '#' + name }).doc, { message: 'unknown variable: ' + name }, 1, 1 + name.length)
+  assert.equal(typo('todo').length, 0) // not "toml"
+  assert.ok(typo('gird')[0].name.includes('grid'))
+  assert.ok(typo('tabel')[0].name.includes('table')) // not "label"
   const view = {
     state: CMV.EditorState.create({ doc: 'line\n#txet' }), focus() {},
     dispatch(tr) { this.state = this.state.update(tr).state },
