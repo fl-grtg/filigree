@@ -44,5 +44,8 @@
   "perfCopy": "Copia JSON",
   "perfCopied": "Profilo copiato negli appunti.",
   "perfReset": "Reimposta",
-  "perfResetDone": "Profilo di rendering cancellato."
+  "perfResetDone": "Profilo di rendering cancellato.",
+  "warnOne": "{n} avviso",
+  "warnMany": "{n} avvisi",
+  "showWarnings": "Mostra avvisi: {list}"
 }

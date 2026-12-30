@@ -44,5 +44,8 @@
   "perfCopy": "Copier le JSON",
   "perfCopied": "Profil copié dans le presse-papiers.",
   "perfReset": "Réinitialiser",
-  "perfResetDone": "Profil de rendu effacé."
+  "perfResetDone": "Profil de rendu effacé.",
+  "warnOne": "{n} avertissement",
+  "warnMany": "{n} avertissements",
+  "showWarnings": "Afficher les avertissements : {list}"
 }

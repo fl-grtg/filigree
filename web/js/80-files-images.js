@@ -228,7 +228,7 @@ function tabMenu(k, name, anchor) {
   if (window.showMenuAt) window.showMenuAt(anchor, items)
   else askPick(name, items.map(x => x.label)).then(i => { if (i != null && items[i]) items[i].run() })
 }
-const tabErrs = k => errLines.filter(e => e.path === tabPath(k)).length
+const tabErrs = k => errLines.filter(e => !e.warn && e.path === tabPath(k)).length
 function scrollTabIntoView(button) { // keep the active tab fully visible without scrolling the page (review #1)
   const bar = $('tabs')
   if (!bar || !button) return

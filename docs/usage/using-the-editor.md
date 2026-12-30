@@ -6,6 +6,10 @@
 
 The editor shows the Typst source on one side and the compiled PDF on the other. Changes sync live between everyone in the project, and presence indicators show who is working where. The live preview compiles in each user's browser with Typst as WebAssembly. The window icon at the right end of the preview toolbar moves the preview into its own browser window, useful on a second monitor. It keeps following the cursor there, and a click in it still jumps to the source. Close that window, or choose the split or preview view, to bring the preview back. To see where rendering time goes, open the command palette (Ctrl+Shift+P) and choose **Render performance profiler**. The timings start when rendering begins, not at the keystroke.
 
+Errors and warnings of the Typst compiler appear next to the document title and on their lines. A warning, for example for a font that is not installed, does not stop the PDF. Select the counter to see all of them. Hover over a marked line to read the message and, for common mistakes, apply a fix.
+
+If you are signed out while you work, for example because the session was ended on another device, the editor asks for your password on top of the page. Your text stays where it is and is saved after you sign in.
+
 ### Typst navigation
 
 Use Ctrl+Space for suggestions, including imported functions and their named arguments. Signature help appears inside a call. Escape dismisses the suggestions and signature help.

@@ -17,5 +17,7 @@
   "signingIn": "Logowanie…",
   "signingUp": "Rejestracja…",
   "ssoDefault": "SSO",
-  "joinNote": "Masz zaproszenie do projektu. Zaloguj się lub utwórz konto, aby dołączyć."
+  "joinNote": "Masz zaproszenie do projektu. Zaloguj się lub utwórz konto, aby dołączyć.",
+  "endedTitle": "Sesja została zakończona",
+  "endedText": "Zaloguj się ponownie, aby kontynuować. Twój tekst nadal tu jest."
 }

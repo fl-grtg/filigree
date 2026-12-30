@@ -117,6 +117,11 @@ body:has(#split.drag, #sideSplit.drag, #wsSplit.drag, #vsplit.drag) :is(:is(#pop
   background: color-mix(in srgb, var(--danger) 5%, transparent);
   box-shadow: inset 2px 0 var(--danger);
 }
+#cmWrap .cm-errLine.cm-warnLine:not(.cm-quietError) {
+  background: color-mix(in srgb, var(--warning) 6%, transparent);
+  box-shadow: inset 2px 0 var(--warning);
+}
+.typ-hover.err.warn { border-left-color: var(--warning); }
 #cmWrap .cm-quietError .cm-lintRange-error { background-image: none; }
 #cmWrap .cm-quietError .cm-lintPoint-error::after { visibility: hidden; }
 #cmWrap .cm-scroller { overflow-x: clip; }
