@@ -44,6 +44,7 @@
   "uncited": "Nigdy niecytowane: {name}",
   "uncompared": "Nie udało się porównać wszystkich źródeł z Crossref.",
   "unmentioned": "Tekst nigdzie nie odwołuje się do rysunku {name}",
+  "unreadSources": "Nie udało się sprawdzić źródeł.",
   "unsynced": "Dokument nadal się wczytuje.",
   "year": "{name}: podano rok {is}, a według Crossref to {year}"
 }

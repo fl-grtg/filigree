@@ -44,6 +44,7 @@
   "uncited": "Nie zitiert: {name}",
   "uncompared": "Nicht alle Quellen konnten mit Crossref verglichen werden.",
   "unmentioned": "Der Text verweist nie auf die Abbildung {name}",
+  "unreadSources": "Die Quellen konnten nicht geprüft werden.",
   "unsynced": "Das Dokument wird noch geladen.",
   "year": "{name}: Als Jahr steht {is}, laut Crossref ist es {year}"
 }

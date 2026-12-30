@@ -167,6 +167,15 @@ def test_a_field_changes_in_one_bib_file(c):
     assert put(type="misc") == 403
 
 
+def test_a_year_beside_a_date_is_compared_as_the_check_reads_it(c):
+    pid = setup_project(c, "own4f")
+    url, bib = f"/api/projects/{pid}/source-pdfs/fields", f"/api/projects/{pid}/files/refs.bib"
+    assert c.put(bib, content=b"@misc{a,\n  year = {2016},\n  date = {2016-05},\n}\n").status_code == 200
+    r = c.put(url, json={"path": "refs.bib", "key": "a", "names": ["year"], "value": "2015", "was": "2016"})
+    assert r.status_code == 200, r.text
+    assert "year = {2015}" in c.get(bib).text
+
+
 def test_a_source_of_zotero_changes_only_in_a_file_that_writes_back(c):
     pid = setup_project(c, "own4c")
     url, bib = f"/api/projects/{pid}/source-pdfs", f"/api/projects/{pid}/files/refs.bib"

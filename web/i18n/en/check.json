@@ -44,6 +44,7 @@
   "uncited": "Never cited: {name}",
   "uncompared": "Not all sources could be compared with Crossref.",
   "unmentioned": "The text never refers to the figure {name}",
+  "unreadSources": "The sources could not be checked.",
   "unsynced": "The document is still loading.",
   "year": "{name}: the year is {is}, but Crossref has {year}"
 }

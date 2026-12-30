@@ -323,6 +323,7 @@ window.toastUnexpectedError = msg => {
   toast({ title: t('common.unexpectedError') + ': ' + detail, kind: 'error', duration: 5000 })
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms))
+let talkChanges = 0 // own changes of comments and proposals: the check before submitting lists the open ones
 async function api(m, url, body, tries = 3) { // Error carries .status/.detail; GET auto-retries 503 with backoff (idempotent only, never 429: a limit hit must surface, not re-hit the bucket)
   let lastErr = null
   const n = m === 'GET' ? tries : 1
@@ -330,6 +331,7 @@ async function api(m, url, body, tries = 3) { // Error carries .status/.detail; 
   for (let a = 0; a < n; a++) {
     const r = await fetch(url, { method: m, headers: { 'Content-Type': 'application/json', 'Accept-Language': window.I18N_LANG || 'en' }, body: body && JSON.stringify(body) })
     if (r.ok && m !== 'GET' && /^\/api\/docs\/[^/]+\/(comments|suggestions)\b/.test(url)) queueProjectComments()
+    if (r.ok && m !== 'GET' && /\/(comments|suggestions|proposals)\b(?!.*\/anchor$)/.test(url)) talkChanges++
     if (r.status === 204) return null
     if (r.status === 503 && a < n - 1) { lastErr = new Error(t('common.busyRetry')); lastErr.status = r.status; await sleep(500 * (a + 1)); continue }
     const txt = await r.text()

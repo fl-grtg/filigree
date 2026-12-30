@@ -157,3 +157,18 @@ def test_an_old_offer_keeps_what_was_written_since_and_reopening_waits(browser, 
         expect(page.locator("#checkPop .histEmpty")).to_contain_text("Nothing left to do")
         saved = file_text(page.request, pid, "refs.bib")
         assert "My own journal" in saved and "Nature" not in saved
+
+
+def test_a_comment_resolved_from_the_list_is_gone_when_it_opens_again(page):
+    _project(page, "e2e_check_talk", '= Report\n#set bibliography(style: "apa")\n#bibliography("refs.yml")')
+    did = page.evaluate("fetch('/api/docs').then(r => r.json()).then(d => d.own.find(x => x.title === 'Report').id)")
+    assert page.request.post(f"/api/docs/{did}/comments", data={"anchor": 1, "text": "Too short", "quote": "Report", "anchor_quote": "Report"}).ok
+    check = page.locator("#checkPop")
+    page.evaluate("openSubmitCheck()")
+    check.locator(".inItem", has_text="Open comment: Too short").click()
+    page.locator("#pop").get_by_role("button", name="Done").click()
+    expect(page.locator("#pop").get_by_role("button", name="Reopen")).to_be_visible()
+    check.get_by_role("button", name="Close").click()
+    page.evaluate("openSubmitCheck()")
+    expect(check.locator(".inItem", has_text="Too short")).to_have_count(0)
+    expect(check.locator(".checkNote")).to_contain_text("The sources could not be checked.")

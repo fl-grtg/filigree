@@ -17,12 +17,16 @@ const checkWords = s => { s = s.replace(/\s+/g, ' ').trim(); return s.length > 9
 
 function checkNodes(file) { // what one Typst file calls, quotes and leaves empty
   const { text } = file, tree = typstParser.parse(text), word = n => text.slice(n.from, n.to)
-  const out = { tree, calls: [], strings: [], names: new Set(), empty: [], dynamic: false }
+  const out = { tree, calls: [], strings: [], names: new Set(), empty: [], dynamic: false, full: false }
   tree.iterate({ enter({ node: n }) {
     if (n.name === 'Heading' && /^=+\s*$/.test(word(n))) out.empty.push({ from: n.from, to: n.to })
     if (n.name === 'Str') out.strings.push({ from: n.from, to: n.to, value: word(n).slice(1, -1) })
     if (n.name === 'Named') out.names.add(word(n.firstChild).replace(/^"|"$/g, ''))
     if (n.name === 'ModuleInclude' && !n.getChild('Str')) out.dynamic = true
+    if (/^(?:FuncCall|SetRule)$/.test(n.name) && word(n.getChild('Ident') || n.firstChild) === 'bibliography') {
+      const full = n.getChild('Args')?.getChildren('Named').find(x => word(x.firstChild) === 'full')
+      if (full && word(full.lastChild) !== 'false') out.full = true
+    }
     if (n.name !== 'FuncCall') return
     const name = word(n.firstChild), args = n.lastChild
     if (name === 'label') out.dynamic = true
@@ -154,7 +158,7 @@ function checkFontPlaces(text, font) { // the strings that name this font, not t
 }
 const CHECK_FIXED = /^(?:error|reference|file|comment|proposal)$/ // these end by being solved, nobody can wish them away
 function checkKey(row) { // the same row after edits elsewhere: no line numbers, but the words it is about
-  if (CHECK_FIXED.test(row.kind)) return ''
+  if (CHECK_FIXED.test(row.kind) && !(row.kind === 'error' && row.level !== 'must')) return '' // a warning may come from a package
   const { hit } = row, words = !hit || hit.name || row.name ? hit?.name || row.name : hit.file.text.slice(hit.from, hit.to)
   return [row.kind, row.kind === 'font' || row.kind === 'pdfa' ? '' : hit?.file.path || row.path || '', words].join('|').slice(0, 600)
 }
@@ -203,13 +207,10 @@ function checkFindings(result, templates = [], facts = {}) { // everything in th
   }
   for (const c of figures) if (c.label && !used.has(c.label) && !strings.has(c.label)) out.push({ level: 'info', kind: 'unmentioned', name: c.label, hit: c.hit })
 
-  let whole = false
-  const cited = new Set()
-  for (const f of files) if (f.text.includes('bibliography')) {
-    const call = bibCall(f.text)
-    if (call === false || /bibliography\((?:[^()]|\([^()]*\))*\bfull\s*:\s*true/.test(f.text)) whole = true // every source is printed, or it is not clear which files are read
-    for (const ref of call?.refs || []) cited.add(bibRef(ref, f.folder))
-  }
+  // Every .bib file that the document names, also when a template or a variable hands it on to bibliography().
+  const cited = new Set(files.flatMap(f => nodes.get(f).strings.map(s => bibRef(s.value, f.folder))).filter(path => entries.has(path)))
+  const whole = files.some(f => nodes.get(f).full)
+  out.unread = !cited.size && files.some(f => nodes.get(f).calls.some(c => c.name === 'bibliography')) // a list of references from somewhere else: say so instead of an all-clear
   const printed = [...cited].flatMap(path => (entries.get(path) || []).filter(e => whole || used.has(e.key) || strings.has(e.key)).map(e => ({ file: bibs.get(path), e })))
   out.push(...checkSources(printed, facts))
   if (!whole) for (const path of cited) {
@@ -254,7 +255,7 @@ window.openSubmitCheck = () => {
   else runSubmitCheck()
 }
 const CHECK_FRESH = 300000 // ms. Opened again without a change in between, the list is still true; comments of others may be newer, so not for ever
-const checkSeen = () => filesDirty ? '' : [docId, mainText(), ...lastFiles.map(f => f.path + '@' + (f.path === activeFile && TEXT_EXT.test(f.path) ? getT() : cachedText(f.path) || f.version))].join('\n') // '' = a file has changed
+const checkSeen = () => filesDirty ? '' : [docId, talkChanges, mainText(), ...lastFiles.map(f => f.path + '@' + (f.path === activeFile && TEXT_EXT.test(f.path) ? getT() : cachedText(f.path) || f.version))].join('\n') // '' = a file has changed
 function checkTemplates() { // sentences of our own templates that are still there word for word
   return [...new Set(GALLERY.flatMap(g => String(g.src || '').split('\n')).map(s => s.trim()).filter(s => /^\p{Lu}.*\S \S.*[.…]$/u.test(s)))]
 }
@@ -347,13 +348,14 @@ async function runSubmitCheck() {
     const dois = checkDois(result.text, result.texts), known = !dois.length ? null
       : await (dois.every(d => early.includes(d)) ? compared : compare(dois))
     if (!current()) return
-    const rows = [...checkFindings(result, checkTemplates(), known?.works), ...talk], notes = []
+    const found = checkFindings(result, checkTemplates(), known?.works), rows = [...found, ...talk], notes = []
+    if (found.unread) notes.push(t('check.unreadSources'))
     if (dois.length && !known?.complete) notes.push(t('check.uncompared'))
     if (result.failed) notes.push(t('check.unchecked'))
     else if (result.errors.length) notes.push(t('check.afterErrors'))
     else if (!result.pictures) notes.push(t('check.uncheckedPictures'))
     if (result.pdfa && !result.pdfa.length) notes.push(t('check.pdfaWorks'))
-    state = { doc, rows, notes, at: Date.now(), seen: !result.failed && (!dois.length || known?.complete) ? seen : '', ignored: new Set(result.ignored), complete: !result.failed && !!result.pictures }
+    state = { doc, rows, notes, unread: found.unread, at: Date.now(), seen: !result.failed && (!dois.length || known?.complete) ? seen : '', ignored: new Set(result.ignored), complete: !result.failed && !!result.pictures }
   } catch (e) { state = { doc, rows: [], notes: [], failed: e.message } }
   finally { if (checkBusy === seq) checkBusy = 0 }
   if (!current()) return
@@ -422,7 +424,7 @@ function renderSubmitCheck() {
   if (left.length || (all && ignored.length)) pinPop('checkPop'); else delete p.dataset.pinned // nothing to work through any more: a click elsewhere closes it
   if (!left.length) {
     const ok = navGlyph(ICO_CHECK)
-    say('histEmpty', ok, el('b', null, t('check.clean')), el('span', null, ignored.length ? t(ignored.length === 1 ? 'check.restOne' : 'check.restMany', { n: ignored.length }) : t(state.complete ? 'check.cleanAll' : 'check.cleanText')))
+    say('histEmpty', ok, el('b', null, t('check.clean')), el('span', null, ignored.length ? t(ignored.length === 1 ? 'check.restOne' : 'check.restMany', { n: ignored.length }) : state.unread ? '' : t(state.complete ? 'check.cleanAll' : 'check.cleanText')))
   }
   if (left.length || (all && ignored.length)) {
     const list = el('div', 'checkList')

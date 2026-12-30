@@ -44,6 +44,7 @@
   "uncited": "Nooit geciteerd: {name}",
   "uncompared": "Niet alle bronnen konden met Crossref worden vergeleken.",
   "unmentioned": "De tekst verwijst nergens naar de figuur {name}",
+  "unreadSources": "De bronnen konden niet worden gecontroleerd.",
   "unsynced": "Het document wordt nog geladen.",
   "year": "{name}: het jaar is {is}, maar volgens Crossref {year}"
 }

@@ -44,6 +44,7 @@
   "uncited": "Jamais citée : {name}",
   "uncompared": "Toutes les sources n'ont pas pu être comparées avec Crossref.",
   "unmentioned": "Le texte ne renvoie jamais à la figure {name}",
+  "unreadSources": "Les sources n’ont pas pu être vérifiées.",
   "unsynced": "Le document est encore en cours de chargement.",
   "year": "{name} : l'année est {is}, mais Crossref indique {year}"
 }

@@ -146,6 +146,18 @@ test('one work under two keys, only when both are printed', async () => {
   assert.deepEqual(only(bibOf(c, text, {}, '@a'), 'twin'), [])
 })
 
+test('sources are checked however the document names its .bib file', async () => {
+  const c = await context(), bib = { path: 'refs.bib', text: '@misc{a, title={One}}\n@misc{b, title={Two}}' }
+  const run = (text, texts = [bib]) => c.checkFindings(result('@a\n' + text, { texts }))
+  for (const text of ['#set bibliography(style: "apa")\n#bibliography("refs.bib")', '#show bibliography: set text(9pt)\n#bibliography("refs.bib")', '// bibliography(full: true)\n#bibliography("refs.bib")',
+    '#show: conf.with(refs: "refs.bib")', '#let refs = bibliography("refs.bib", full: false)\n#refs']) {
+    assert.deepEqual([short(run(text)), run(text).unread], [['info uncited Two'], false], text)
+  }
+  assert.deepEqual(short(run('#set bibliography(full: true)\n#bibliography("refs.bib")')), [])
+  assert.equal(run('#bibliography("refs.yml")', []).unread, true)
+  assert.equal(run('#set bibliography(style: "apa")', []).unread, false)
+})
+
 test('a font is replaced where it is set, not where a sentence quotes it', async () => {
   const c = await context(), text = '#set text(font: "Foo")\nThe typo "Foo" and #emph("Foo") stay. #text(font: ("Foo", "Bar"))[x]\n// font: "Foo"\n`font: "Foo"`'
   assert.deepEqual(Array.from(c.checkFontPlaces(text, 'Foo'), p => p.from), [16, text.indexOf('("Foo", ') + 1])
@@ -157,5 +169,6 @@ test('an ignored row is known again after edits elsewhere, and problems cannot b
   const text = '// TODO: ask\n#figure(rect())\n#figure(circle(), caption: [B])'
   assert.deepEqual(keys('New line\n\n' + text), keys(text))
   assert.equal(new Set(keys(text)).size, 2)
-  assert.deepEqual(['error', 'reference', 'file', 'comment', 'proposal'].map(kind => c.checkKey({ kind, name: 'x' })), ['', '', '', '', ''])
+  assert.deepEqual(['error', 'reference', 'file', 'comment', 'proposal'].map(kind => c.checkKey({ kind, level: 'must', name: 'x' })), ['', '', '', '', ''])
+  assert.ok(c.checkKey({ kind: 'error', level: 'look', name: 'layout did not converge' })) // a warning
 })
