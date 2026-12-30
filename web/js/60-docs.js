@@ -283,7 +283,6 @@ async function refreshSidebar() {
   }
   catch (e) {
     if (id !== sideN) return
-    if (/401|logged|Login/i.test(e.message)) { location.reload(); return }
     if (navigator.onLine === false) return // quiet: offline bar shows it, 'online' event refreshes
     if (e.status === 429) { clearTimeout(sideRetry); sideRetry = setTimeout(() => sidebar(), 15000) }
     return // keep old list
@@ -1339,6 +1338,7 @@ function queueSave() { // the document text: Yjs carries every keystroke (offlin
   saveT = setTimeout(() => saveNow(false, true), SAVE_MS)
 }
 async function saveNow(force, auto, tries = 0) {
+  if (!auto) sessionLater = false // saving on purpose: ask to sign in again
   if (window.changeSession) { if (!auto) await submitChangeSession(); return } // explicit (Ctrl+S/menu) saves at once; autosave passes auto=true and stays quiet on failure
   if (window.suggestionDraft && !auto) { await sendSuggestionDraft(); return }
   clearTimeout(saveT); clearTimeout(tplT)

@@ -334,6 +334,7 @@ async function api(m, url, body, tries = 3) { // Error carries .status/.detail; 
     if (r.status === 503 && a < n - 1) { lastErr = new Error(t('common.busyRetry')); lastErr.status = r.status; await sleep(500 * (a + 1)); continue }
     const txt = await r.text()
     let j = null; try { j = txt ? JSON.parse(txt) : null } catch (e) { j = null } // HTML error page: no crash
+    if (r.status === 401) sessionEnded(m, url)
     if (!r.ok) { const detail = j && j.detail; const e = new Error((detail && typeof detail === 'object' ? detail.message || JSON.stringify(detail) : detail) || r.statusText || ('HTTP ' + r.status)); e.status = r.status; e.detail = detail || ''; throw e }
     return j
   }

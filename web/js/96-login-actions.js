@@ -37,15 +37,17 @@ function paintAvatar(node, n, c) { // initials on the color blob; once the image
 }
 let regMode = false
 const joinToken = () => new URLSearchParams(location.search).get('join') || '' // an invite link also admits its holder on an invite-only server
-$('showPw').onclick = () => {
-  const on = $('p').type === 'password'
-  $('p').type = on ? 'text' : 'password'
-  $('showPw').classList.toggle('on', on)
-  $('showPw').setAttribute('aria-pressed', String(on))
-  const label = t(on ? 'shell.hidePw' : 'shell.showPw')
-  $('showPw').setAttribute('aria-label', label)
-  $('showPw').title = label
+function bindPwToggle(btn, input) { // the eye: show or hide the password
+  btn.onclick = () => {
+    const on = input.type === 'password'
+    input.type = on ? 'text' : 'password'
+    btn.classList.toggle('on', on)
+    btn.setAttribute('aria-pressed', String(on))
+    btn.title = t(on ? 'shell.hidePw' : 'shell.showPw')
+    btn.setAttribute('aria-label', btn.title)
+  }
 }
+bindPwToggle($('showPw'), $('p'))
 let linkSignup = false
 function paintRegFields() { // the join link itself admits the new account when the server says so (auth config)
   const code = regMode && !(joinToken() && linkSignup)
@@ -87,6 +89,7 @@ async function login(u, p) {
 }
 $('login').onsubmit = e => { e.preventDefault(); login($('u').value, $('p').value).catch(err => $('err').textContent = err.message) }
 $('out').onclick = () => api('POST', '/api/logout').then(() => { // a failed logout keeps the session: say so, never reload into it as if signed out
+  sessionLeft = true
   try { clearTimeout(sideESTimer); sideES?.close(); sideES = null } catch (e) {}
   try { sessionStorage.setItem('typst_logged_out', '1') } catch (e) {}
   try { // an explicit logout drops #token (or the legacy ?token) from this tab; a bookmark still has it

@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from helpers import full_sidebar, register
+from helpers import create_doc, full_sidebar, put_source, register, wait_until
 from playwright.sync_api import expect
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -142,3 +142,34 @@ def test_offscreen_peer_chips(page):
     expect(page.locator("#peerTop button, #peerBottom button")).to_have_count(0)
     expect(page.locator("#peerTop")).to_be_hidden()
     expect(page.locator("#peerBottom")).to_be_hidden()
+
+
+def test_session_ended_elsewhere_keeps_the_text(page, browser, base_url):
+    register(page, "ended")
+    create_doc(page, "Kept")
+    put_source(page, "before")
+    other = browser.new_context(base_url=base_url)
+    try:
+        assert other.request.post("/api/login", data={"username": "ended", "password": "pass1234pass"}).ok
+        for session in other.request.get("/api/sessions").json()["sessions"]:
+            if not session.get("current"):
+                assert other.request.delete(f"/api/sessions/{session['id']}").ok
+        box = page.locator(".sessionBox")
+        password = box.locator("input[type=password]")
+        expect(password).to_be_focused()
+        password.fill("not the password")
+        password.press("Enter")
+        expect(box.locator(".sessionErr")).not_to_be_empty()
+        page.keyboard.press("Escape")
+        expect(box).to_have_count(0)
+        page.click("#cm .cm-content")
+        page.keyboard.press("ControlOrMeta+End")
+        page.keyboard.type(" and after")
+        page.keyboard.press("ControlOrMeta+s")  # closed by hand: saving asks again
+        password.fill("pass1234pass")
+        password.press("Enter")
+        expect(box).to_have_count(0)
+        doc = page.evaluate("() => fetch('/api/docs').then(r => r.json()).then(d => d.own.find(x => x.title === 'Kept').id)")
+        wait_until(page, lambda: other.request.get(f"/api/docs/{doc}").json()["content"] == "before and after", "the text on the server")
+    finally:
+        other.close()

@@ -36,7 +36,7 @@ def _push(user: str, item: str, coalesce: bool = False) -> None:
 
 def _put(q, item: str, coalesce: bool) -> None:
     """On the stream's loop: check and insert in one step, so a burst of producers cannot pass the cap."""
-    if coalesce and not q.empty():
+    if coalesce and item in q._queue:  # only an equal one: another waiting event does not refresh the list
         return
     if q.qsize() >= _TYPED_CAP:
         log.warning("sidebar queue full, dropping %r", item)

@@ -492,7 +492,7 @@ function scheduleErrTip(line = null) {
     if (!line) line = caretErrorLine()
     const mark = line?.querySelector('.cm-errMark')
     if (!mark?.isConnected) return
-    const anchor = line.querySelector('.cm-lintRange-error, .cm-lintPoint-error') || mark
+    const anchor = line.querySelector('.cm-lintRange-error, .cm-lintPoint-error, .cm-lintRange-warning') || mark
     const r = anchor.getBoundingClientRect(), bounds = cm.scrollDOM.getBoundingClientRect()
     if (r.bottom < bounds.top || r.top > bounds.bottom) return
     errTipHover = line
@@ -500,6 +500,7 @@ function scheduleErrTip(line = null) {
     tip.append(el('div', 'errTipText', mark.dataset.err))
     const errLineNo = +(mark.dataset.line || 0)
     const errRow = errLineNo && typeof errLines !== 'undefined' ? errLines.find(x => x.line === errLineNo) : null
+    tip.classList.toggle('warn', !!errRow?.warn)
     if (errRow?.fixes?.length && !cm.state.readOnly) {
       const bar = el('div', 'errFixes')
       for (const fix of errRow.fixes) {

@@ -17,5 +17,7 @@
   "signingIn": "Inloggen…",
   "signingUp": "Registreren…",
   "ssoDefault": "SSO",
-  "joinNote": "Je bent uitgenodigd voor een project. Log in of maak een account om deel te nemen."
+  "joinNote": "Je bent uitgenodigd voor een project. Log in of maak een account om deel te nemen.",
+  "endedTitle": "Je bent uitgelogd",
+  "endedText": "Log opnieuw in om verder te gaan. Je tekst staat er nog."
 }

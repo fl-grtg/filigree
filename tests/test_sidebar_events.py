@@ -203,3 +203,28 @@ def test_a_burst_of_producers_never_passes_the_queue_cap():
             sidebar._SIDEBAR_Q.pop("burst", None)
 
     assert asyncio.run(burst()) == sidebar._TYPED_CAP
+
+
+@pytest.mark.anyio
+async def test_sharing_refreshes_the_list_of_the_new_member(c):
+    """The notification is queued first: it must not swallow the refresh that shows the project."""
+    register_user(c, "newmember")
+    register_user(c, "sharer")
+    pid = c.get(f"/api/docs/{make_doc(c, title='Team')}").json()["project_id"]
+    entry = _watch("newmember")
+    try:
+        assert c.post(f"/api/projects/{pid}/members", json={"username": "newmember", "role": "reviewer"}).status_code == 200
+        events = [await asyncio.wait_for(entry[1].get(), timeout=5) for _ in range(2)]
+        assert sorted(events) == ["notification", "sidebar"]
+    finally:
+        main._SIDEBAR_Q.get("newmember", set()).discard(entry)
+
+
+@pytest.mark.anyio
+async def test_equal_refreshes_collapse():
+    from backend.services import sidebar
+
+    q: asyncio.Queue = asyncio.Queue()
+    for item, coalesce in (("notification", False), ("sidebar", True), ("sidebar", True)):
+        sidebar._put(q, item, coalesce)
+    assert [q.get_nowait() for _ in range(q.qsize())] == ["notification", "sidebar"]
