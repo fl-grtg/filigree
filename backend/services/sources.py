@@ -220,7 +220,7 @@ async def change(project_id: str, user: str, path: str, key: str, names: list[st
         if entry and names and was is not None:
             same = {n.lower() for n in names}
             same |= {"year", "date"} if same & {"year", "date"} else set()
-            plain = [re.sub(r"[{}\s]", "", str(entry["fields"].get(n, ""))) for n in sorted(same, reverse=True)]  # year before date, as the check reads them
+            plain = [re.sub(r"[{}\s]", "", str(entry["fields"].get(n, ""))) for n in sorted(same)]  # date before year, as Typst prints them
             if next((v for v in plain if v), "") != re.sub(r"[{}\s]", "", was):
                 raise HTTPException(409, {"code": "field_changed", "message": "This field has changed"})
         new = zotero_bib.set_type(text, key, kind) if kind else zotero_bib.set_field(text, key, name, value, raw=True)

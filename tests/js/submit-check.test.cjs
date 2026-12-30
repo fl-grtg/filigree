@@ -135,6 +135,7 @@ test('Crossref fills gaps and knows wrong years, retracted works and wrong DOIs'
   assert.deepEqual(short(wrong), ['look year Deep learning'])
   assert.deepEqual(JSON.parse(JSON.stringify(wrong[0].fix.fields)), [{ names: ['year'], value: '2015' }])
   assert.equal(one(full('date={2016-01}'))[0].fix.fields[0].value, '2015-05-28')
+  assert.deepEqual(Array.from(one(full('year={2015}, date={2016-05}'))[0].fix.fields[0].names), ['date']) // Typst prints the date
   assert.deepEqual(short(one(full('year={2015}'), { retracted: true, published_doi: '10.1/new' })), ['info published Deep learning', 'look retracted Deep learning'])
   assert.deepEqual(short(one('@article{a, author={A, B}, title={Rain gardens in dense cities}, year={1999}, journal={J}, doi={10.1/a_b}}')), ['look otherdoi Rain gardens in dense cities']) // nothing else follows from the wrong work
 })
@@ -154,7 +155,10 @@ test('sources are checked however the document names its .bib file', async () =>
     assert.deepEqual([short(run(text)), run(text).unread], [['info uncited Two'], false], text)
   }
   assert.deepEqual(short(run('#set bibliography(full: true)\n#bibliography("refs.bib")')), [])
-  assert.equal(run('#bibliography("refs.yml")', []).unread, true)
+  for (const text of ['#let b = bibliography.with(full: true)\n#b("refs.bib")', '#let b = bibliography\n#b("refs.bib", full: true)']) assert.deepEqual(short(run(text)), [], text)
+  for (const name of ['bibliography', 'std.bibliography']) assert.equal(run(`#${name}("refs.yml")`, []).unread, true)
+  assert.equal(run('#let conf(refs: none, body) = { body; if refs != none { bibliography(refs) } }\n#show: conf', []).unread, false)
+  assert.equal(run('#let conf(refs: none, body) = { body; bibliography(refs) }\n#show: conf.with(refs: "refs.yml")', []).unread, true)
   assert.equal(run('#set bibliography(style: "apa")', []).unread, false)
 })
 

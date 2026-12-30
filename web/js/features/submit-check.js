@@ -15,15 +15,17 @@ function checkOffset(text, line, col) { // of a compiler position: lines from 1,
 const checkLineOf = (text, pos) => text.slice(0, pos).split('\n').length
 const checkWords = s => { s = s.replace(/\s+/g, ' ').trim(); return s.length > 90 ? s.slice(0, 89) + '…' : s }
 
+const CHECK_BIB = /^(?:std\.)?bibliography(?:\.with)?$/
 function checkNodes(file) { // what one Typst file calls, quotes and leaves empty
   const { text } = file, tree = typstParser.parse(text), word = n => text.slice(n.from, n.to)
   const out = { tree, calls: [], strings: [], names: new Set(), empty: [], dynamic: false, full: false }
+  const renamed = /=\s*(?:std\.)?bibliography\s*(?:[\n;]|$)/.test(text) // #let refs = bibliography
   tree.iterate({ enter({ node: n }) {
     if (n.name === 'Heading' && /^=+\s*$/.test(word(n))) out.empty.push({ from: n.from, to: n.to })
     if (n.name === 'Str') out.strings.push({ from: n.from, to: n.to, value: word(n).slice(1, -1) })
     if (n.name === 'Named') out.names.add(word(n.firstChild).replace(/^"|"$/g, ''))
     if (n.name === 'ModuleInclude' && !n.getChild('Str')) out.dynamic = true
-    if (/^(?:FuncCall|SetRule)$/.test(n.name) && word(n.getChild('Ident') || n.firstChild) === 'bibliography') {
+    if (/^(?:FuncCall|SetRule)$/.test(n.name) && (renamed || CHECK_BIB.test(word(n.name === 'SetRule' ? n.getChild('Ident') || n.getChild('FieldAccess') || n : n.firstChild)))) {
       const full = n.getChild('Args')?.getChildren('Named').find(x => word(x.firstChild) === 'full')
       if (full && word(full.lastChild) !== 'false') out.full = true
     }
@@ -136,7 +138,7 @@ function checkSources(printed, facts) { // printed: [{ file, e }] of the entries
       const fields = other || !theirs ? [] : missing.flatMap(names => { const f = checkValue(theirs, names); return f ? [{ names: BIB_FIELD_ALIASES[f.name] || [f.name === 'date' ? 'date' : f.name], value: f.value }] : [] })
       if (missing.length) add('look', 'incomplete', { missing: missing.map(names => names.split('|')[0]), ...fields.length && { fix: { path: file.path, key: e.key, fields } } })
     }
-    const own = checkValue(e, 'year'), year = own && /\d{4}/.exec(own.value)?.[0]
+    const own = checkValue(e, 'date') || checkValue(e, 'year'), year = own && /\d{4}/.exec(own.value)?.[0]
     if (year && found?.years.length && !other && /^(article|inproceedings)$/.test(type) && !found.years.includes(year)) {
       const date = theirs && checkValue(theirs, 'year')?.value || found.years[0]
       add('look', 'year', { is: year, year: date.slice(0, 4), fix: { path: file.path, key: e.key, was: own.value, name: date.slice(0, 4), fields: [{ names: [own.name], value: own.name.toLowerCase() === 'year' ? date.slice(0, 4) : date }] } })
@@ -210,7 +212,8 @@ function checkFindings(result, templates = [], facts = {}) { // everything in th
   // Every .bib file that the document names, also when a template or a variable hands it on to bibliography().
   const cited = new Set(files.flatMap(f => nodes.get(f).strings.map(s => bibRef(s.value, f.folder))).filter(path => entries.has(path)))
   const whole = files.some(f => nodes.get(f).full)
-  out.unread = !cited.size && files.some(f => nodes.get(f).calls.some(c => c.name === 'bibliography')) // a list of references from somewhere else: say so instead of an all-clear
+  const named = [...strings].some(s => /\.(?:bib|ya?ml)$/i.test(s)) // a template may offer a list of references that nobody asked for
+  out.unread = !cited.size && files.some(f => nodes.get(f).calls.some(c => CHECK_BIB.test(c.name) && (named || !c.defined))) // a list of references from somewhere else: say so instead of an all-clear
   const printed = [...cited].flatMap(path => (entries.get(path) || []).filter(e => whole || used.has(e.key) || strings.has(e.key)).map(e => ({ file: bibs.get(path), e })))
   out.push(...checkSources(printed, facts))
   if (!whole) for (const path of cited) {
