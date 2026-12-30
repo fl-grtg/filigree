@@ -2,7 +2,10 @@
 
 Backend tests patch deps.* (never main.*) via the `c` fixture.
 """
+import asyncio
 import hashlib
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from conftest import PROD_ROUNDS, login, make_doc, register_user, set_cookie, wait_for
@@ -71,6 +74,11 @@ def test_write_behind_disconnect_flushes(c):
         # Wait for the server to apply the update before disconnecting
         # (else close races the in-flight UPDATE and the room never dirties).
         wait_for(lambda: "-v2" in sync.room_text(did))
+        # The connection is cancelled while its save still waits for a free thread.
+        busy, free = ThreadPoolExecutor(1), threading.Event()
+        c.portal.call(lambda: asyncio.get_running_loop().set_default_executor(busy))
+        busy.submit(free.wait, 30)
+    free.set()
     # Disconnect flushes (last-disconnect rule): DB catches up without flush_all.
     wait_for(lambda: "-v2" in _db_content(did))
 
