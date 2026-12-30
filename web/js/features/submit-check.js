@@ -104,7 +104,54 @@ function checkCompiler(result, byPath) { // errors, fonts and other warnings, PD
   return out
 }
 
-function checkFindings(result, templates = []) { // everything in the texts and from the compiler: [{level, kind, name, hit: {file, from, to}, ...}]
+// What a list of references needs. Only what is a gap for certain: a book needs no pages, a web page often has no author.
+const CHECK_NEEDS = {
+  article: ['author', 'title', 'year', 'journaltitle'], book: ['author|editor', 'title', 'year', 'publisher'],
+  inproceedings: ['author', 'title', 'year', 'booktitle'], incollection: ['author', 'title', 'year', 'booktitle'], inbook: ['author', 'title', 'year', 'booktitle'],
+  online: ['title', 'url', 'urldate'], thesis: ['author', 'title', 'year', 'institution'], phdthesis: ['author', 'title', 'year', 'institution'], mastersthesis: ['author', 'title', 'year', 'institution'],
+  report: ['title', 'year', 'institution'], techreport: ['title', 'year', 'institution'],
+}
+const checkDoi = e => zoteroNormDoi((bibField(e, 'doi')?.value || '').replace(/[\\{}]/g, ''))
+const checkValue = (e, names) => names.split('|').flatMap(n => BIB_FIELD_ALIASES[n] || [n]).map(n => bibField(e, n)).find(f => f?.value.replace(/[{}\s]/g, ''))
+function checkOtherTitle(ours, theirs) { // the DOI of another work, not another spelling of this title
+  const words = s => new Set(srcPlain(s).toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [])
+  const a = words(ours), b = words(theirs)
+  return Math.min(a.size, b.size) > 1 && [...a].filter(w => b.has(w)).length < 0.3 * Math.min(a.size, b.size)
+}
+function checkSources(printed, facts) { // printed: [{ file, e }] of the entries in the list of references. facts: { DOI: what Crossref says }
+  const out = [], works = []
+  for (const { file, e } of printed) {
+    if (e.invalid) continue
+    const found = facts[checkDoi(e)], theirs = found && parseBib(found.biblatex)[0], title = bibField(e, 'title')?.value || ''
+    const add = (level, kind, more) => out.push({ level, kind, name: srcPlain(title) || '@' + e.key, hit: { file, from: e.keyFrom, to: e.keyTo, name: e.key }, ...more })
+    const other = !!found && checkOtherTitle(title, found.title), type = bibCanonicalType(e.type), web = type === 'misc' && checkValue(e, 'url') && !checkDoi(e) && !checkValue(e, 'eprint')
+    if (found?.retracted && !other) add('look', 'retracted')
+    if (other) add('look', 'otherdoi', { title: found.title })
+    if (!checkValue(e, 'crossref') && !checkValue(e, 'xdata')) {
+      const missing = (web ? CHECK_NEEDS.online : CHECK_NEEDS[type] || ['title']).filter(names => !checkValue(e, names) && !(names === 'journaltitle' && checkValue(e, 'eprint')))
+      const fields = other || !theirs ? [] : missing.flatMap(names => { const f = checkValue(theirs, names); return f ? [{ names: BIB_FIELD_ALIASES[f.name] || [f.name === 'date' ? 'date' : f.name], value: f.value }] : [] })
+      if (missing.length) add('look', 'incomplete', { missing: missing.map(names => names.split('|')[0]), ...fields.length && { fix: { path: file.path, key: e.key, fields } } })
+    }
+    const own = checkValue(e, 'year'), year = own && /\d{4}/.exec(own.value)?.[0]
+    if (year && found?.years.length && !other && /^(article|inproceedings)$/.test(type) && !found.years.includes(year)) {
+      const date = theirs && checkValue(theirs, 'year')?.value || found.years[0]
+      add('look', 'year', { is: year, year: date.slice(0, 4), fix: { path: file.path, key: e.key, name: date.slice(0, 4), fields: [{ names: [own.name], value: own.name.toLowerCase() === 'year' ? date.slice(0, 4) : date }] } })
+    }
+    if (found?.published_doi && !other) add('info', 'published', { doi: found.published_doi })
+    const work = citeEntriesOf(file.text.slice(e.from, e.to), file.path)[0], twin = work && works.find(w => citeSameEntry(w, work))
+    if (twin) add('look', 'twin', { a: twin.key, b: e.key })
+    else if (work) works.push(work)
+  }
+  return out
+}
+const CHECK_FIXED = /^(?:error|reference|file|comment|proposal)$/ // these end by being solved, nobody can wish them away
+function checkKey(row) { // the same row after edits elsewhere: no line numbers, but the words it is about
+  if (CHECK_FIXED.test(row.kind)) return ''
+  const { hit } = row, words = !hit || hit.name || row.name ? hit?.name || row.name : hit.file.text.slice(hit.from, hit.to)
+  return [row.kind, row.kind === 'font' || row.kind === 'pdfa' ? '' : hit?.file.path || row.path || '', words].join('|').slice(0, 600)
+}
+
+function checkFindings(result, templates = [], facts = {}) { // everything in the texts and from the compiler: [{level, kind, name, hit: {file, from, to}, ...}]
   const main = { doc_id: '1', path: '', text: result.text, folder: result.entry.split('/').slice(0, -1).join('/') }
   const sources = [main, ...result.texts.map(f => ({ ...f, folder: f.path.split('/').slice(0, -1).join('/') }))]
   for (const file of sources) file.text = file.text.replace(/\r\n?/g, '\n')
@@ -155,6 +202,8 @@ function checkFindings(result, templates = []) { // everything in the texts and 
     if (call === false || /bibliography\((?:[^()]|\([^()]*\))*\bfull\s*:\s*true/.test(f.text)) whole = true // every source is printed, or it is not clear which files are read
     for (const ref of call?.refs || []) cited.add(bibRef(ref, f.folder))
   }
+  const printed = [...cited].flatMap(path => (entries.get(path) || []).filter(e => whole || used.has(e.key) || strings.has(e.key)).map(e => ({ file: bibs.get(path), e })))
+  out.push(...checkSources(printed, facts))
   if (!whole) for (const path of cited) {
     const list = entries.get(path) || [], parents = new Set(list.flatMap(e => ['crossref', 'xdata'].flatMap(k => (bibField(e, k)?.value || '').split(/\s*,\s*/))))
     for (const e of list) if (!used.has(e.key) && !strings.has(e.key) && !parents.has(e.key)) {
@@ -182,7 +231,7 @@ function checkFind(hit, now) { // where the place is by now, -1 when it is gone:
 }
 
 // --- The list. It stays open while the user fixes one row after the other, like the inbox and the comments. ---
-let checkState = null // { doc, rows, notes, failed, clean } of the last check
+let checkState = null // { doc, rows, notes, ignored, failed, complete } of the last check
 let checkBusy = 0, checkSeq = 0, checkAt = '' // checkAt: the row opened last
 const checkMore = new Set() // kinds shown in full
 window.checkAvailable = () => !!docId && !tplName && !openedTrashed && !window.changeSession && !window.suggestionDraft
@@ -196,6 +245,8 @@ window.openSubmitCheck = () => {
 function checkTemplates() { // sentences of our own templates that are still there word for word
   return [...new Set(GALLERY.flatMap(g => String(g.src || '').split('\n')).map(s => s.trim()).filter(s => /^\p{Lu}.*\S \S.*[.…]$/u.test(s)))]
 }
+const checkFieldName = name => ({ author: t('editor.field_author'), title: t('editor.field_title'), year: t('editor.field_year'), journaltitle: t('editor.field_journal'), publisher: t('editor.field_publisher'),
+  booktitle: t('editor.field_booktitle'), url: t('editor.field_url'), urldate: t('editor.field_urldate'), institution: t('editor.field_institution') })[name] || name
 function checkText(row) {
   const v = { name: row.name, dpi: row.dpi }
   return row.kind === 'reference' ? t('check.reference', v)
@@ -209,6 +260,12 @@ function checkText(row) {
     : row.kind === 'caption' ? t('check.caption')
     : row.kind === 'unmentioned' ? t('check.unmentioned', v)
     : row.kind === 'uncited' ? t('check.uncited', v)
+    : row.kind === 'retracted' ? t('check.retracted', v)
+    : row.kind === 'incomplete' ? t('check.incomplete', { ...v, fields: row.missing.map(checkFieldName).join(', ') })
+    : row.kind === 'year' ? t('check.year', { ...v, is: row.is, year: row.year })
+    : row.kind === 'otherdoi' ? t('check.otherDoi', { ...v, title: checkWords(row.title) })
+    : row.kind === 'published' ? t('check.published', { ...v, doi: row.doi })
+    : row.kind === 'twin' ? t('check.twin', { ...v, a: row.a, b: row.b })
     : row.kind === 'comment' ? t('check.comment', v)
     : row.kind === 'proposal' ? t('check.proposal', v) : row.name
 }
@@ -219,7 +276,7 @@ function checkWhere(row) { // file and line, as in the search over the project
 }
 function checkIcon(row) {
   const of = id => $(id)?.querySelector('svg')?.outerHTML || ICO_WARN
-  return ({ reference: navIcons.definition, unmentioned: navIcons.definition, file: navIcons.document, uncited: navIcons.citations, note: ICO_EDIT, filler: ICO_EDIT, heading: ICO_EDIT, proposal: ICO_EDIT,
+  return ({ reference: navIcons.definition, unmentioned: navIcons.definition, file: navIcons.document, uncited: navIcons.citations, retracted: navIcons.citations, incomplete: navIcons.citations, year: navIcons.citations, otherdoi: navIcons.citations, published: navIcons.citations, twin: navIcons.citations, note: ICO_EDIT, filler: ICO_EDIT, heading: ICO_EDIT, proposal: ICO_EDIT,
     comment: ICO_COMMENT, font: of('fontBtn'), picture: of('imgBtn'), caption: of('imgBtn'), pdfa: of('exportBtn') })[row.kind] || ICO_WARN
 }
 async function checkOpenTalk(paths) { // open comments on this document and its files, and proposals
@@ -262,12 +319,22 @@ async function runSubmitCheck() {
     if (result.failed) result.errors = checkOwnErrors().map(d => ({ ...d, file: d.file || (d.line ? result.entry : '') }))
     const talk = await checkOpenTalk(new Set(result.files))
     if (!current()) return
-    const rows = [...checkFindings(result, checkTemplates()), ...talk], notes = []
+    const dois = [...new Set(result.texts.filter(f => /\.bib$/i.test(f.path)).flatMap(f => parseBib(f.text).map(checkDoi)).filter(Boolean))].slice(0, 300)
+    let known = null // Crossref takes a moment: the rest is on the screen meanwhile
+    const find = () => [...checkFindings(result, checkTemplates(), known?.works), ...talk]
+    if (dois.length) {
+      checkState = { doc, rows: find(), notes: [t('check.comparing')], ignored: new Set(result.ignored), complete: false }
+      renderSubmitCheck()
+      known = await api('POST', '/api/cite/check', { dois }).catch(() => null)
+      if (!current()) return
+    }
+    const rows = find(), notes = []
+    if (dois.length && !known?.complete) notes.push(t('check.uncompared'))
     if (result.failed) notes.push(t('check.unchecked'))
     else if (result.errors.length) notes.push(t('check.afterErrors'))
     else if (!result.pictures) notes.push(t('check.uncheckedPictures'))
     if (result.pdfa && !result.pdfa.length) notes.push(t('check.pdfaWorks'))
-    state = { doc, rows, notes, complete: !result.failed && !!result.pictures }
+    state = { doc, rows, notes, ignored: new Set(result.ignored), complete: !result.failed && !!result.pictures }
   } catch (e) { state = { doc, rows: [], notes: [], failed: e.message } }
   finally { if (checkBusy === seq) checkBusy = 0 }
   if (!current()) return
@@ -287,6 +354,30 @@ async function openCheckRow(row) {
   if (at < 0) return toast(t('check.gone'))
   cmJump(at, false, true)
 }
+const checkMayEdit = () => docRole !== 'reviewer' && !docResReadonly
+function checkFix(row) { // { label, run } when one click solves it
+  if (!checkMayEdit()) return null
+  const { fix, hit } = row
+  if (fix) return srcLocked(fix) ? null : { label: fix.name ? t('editor.fixReplace', { name: fix.name }) : t('check.fill'), run: async () => {
+    if (!await flushTab()) throw new Error(t('nav.stale'))
+    for (const f of fix.fields) await api('PUT', srcUrl('fields'), { path: fix.path, key: fix.key, ...f })
+    filesDirty = true; queueRender(); queueSources(0)
+  } }
+  const font = row.kind === 'font' && hit?.quoted && typstClosest(row.name, availableFonts().map(f => f.family), 3)
+  return font ? { label: t('editor.fixReplace', { name: font }), run: async () => {
+    if (!await switchTab(hit.file.path) || !hit.file.path && !await waitForDocumentText()) return
+    const changes = [], old = `"${hit.quoted}"`, now = getT()
+    for (let i = now.indexOf(old); i >= 0; i = now.indexOf(old, i + old.length)) changes.push({ from: i, to: i + old.length, insert: `"${font}"` })
+    if (!changes.length) return toast(t('check.gone'))
+    cm.dispatch({ changes, userEvent: 'input' })
+  } } : null
+}
+async function ignoreCheckRow(key, on) {
+  const { doc, ignored } = checkState
+  await api('PUT', `/api/docs/${doc}/submit-check/ignored`, { item: key, on })
+  if (on) ignored.add(key); else ignored.delete(key)
+  renderSubmitCheck()
+}
 function renderSubmitCheck() {
   const p = $('checkPop'), scroll = p.querySelector('.checkList')?.scrollTop, state = checkState
   if (p.style.display === 'none') return
@@ -303,13 +394,14 @@ function renderSubmitCheck() {
   if (!state) { say('histEmpty', el('span', 'spin'), t('check.running')); return }
   p.setAttribute('aria-busy', String(!!checkBusy))
   if (state.failed) { say('histEmpty', t('check.failed', { msg: state.failed })); return }
-  if (!state.rows.length) {
+  const left = state.rows.filter(row => !state.ignored.has(checkKey(row))), ignored = state.rows.filter(row => state.ignored.has(checkKey(row))), all = checkMore.has('ignored')
+  if (!left.length && !(all && ignored.length)) {
     const ok = navGlyph(ICO_CHECK)
     say('histEmpty', ok, el('b', null, t('check.clean')), el('span', null, t(state.complete ? 'check.cleanAll' : 'check.cleanText')))
   } else {
     const list = el('div', 'checkList')
     for (const [level, title] of CHECK_LEVELS) {
-      const rows = state.rows.filter(row => row.level === level), kinds = new Map()
+      const rows = left.filter(row => row.level === level), kinds = new Map()
       if (!rows.length) continue
       list.append(el('div', 'inDay', t(title) + ' · ' + rows.length))
       for (const row of rows) kinds.set(row.kind, [...(kinds.get(row.kind) || []), row])
@@ -322,18 +414,40 @@ function renderSubmitCheck() {
         list.append(more)
       }
     }
+    if (all && ignored.length) {
+      list.append(el('div', 'inDay', t('check.ignored') + ' · ' + ignored.length))
+      for (const row of ignored) list.append(checkRow(row, list, true))
+    }
     p.append(list); fadeEdges(list, scroll)
   }
-  if (state.notes.length) p.append(el('div', 'checkNote', state.notes.join(' ')))
+  if (state.notes.length || ignored.length) {
+    const foot = el('div', 'checkNote', state.notes.join(' '))
+    if (ignored.length) {
+      const toggle = el('button', 'checkToggle', t(all ? 'check.hideIgnored' : 'check.showIgnored', { n: ignored.length })); toggle.type = 'button'; toggle.dataset.key = 'ignored'
+      toggle.onclick = e => { e.stopPropagation(); if (!checkMore.delete('ignored')) checkMore.add('ignored'); renderSubmitCheck() }
+      foot.append(toggle)
+    }
+    p.append(foot)
+  }
   if (focused) [...p.querySelectorAll('[data-key]')].find(x => x.dataset.key === focused)?.focus({ preventScroll: true })
 }
-function checkRow(row, list) {
-  const key = [row.kind, row.name, row.key || checkWhere(row)].join('|'), node = el('div', 'inItem ' + row.level + (key === checkAt ? ' selected' : ''))
+function checkRow(row, list, ignored = false) {
+  const key = [row.kind, row.name, row.key || checkWhere(row)].join('|'), node = el('div', 'inItem ' + row.level + (key === checkAt ? ' selected' : '') + (ignored ? ' ignored' : ''))
   const icon = el('span', 'av'), tx = el('span', 'tx'), sub = el('span', 'sub'), text = checkText(row)
   icon.innerHTML = checkIcon(row); icon.setAttribute('aria-hidden', 'true')
   sub.append(el('span', null, checkWhere(row)))
   tx.append(el('span', 'ln', text)); if (sub.textContent) tx.append(sub)
   node.append(icon, tx); node.title = [text, sub.textContent].filter(Boolean).join('\n'); node.dataset.key = key
+  const busy = (button, run) => { button.type = 'button'; button.onclick = async e => { e.stopPropagation(); button.disabled = true; try { await run() } catch (x) { button.disabled = false; toast(x.message) } } }
+  const fix = !ignored && checkFix(row), item = checkMayEdit() && checkKey(row)
+  if (fix) {
+    const b = el('button', 'btn checkFix', fix.label)
+    busy(b, async () => { await fix.run(); await runSubmitCheck() }); tx.append(b)
+  }
+  if (item) {
+    const b = icoBtn('inDismiss', ignored ? ICO_RESET : ICO_X); b.title = t(ignored ? 'check.restore' : 'check.ignore'); b.setAttribute('aria-label', b.title)
+    busy(b, () => ignoreCheckRow(item, !ignored)); node.append(b)
+  }
   if (!row.open && !row.hit && !row.path) { node.classList.add('still'); return node } // a package: nowhere to go
   const open = () => {
     checkAt = key

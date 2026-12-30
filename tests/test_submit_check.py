@@ -110,3 +110,24 @@ def test_compiler_service_knows_the_check():
     from backend import compiler
     assert compiler.OPERATIONS["submit_check"] is submit_check.check
     assert render._entry([("a/__doc__.typ", b"")]) == "a/__doc__.typ"
+
+
+def test_ignored_rows_belong_to_the_document_and_its_authors(c, monkeypatch):
+    monkeypatch.setattr(submit_check, "run", lambda *_: {"errors": [], "warnings": [], "pdfa": [], "pictures": []})
+    register_user(c, "alice")
+    did = make_doc(c, "Thesis", content="Hi")
+    other = make_doc(c, "Other", content="Hi")
+    register_user(c, "bob")
+    url = f"/api/docs/{did}/submit-check"
+    assert c.put(url + "/ignored", json={"item": "note||TODO", "on": True}).status_code in (403, 404)
+    login(c, "alice")
+    assert c.post(f"/api/projects/{project_of(c, did)}/members", json={"username": "bob", "role": "reviewer"}).status_code == 200
+    for _ in range(2):  # a second click changes nothing
+        assert c.put(url + "/ignored", json={"item": "note||TODO", "on": True}).status_code == 200
+    login(c, "bob")
+    assert c.post(url).json()["ignored"] == ["note||TODO"]
+    assert c.put(url + "/ignored", json={"item": "note||TODO", "on": False}).status_code == 403
+    login(c, "alice")
+    assert c.post(f"/api/docs/{other}/submit-check").json()["ignored"] == []
+    assert c.put(url + "/ignored", json={"item": "note||TODO", "on": False}).status_code == 200
+    assert c.post(url).json()["ignored"] == []

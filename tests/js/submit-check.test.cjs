@@ -8,9 +8,11 @@ async function context() {
   const { typstParser } = await import('../../vendor-cm.js')
   const files = read('80-files-images.js'), editors = read('features/file-editors.js'), check = read('features/submit-check.js')
   const part = (text, from, to) => text.slice(text.indexOf(from), text.indexOf(to))
-  const ctx = vm.createContext({ typstParser, docFolder: '', srcPlain: s => s.replace(/[{}]/g, ''), bibOpenAt: () => 0 })
+  const ctx = vm.createContext({ typstParser, docFolder: '', srcPlain: s => String(s || '').replace(/[{}]/g, ''), bibOpenAt: () => 0 })
+  const zotero = read('features/zotero.js'), cite = read('features/cite-lookup.js')
   vm.runInContext(read('features/typst-index.js') + part(files, 'const bibRef =', 'function bibReadSource') + part(editors, 'function parseBib(', 'function bibField(') +
-    part(editors, 'function bibField(', 'function bibResolveName(') + check.slice(0, check.indexOf('// --- The list.')), ctx)
+    part(editors, 'function bibField(', 'function bibResolveName(') +
+    part(zotero, 'const zoteroNormDoi', 'function collectLocalCiteEntries') + part(cite, 'const citeArxiv', 'async function citeProjectTexts') + check.slice(0, check.indexOf('// --- The list.')), ctx)
   return ctx
 }
 const result = (text, more = {}) => ({ errors: [], warnings: [], pdfa: [], pictures: [], entry: '__doc__.typ', text, texts: [], files: [], ...more })
@@ -19,7 +21,7 @@ const only = (rows, kind) => Array.from(rows).filter(r => r.kind === kind)
 
 test('a finished document has no findings, whatever its style', async () => {
   const c = await context()
-  const bib = { path: 'refs.bib', text: '@book{a, title = {One}, crossref = {p}}\n@proceedings{p, title = {Parent}}\n@book{b, title={Two}}' }
+  const bib = { path: 'refs.bib', text: '@book{a, title = {One}, crossref = {p}}\n@proceedings{p, title = {Parent}}\n@misc{b, title={Two}}' }
   const text = `#import "lib.typ": note
 = Introduction <intro>
 As @a and #cite(<b>) say, see @fig and @intro. \`TODO in code\`
@@ -70,7 +72,7 @@ test('one error that stops Typst does not hide the other missing files and refer
 
 test('sources that nobody cites, over several .bib files', async () => {
   const c = await context()
-  const texts = [{ path: 'a.bib', text: '@book{one, title={{One}}}\n@book{two, title={Two}}' }, { path: 'refs/b.bib', text: '@book{three}\n@book{four, title={Four}}' },
+  const texts = [{ path: 'a.bib', text: '@misc{one, title={{One}}}\n@misc{two, title={Two}}' }, { path: 'refs/b.bib', text: '@misc{three, title={Three}}\n@misc{four, title={Four}}' },
     { path: 'other.bib', text: '@book{unread, title={Of another document}}' }, { path: 'part.typ', text: 'See @three.' }]
   const run = more => c.checkFindings(result('@one\n#include "part.typ"\n' + more, { texts }))
   const rows = run('#bibliography(("a.bib", "refs/b.bib"))')
@@ -101,4 +103,54 @@ test('a place is found again after edits around it', async () => {
   assert.equal(find('New line\n' + file.text), '@lost there')
   assert.equal(find('One\nSee also @lost there'), '@lost there') // the line itself changed
   assert.equal(find('One\nAll fixed'), -1)
+})
+
+const bibOf = (c, text, facts, main = '') => c.checkFindings(result((main || [...text.matchAll(/@\w+\{(\w+)/g)].map(m => '@' + m[1]).join(' ')) + '\n#bibliography("r.bib")', { texts: [{ path: 'r.bib', text }] }), [], facts)
+const crossref = (biblatex, more = {}) => ({ title: /title = \{([^}]*)/.exec(biblatex)[1], biblatex, years: ['2015'], retracted: false, published_doi: '', ...more })
+
+test('printed sources with gaps, and only gaps that count', async () => {
+  const c = await context()
+  const whole = `@article{a, author={A, B}, title={One}, date={2015}, journal={J}}
+@article{b, author={A, B}, title={Preprint}, year=2015, eprint={1706.03762}}
+@book{d, editor={A, B}, title={Two}, year={2015}, publisher={P}}
+@online{e, title={Page}, url={https://x.org}, urldate={2026-01-01}}
+@mastersthesis{f, author={A, B}, title={T}, year={2015}, school={S}}
+@inbook{g, title={Chapter}, crossref={d}}
+@misc{h, title={Talk}}`
+  assert.deepEqual(short(bibOf(c, whole)), [])
+  const rows = bibOf(c, '@article{a, title={One}, year={}}\n@misc{b, title={Page}, url={https://x.org}}\n@book{unused, title={Gone}}', {}, '@a @b')
+  assert.deepEqual(only(rows, 'incomplete').map(r => [r.name, ...r.missing]), [['One', 'author', 'year', 'journaltitle'], ['Page', 'urldate']])
+  assert.equal(rows.some(r => r.fix), false)
+})
+
+test('Crossref fills gaps and knows wrong years, retracted works and wrong DOIs', async () => {
+  const c = await context()
+  const known = '@article{x,\n  title = {Deep learning},\n  author = {LeCun, Yann},\n  date = {2015-05-28},\n  journaltitle = {Nature},\n  doi = {10.1/a_b},\n}'
+  const one = (entry, more) => bibOf(c, entry, { '10.1/a_b': crossref(known, more) })
+  const gap = only(one('@article{a, title={Deep Learning}, date={2015}, doi={https://doi.org/10.1/A\\_B}}'), 'incomplete')[0]
+  assert.deepEqual(JSON.parse(JSON.stringify(gap.fix)), { path: 'r.bib', key: 'a', fields: [{ names: ['author'], value: 'LeCun, Yann' }, { names: ['journaltitle', 'journal'], value: 'Nature' }] })
+  const full = year => `@article{a, author={LeCun, Yann}, title={Deep learning}, ${year}, journal={Nature}, doi={10.1/a_b}}`
+  assert.deepEqual(short(one(full('year={2015}'))), [])
+  const wrong = one(full('year=2016'))
+  assert.deepEqual(short(wrong), ['look year Deep learning'])
+  assert.deepEqual(JSON.parse(JSON.stringify(wrong[0].fix.fields)), [{ names: ['year'], value: '2015' }])
+  assert.equal(one(full('date={2016-01}'))[0].fix.fields[0].value, '2015-05-28')
+  assert.deepEqual(short(one(full('year={2015}'), { retracted: true, published_doi: '10.1/new' })), ['info published Deep learning', 'look retracted Deep learning'])
+  assert.deepEqual(short(one('@article{a, author={A, B}, title={Rain gardens in dense cities}, year={1999}, journal={J}, doi={10.1/a_b}}')), ['look otherdoi Rain gardens in dense cities']) // nothing else follows from the wrong work
+})
+
+test('one work under two keys, only when both are printed', async () => {
+  const c = await context()
+  const text = '@misc{a, title={One}, doi={10.1/x}}\n@misc{b, title={One again}, doi={https://doi.org/10.1/X}}'
+  assert.deepEqual(only(bibOf(c, text), 'twin').map(r => [r.a, r.b]), [['a', 'b']])
+  assert.deepEqual(only(bibOf(c, text, {}, '@a'), 'twin'), [])
+})
+
+test('an ignored row is known again after edits elsewhere, and problems cannot be ignored', async () => {
+  const c = await context()
+  const keys = text => Array.from(c.checkFindings(result(text)), r => c.checkKey(r))
+  const text = '// TODO: ask\n#figure(rect())\n#figure(circle(), caption: [B])'
+  assert.deepEqual(keys('New line\n\n' + text), keys(text))
+  assert.equal(new Set(keys(text)).size, 2)
+  assert.deepEqual(['error', 'reference', 'file', 'comment', 'proposal'].map(kind => c.checkKey({ kind, name: 'x' })), ['', '', '', '', ''])
 })

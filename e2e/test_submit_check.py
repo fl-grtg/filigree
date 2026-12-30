@@ -1,19 +1,26 @@
 """Check before submitting: the list of what is still wrong, with a jump to every place."""
 import re
 
-from helpers import doc_project, put_file, put_source, register_api, wait_doc_sync
+import pytest
+from helpers import cite_server, doc_project, file_text, put_file, put_source, register_api, wait_doc_sync
 from playwright.sync_api import expect
 
 MAIN = '= Report\nAs @one says, see @lost.\n#include "parts/end.typ"\n#bibliography("refs.bib")'
 PART = "== End\nTODO: write the end"
-BIB = "@book{one, title={First}}\n@book{two, title={Second}}"
+BIB = "@misc{one, title={First}}\n@misc{two, title={Second}}"
 
 
-def _project(page, user, main=MAIN):
+@pytest.fixture(scope="module")
+def cite_url(tmp_path_factory):
+    with cite_server(tmp_path_factory.mktemp("e2e-check-data")) as url:
+        yield url
+
+
+def _project(page, user, main=MAIN, bib=BIB):
     register_api(page, user)
     did = page.request.post("/api/docs/create", data={"title": "Report", "content": main}).json()["id"]
     pid = doc_project(page.request, did)
-    for path, text in (("parts/end.typ", PART), ("refs.bib", BIB)):
+    for path, text in (("parts/end.typ", PART), ("refs.bib", bib)):
         assert put_file(page.request, pid, path, text).ok
     page.goto("/")
     page.locator(".wDocTile", has_text="Report").click()
@@ -63,3 +70,37 @@ def test_phone_reaches_the_check_and_sees_the_place(browser, base_url):
         _rows(page).nth(1).tap()
         expect(page.locator("#checkPop")).to_be_hidden()  # the sheet would cover the text
         expect(page.locator("#cm .cm-line", has_text="TODO: write the end")).to_be_in_viewport()
+
+
+def test_sources_are_completed_and_rows_ignored(browser, cite_url):
+    with browser.new_context(base_url=cite_url, locale="en-US") as context:
+        page = context.new_page()
+        bib = "@article{one, title={Deep learning}, year={2016}, doi={10.1038/nature14539}}"
+        _project(page, "e2e_check_sources", '#set text(font: "Libertinus Seriff")\n@one\n#include "parts/end.typ"\n#bibliography("refs.bib")', bib)
+        page.click("#exportBtn")
+        page.get_by_role("menuitem", name="Check before submitting").click()
+        font, note = "The font Libertinus Seriff is not available, so another one is used", "Leftover note: TODO: write the end"
+        gaps, year = "Deep learning lacks: Author(s), Journal", "Deep learning: the year is 2016, but Crossref has 2015"
+        expect(_rows(page)).to_have_text([font, note, gaps, year])
+
+        row = lambda text: page.locator("#checkPop .inItem", has_text=text)  # noqa: E731
+        row("lacks").get_by_role("button", name="Fill in").click()
+        expect(_rows(page)).to_have_text([font, note, year])
+        row("the year is").get_by_role("button", name="Replace with 2015").click()
+        expect(_rows(page)).to_have_text([font, note])
+        pid = page.evaluate("() => fetch('/api/docs').then(r => r.json()).then(d => d.own.find(x => x.title === 'Report').project_id)")
+        saved = file_text(page.request, pid, "refs.bib")
+        assert "LeCun, Yann" in saved and "Nature" in saved and "2016" not in saved
+
+        row("The font").get_by_role("button", name="Replace with Libertinus Serif").click()
+        expect(_rows(page)).to_have_text([note])
+        expect(page.locator("#cm .cm-line").first).to_have_text('#set text(font: "Libertinus Serif")')
+
+        row("Leftover").hover()
+        row("Leftover").get_by_role("button", name="Ignore").click()
+        expect(page.locator("#checkPop .histEmpty")).to_contain_text("Nothing found")
+        page.locator("#checkPop").get_by_role("button", name="Check again").click()
+        page.locator("#checkPop").get_by_role("button", name="Show 1 ignored").click()
+        row("Leftover").hover()
+        row("Leftover").get_by_role("button", name="Show again").click()
+        expect(page.locator("#checkPop .inDay")).to_have_text(["Worth a look · 1"])

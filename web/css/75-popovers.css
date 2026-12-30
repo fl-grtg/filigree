@@ -955,3 +955,8 @@ body:has(:is(.chgOverlay, .paperFind)) #menu { z-index: calc(var(--z-modal) + 1)
 #checkPop .histEmpty:has(b) { display: grid; justify-items: center; gap: 4px; padding: 16px 20px; text-align: center; line-height: 1.45; }
 #checkPop .histEmpty:has(b) b { color: var(--text); font-size: 13px; }
 #checkPop .histEmpty:has(b) .navIcon { color: var(--addition); }
+#checkPop .checkFix { align-self: flex-start; min-height: 26px; margin-top: 4px; padding: 3px 9px; font-size: 12px; }
+#checkPop .checkToggle { display: block; padding: 0; border: 0; background: none; color: var(--sub); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+#checkPop .checkToggle:hover { color: var(--text); }
+#checkPop .inItem.ignored :is(.ln, .av) { color: var(--sub); }
+@media (hover: none) { #checkPop .inDismiss { grid-row: 1; } } /* no time beside it, as in the inbox */

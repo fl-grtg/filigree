@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field, model_validator
 
 from backend import deps
-from backend.services import cite_lookup, cite_project, paper_search
+from backend.services import cite_check, cite_lookup, cite_project, paper_search
 from backend.services import zotero as zotero_svc
 
 router = APIRouter()
@@ -35,6 +35,16 @@ class CiteReq(BaseModel):
 async def lookup(req: Request, q: str = Query(min_length=1, max_length=500), user: str = Depends(deps.me)) -> dict:
     deps.limited(req, "cite", user)
     return await cite_lookup.lookup(q)
+
+
+class Dois(BaseModel):
+    dois: list[str] = Field(max_length=cite_check.MAX_DOIS)
+
+
+@router.post("/api/cite/check")
+async def check(b: Dois, req: Request, user: str = Depends(deps.me)) -> dict:
+    deps.limited(req, "cite", user)
+    return await cite_check.check(b.dois)
 
 
 @router.get("/api/papers/search")

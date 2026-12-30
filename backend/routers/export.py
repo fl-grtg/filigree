@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
 
 from backend import config, db, deps
 from backend.constants import EXPORT_MAX, UPLOAD_MAX
@@ -22,6 +23,8 @@ from backend.services.locks import _export_lock
 log = logging.getLogger("typst.main")
 
 router = APIRouter()
+
+MAX_IGNORED = 1000  # rows of the check before submitting, per document
 
 
 def zip_name(s: str) -> str:
@@ -199,9 +202,37 @@ def submit_check_doc(doc_id: str, req: Request, user: str = Depends(deps.me)) ->
             result = {"errors": [], "warnings": [], "pdfa": None, "pictures": None, "failed": str(e.detail)}
     finally:
         lock.release()
+    con = db.connect()
+    try:
+        ignored = [r["item"] for r in con.execute("SELECT item FROM check_ignored WHERE doc_id=?", (doc_id,))]
+    finally:
+        con.close()
     texts = [{"path": name, "text": data.decode("utf-8", "replace")} for name, data in files
              if name != entry and name.lower().endswith((".typ", ".bib"))]
-    return {**result, "entry": entry, "text": main_text, "texts": texts, "files": [name for name, _ in files if name != entry]}
+    return {**result, "entry": entry, "text": main_text, "texts": texts, "files": [name for name, _ in files if name != entry], "ignored": ignored}
+
+
+class Ignored(BaseModel):
+    item: str = Field(min_length=1, max_length=600)
+    on: bool
+
+
+@router.put("/api/docs/{doc_id}/submit-check/ignored")
+def ignore_check_row(doc_id: str, b: Ignored, req: Request, user: str = Depends(deps.me)) -> dict:
+    """Leave a row out of the check, or show it again. For everybody who opens the document, so only its authors decide."""
+    deps.limited(req, "comments")
+    deps.check_doc_id(doc_id)
+    deps.need_edit(user, doc_id)
+    with db.tx() as con:
+        if deps._tx_role(con, user, doc_id) not in ("owner", "editor"):
+            raise HTTPException(403, "Reviewer can only comment")
+        if not b.on:
+            con.execute("DELETE FROM check_ignored WHERE doc_id=? AND item=?", (doc_id, b.item))
+        elif con.execute("SELECT COUNT(*) FROM check_ignored WHERE doc_id=?", (doc_id,)).fetchone()[0] >= MAX_IGNORED:
+            raise HTTPException(409, "Too many ignored rows")
+        else:
+            con.execute("INSERT OR IGNORE INTO check_ignored(doc_id, item) VALUES(?,?)", (doc_id, b.item))
+    return {"ok": True}
 
 
 @router.post("/api/docs/{doc_id}/export")

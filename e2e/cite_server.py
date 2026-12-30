@@ -39,6 +39,8 @@ async def fetch(url: str, accept: str) -> tuple[int, httpx.Headers, bytes]:
     if "api.openalex.org/works/" in url:
         paper = next((p for p in PAPERS if p["id"].rsplit("/", 1)[1] + "?" in url or p["doi"] and "10.1038%2Fnature14539" in url), None)
         return (200 if paper else 404), httpx.Headers(), json.dumps(paper).encode()
+    if "api.crossref.org/works?filter=doi:" in url:
+        return 200, httpx.Headers(), json.dumps({"message": {"items": [ARTICLE["message"]] if "10.1038%2Fnature14539" in url else []}}).encode()
     known = "10.1038%2Fnature14539" in url
     return (200 if known else 404), httpx.Headers(), json.dumps(ARTICLE).encode() if known else b""
 

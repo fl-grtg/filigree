@@ -216,8 +216,12 @@ It is not printed. With these packages, the animation steps of a slide count as 
 **Export → Check before submitting** (also in the **File** menu and in quick search) lists what is still wrong with the open document and the files it includes. Click a row to go to the place. On a computer the list stays open while you work, and the arrow at the top checks again. The check changes nothing and runs only when you ask for it, so reviewers can use it too.
 
 - **Must fix:** errors, references and citations that lead nowhere, missing files, `#todo` notes (also the yellow marks of the LaTeX import), placeholder text such as "Text here …" or `#lorem`, and headings without text.
-- **Worth a look:** fonts the server does not have, pictures with less than 150 dpi at their printed size, the reason why a PDF/A export is not possible, other warnings of Typst, `TODO` or `FIXME` in the text or in comments, open comments and open proposals.
-- **For your information:** sources in your `.bib` files that are never cited, figures without a caption when others have one, and labelled figures and tables the text never refers to.
+- **Worth a look:** fonts the server does not have, pictures with less than 150 dpi at their printed size, the reason why a PDF/A export is not possible, other warnings of Typst, `TODO` or `FIXME` in the text or in comments, open comments and open proposals. Of the sources in your list of references: retracted papers, missing details (for example the publisher of a book or the access date of a web page), a year that differs from Crossref, a DOI that belongs to another work, and one work listed under two keys.
+- **For your information:** sources in your `.bib` files that are never cited, figures without a caption when others have one, labelled figures and tables the text never refers to, and preprints that have been published since.
+
+Some rows have a button that solves them: it replaces a font by the closest one available, or fills in missing details of a source. **×** leaves a row out of the list for everybody who opens the document, and **Show ignored** at the bottom brings it back. Errors, broken references, missing files, comments and proposals cannot be ignored. Reviewers can run the check but not ignore or fix rows.
+
+To compare your sources, the server sends their DOIs, and nothing else, to Crossref. Sources without a DOI are only checked for missing details, in `.bib` files.
 
 Pictures and PDF/A can only be checked once the document has no errors. Vector pictures (SVG, PDF) are always sharp and not listed. While a proposal is open, the check is not available, because it looks at the accepted text.
 
