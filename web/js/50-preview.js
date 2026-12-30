@@ -887,7 +887,6 @@ async function renderNow(id) {
       if (id !== renderN || window.__pvQueued) return
       publishDiagnostics(e?.diags || wDiags)
       const firstMsg = (errLines[0] && errLines[0].msg || '').split('\n')[0].slice(0, 200)
-      const lined = errLines.some(e => e.line)
       if (!$('preview').querySelector('.pvPage[data-done]')) {
         const p = el('p', 'empty') // real message, not generic: package errors live in other files
         p.append(document.createTextNode(firstMsg ? t('preview.couldNotRender', { msg: firstMsg }) : t('preview.couldNotRenderBare')))
@@ -895,9 +894,9 @@ async function renderNow(id) {
         if (pvObs) pvObs.disconnect()
         pvSlots = []; pvPageSize = null; pvShownKey = ''; pvShownDoc = ''
         $('preview').replaceChildren(p); pvReadyDoc = myDoc
-        if (firstMsg) { if (navigator.onLine !== false && id !== pkgAuto) toast(t('preview.typstError', { msg: firstMsg.slice(0, 140) })) } // offline: inline message suffices, no toast spam (worker path)
+        if (firstMsg) { if (id !== pkgAuto) errToast(firstMsg) }
         else if (navigator.onLine !== false) toast(t('preview.loadFailed'), () => render())
-      } else if (errLines.length && !lined && errKey !== lastErrToast && navigator.onLine !== false) { lastErrToast = errKey; toast(t('preview.typstError', { msg: firstMsg.slice(0, 140) })) } // line errors: red marks + badge suffice, no toast per keystroke
+      } else if (errLines.length) errToast(firstMsg)
       lastInfra = !e?.hung && errLines.every(e => e.warn) && !$('preview').querySelector('.pvPage[data-done]') // infra (not content): watchdog retries
     }
   }
@@ -1868,20 +1867,24 @@ async function renderDirect(id, preview) { // fallback: no worker (exotic browse
       if (pvStale(id, myDoc, myTplName) || id < pvMetaGen || id !== renderN || window.__pvQueued) return
       publishDiagnostics(diags)
       const firstMsg = (errLines[0] && errLines[0].msg || '').split('\n')[0].slice(0, 200)
-      const lined = errLines.some(e => e.line)
       if (!$('preview').querySelector('canvas')) {
         const p = el('p', 'empty') // real message, not generic: package errors live in other files
         p.append(document.createTextNode(firstMsg ? t('preview.couldNotRender', { msg: firstMsg }) : t('preview.couldNotRenderBare')))
         const btn = el('button', null, t('preview.tryAgain')); btn.onclick = () => render(); p.appendChild(btn)
         $('preview').replaceChildren(p)
-        if (firstMsg) { if (navigator.onLine !== false && id !== pkgAuto) toast(t('preview.typstError', { msg: firstMsg.slice(0, 140) })) } // offline: inline message suffices, no toast spam
+        if (firstMsg) { if (id !== pkgAuto) errToast(firstMsg) }
         else if (navigator.onLine !== false) toast(t('preview.loadFailed'), () => render())
-      } else if (errLines.length && !lined && errKey !== lastErrToast && navigator.onLine !== false) { lastErrToast = errKey; toast(t('preview.typstError', { msg: firstMsg.slice(0, 140) })) } // line errors: red marks + badge suffice, no toast per keystroke
+      } else if (errLines.length) errToast(firstMsg)
       lastInfra = errLines.every(e => e.warn) && !$('preview').querySelector('canvas') // infra (not content): watchdog retries
     }
   }
 }
 let lastErrToast = '' // same non-line error: toast once, not per render
+function errToast(msg) { // an error with a line has its red mark, the badge and an empty preview's own message; while typing it changes with every letter
+  if (errLines.some(e => e.line) || errKey === lastErrToast || navigator.onLine === false) return
+  lastErrToast = errKey
+  toast(t('preview.typstError', { msg: msg.slice(0, 140) }))
+}
 let errKey = '', errLines = [], cmpDiags = [] // compiler errors: lint renders ranges (F1+F20), badge keeps one row per line
 function keyForPath(path) { // compiler path -> tab key (null: package or unknown file, nowhere to jump)
   const n = String(path || '').replace(/^\//, '')
