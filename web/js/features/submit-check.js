@@ -234,14 +234,18 @@ function checkFind(hit, now) { // where the place is by now, -1 when it is gone:
 let checkState = null // { doc, rows, notes, ignored, failed, complete } of the last check
 let checkBusy = 0, checkSeq = 0, checkAt = '' // checkAt: the row opened last
 const checkMore = new Set() // kinds shown in full
+const checkPicks = new Map() // rows ignored or brought back while a check runs: its answer may be older
 window.checkAvailable = () => !!docId && !tplName && !openedTrashed && !window.changeSession && !window.suggestionDraft
 window.openSubmitCheck = () => {
   if (!window.checkAvailable()) return
   const p = $('checkPop')
   if (p.style.display === 'none') showPop('checkPop')
   pinPop('checkPop')
-  runSubmitCheck()
+  if (checkState?.seen && checkState.seen === checkSeen() && Date.now() - checkState.at < CHECK_FRESH) renderSubmitCheck()
+  else runSubmitCheck()
 }
+const CHECK_FRESH = 300000 // ms. Opened again without a change in between, the list is still true; comments of others may be newer, so not for ever
+const checkSeen = () => filesDirty ? '' : [docId, mainText(), ...lastFiles.map(f => f.path + '@' + (f.path === activeFile && TEXT_EXT.test(f.path) ? getT() : cachedText(f.path) || f.version))].join('\n') // '' = a file has changed
 function checkTemplates() { // sentences of our own templates that are still there word for word
   return [...new Set(GALLERY.flatMap(g => String(g.src || '').split('\n')).map(s => s.trim()).filter(s => /^\p{Lu}.*\S \S.*[.…]$/u.test(s)))]
 }
@@ -302,42 +306,45 @@ function checkOwnErrors() { // a server without a compiler: the errors of the pr
     return { file: key ?? '', line: m && key != null ? +m[1] + 1 : 0, col: m ? +m[2] : 0, message: d.message || '' }
   })
 }
+function checkDois(main, files) { // of the sources that the texts mention
+  const typ = [main, ...files.filter(f => /\.typ$/i.test(f.path)).map(f => f.text)].join('\n'), whole = /\bfull\s*:\s*true/.test(typ)
+  const entries = files.filter(f => /\.bib$/i.test(f.path)).flatMap(f => parseBib(f.text))
+  return [...new Set(entries.filter(e => e.key && (whole || typ.includes(e.key))).map(checkDoi).filter(Boolean))].slice(0, 300)
+}
 async function runSubmitCheck() {
   if (!window.checkAvailable()) return hidePops() // a proposal was opened meanwhile: the check knows the accepted text only
   const doc = docId, seq = ++checkSeq, current = () => seq === checkSeq && doc === docId
   if (checkState?.doc !== doc) { checkState = null; checkAt = ''; checkMore.clear() }
-  checkBusy = seq; renderSubmitCheck()
+  checkBusy = seq; checkPicks.clear(); renderSubmitCheck()
+  const compare = dois => api('POST', '/api/cite/check', { dois }).catch(() => null)
   let state
   try {
     if (!await flushTab()) throw new Error(t('downloads.saveBeforeExport'))
     const synced = await waitForDocumentText()
     if (!current()) return
     if (!synced) throw new Error(t('check.unsynced'))
+    const early = checkDois(mainText(), lastFiles.map(f => ({ path: f.path, text: cachedText(f.path) || '' }))), compared = early.length ? compare(early) : null // while the server compiles
+    const seen = checkSeen()
     let result = await api('POST', `/api/docs/${doc}/submit-check`)
     if (current() && result.text.replace(/\r\n?/g, '\n') !== mainText().replace(/\r\n?/g, '\n')) result = await api('POST', `/api/docs/${doc}/submit-check`) // typed a moment ago: the server has it by now
     if (!current()) return
     if (result.failed) result.errors = checkOwnErrors().map(d => ({ ...d, file: d.file || (d.line ? result.entry : '') }))
     const talk = await checkOpenTalk(new Set(result.files))
     if (!current()) return
-    const dois = [...new Set(result.texts.filter(f => /\.bib$/i.test(f.path)).flatMap(f => parseBib(f.text).map(checkDoi)).filter(Boolean))].slice(0, 300)
-    let known = null // Crossref takes a moment: the rest is on the screen meanwhile
-    const find = () => [...checkFindings(result, checkTemplates(), known?.works), ...talk]
-    if (dois.length) {
-      checkState = { doc, rows: find(), notes: [t('check.comparing')], ignored: new Set(result.ignored), complete: false }
-      renderSubmitCheck()
-      known = await api('POST', '/api/cite/check', { dois }).catch(() => null)
-      if (!current()) return
-    }
-    const rows = find(), notes = []
+    const dois = checkDois(result.text, result.texts), known = !dois.length ? null
+      : await (dois.every(d => early.includes(d)) ? compared : compare(dois))
+    if (!current()) return
+    const rows = [...checkFindings(result, checkTemplates(), known?.works), ...talk], notes = []
     if (dois.length && !known?.complete) notes.push(t('check.uncompared'))
     if (result.failed) notes.push(t('check.unchecked'))
     else if (result.errors.length) notes.push(t('check.afterErrors'))
     else if (!result.pictures) notes.push(t('check.uncheckedPictures'))
     if (result.pdfa && !result.pdfa.length) notes.push(t('check.pdfaWorks'))
-    state = { doc, rows, notes, ignored: new Set(result.ignored), complete: !result.failed && !!result.pictures }
+    state = { doc, rows, notes, at: Date.now(), seen: !result.failed && (!dois.length || known?.complete) ? seen : '', ignored: new Set(result.ignored), complete: !result.failed && !!result.pictures }
   } catch (e) { state = { doc, rows: [], notes: [], failed: e.message } }
   finally { if (checkBusy === seq) checkBusy = 0 }
   if (!current()) return
+  for (const [key, on] of checkPicks) if (on) state.ignored?.add(key); else state.ignored?.delete(key)
   checkState = state
   renderSubmitCheck()
 }
@@ -373,9 +380,13 @@ function checkFix(row) { // { label, run } when one click solves it
   } } : null
 }
 async function ignoreCheckRow(key, on) {
-  const { doc, ignored } = checkState
+  const { doc } = checkState
   await api('PUT', `/api/docs/${doc}/submit-check/ignored`, { item: key, on })
+  checkPicks.set(key, on)
+  if (checkState?.doc !== doc || !checkState.ignored) return
+  const { ignored } = checkState // a check may have finished meanwhile
   if (on) ignored.add(key); else ignored.delete(key)
+  if (on && checkState.rows.every(row => ignored.has(checkKey(row)))) checkMore.delete('ignored') // the last one: end with the result, not with a list of ignored rows
   renderSubmitCheck()
 }
 function renderSubmitCheck() {
@@ -395,10 +406,12 @@ function renderSubmitCheck() {
   p.setAttribute('aria-busy', String(!!checkBusy))
   if (state.failed) { say('histEmpty', t('check.failed', { msg: state.failed })); return }
   const left = state.rows.filter(row => !state.ignored.has(checkKey(row))), ignored = state.rows.filter(row => state.ignored.has(checkKey(row))), all = checkMore.has('ignored')
-  if (!left.length && !(all && ignored.length)) {
+  if (left.length || (all && ignored.length)) pinPop('checkPop'); else delete p.dataset.pinned // nothing to work through any more: a click elsewhere closes it
+  if (!left.length) {
     const ok = navGlyph(ICO_CHECK)
-    say('histEmpty', ok, el('b', null, t('check.clean')), el('span', null, t(state.complete ? 'check.cleanAll' : 'check.cleanText')))
-  } else {
+    say('histEmpty', ok, el('b', null, t(state.complete ? 'check.ready' : 'check.clean')), el('span', null, t(ignored.length ? 'check.restIgnored' : state.complete ? 'check.cleanAll' : 'check.cleanText')))
+  }
+  if (left.length || (all && ignored.length)) {
     const list = el('div', 'checkList')
     for (const [level, title] of CHECK_LEVELS) {
       const rows = left.filter(row => row.level === level), kinds = new Map()

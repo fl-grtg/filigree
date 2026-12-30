@@ -52,9 +52,9 @@ def test_list_stays_open_while_the_problems_are_fixed(page):
     _caret_in(page, "@lost")
     put_source(page, MAIN.replace("@lost", "@two"))
     page.locator("#checkPop").get_by_role("button", name="Check again").click()
-    expect(page.locator("#checkPop .histEmpty")).to_contain_text("Nothing found")
+    expect(page.locator("#checkPop .histEmpty")).to_contain_text("Ready to submit")
     expect(page.locator("#checkPop .checkNote")).to_have_text("The PDF/A export works.")
-    page.keyboard.press("Escape")
+    page.locator("#cm .cm-content").click()  # nothing left to work through: it closes like any menu
     expect(page.locator("#checkPop")).to_be_hidden()
 
 
@@ -98,9 +98,26 @@ def test_sources_are_completed_and_rows_ignored(browser, cite_url):
 
         row("Leftover").hover()
         row("Leftover").get_by_role("button", name="Ignore").click()
-        expect(page.locator("#checkPop .histEmpty")).to_contain_text("Nothing found")
-        page.locator("#checkPop").get_by_role("button", name="Check again").click()
+        done = page.locator("#checkPop .histEmpty")
+        expect(done).to_contain_text("Ready to submit")
+        checks = []
+        page.on("request", lambda r: checks.append(r.url) if r.url.endswith("/submit-check") else None)
+        page.locator("#checkPop").get_by_role("button", name="Close").click()
+        page.click("#exportBtn")
+        page.get_by_role("menuitem", name="Check before submitting").click()
+        expect(done).to_contain_text("Ready to submit")
+        assert not checks  # nothing changed, so opening it again shows the last result
+        held = []
+        page.route("**/api/cite/check", lambda route: held.append(route))  # the check goes on while the row comes back
+        with page.expect_response(lambda r: r.url.endswith("/submit-check")):
+            page.locator("#checkPop").get_by_role("button", name="Check again").click()
         page.locator("#checkPop").get_by_role("button", name="Show 1 ignored").click()
+        expect(done).to_contain_text("Ready to submit")  # stays above the ignored rows
         row("Leftover").hover()
         row("Leftover").get_by_role("button", name="Show again").click()
         expect(page.locator("#checkPop .inDay")).to_have_text(["Worth a look · 1"])
+        assert held
+        for route in held:
+            route.continue_()
+        expect(page.locator("#checkPop[aria-busy=false]")).to_be_visible()
+        expect(page.locator("#checkPop .inDay")).to_have_text(["Worth a look · 1"])  # not undone by the older answer

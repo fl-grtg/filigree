@@ -504,7 +504,7 @@ function scheduleErrTip(line = null) {
     if (errRow?.fixes?.length && !cm.state.readOnly) {
       const bar = el('div', 'errFixes')
       for (const fix of errRow.fixes) {
-        const b = el('button', 'ibtn', fix.name)
+        const b = el('button', 'btn', fix.name)
         b.type = 'button'
         b.onmousedown = e => e.preventDefault()
         b.onclick = () => {

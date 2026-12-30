@@ -1,6 +1,6 @@
 """What Crossref says about sources that are already in a .bib file: retractions, years, titles and fields to fill in.
 
-Many DOIs per request, so that a whole bibliography is one or two questions. Crossref receives nothing but the DOIs.
+A whole bibliography is one or two questions. Crossref receives nothing but the DOIs.
 """
 from __future__ import annotations
 
@@ -15,7 +15,9 @@ from fastapi import HTTPException
 
 from backend.services import cite_entry, cite_lookup
 
-BATCH = 25  # papers of large collaborations are long, and one answer has a size limit
+BATCH = 100  # a search takes Crossref some 5 s, however many DOIs it names
+SINGLE = 12  # up to here, one quick request per DOI is faster than a search
+PAUSE = 0.2  # Crossref allows anonymous clients 5 of them per second
 MAX_DOIS = 300
 CACHE_SECONDS, CACHE_MAX = 3600, 2000
 _SELECT = ("DOI,title,subtitle,issued,posted,published-print,published-online,updated-by,relation,type,container-title,author,editor,publisher,"
@@ -53,7 +55,13 @@ async def check(dois: list[str]) -> dict[str, Any]:
     complete = True
     try:
         async with asyncio.timeout(cite_lookup.DEADLINE):
-            for i in range(0, len(open_), BATCH):
+            for i in range(0, len(open_), 1 if len(open_) <= SINGLE else BATCH):
+                if len(open_) <= SINGLE:
+                    if i:
+                        await asyncio.sleep(PAUSE)
+                    work = await cite_lookup._crossref("/" + quote(open_[i], safe=""))
+                    _cache[open_[i]] = (time.monotonic() + CACHE_SECONDS, await asyncio.to_thread(_facts, work) if work else None)
+                    continue
                 part = open_[i:i + BATCH]
                 query = quote(",".join("doi:" + d for d in part), safe=":,")
                 found = await cite_lookup._crossref(f"?filter={query}&rows={BATCH}&select={_SELECT}")
