@@ -86,7 +86,7 @@
   #find .findRow { gap: 2px; }
   #find .ibtn { width: 24px; }
   #find #fToggle { padding: 0 5px; font-size: 12px; }
-  #find:has(#fQ[aria-invalid="true"]) .findNav button { display: none; }
+  #find:has(#fQ[aria-invalid="true"]) :is(#fPrev, #fNext) { display: none; }
   #fN { font-size: 11px; }
 }
 /* Format button only; format-on-save + spellcheck live in Settings (toolbar stays one line) */

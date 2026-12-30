@@ -1267,7 +1267,7 @@ function syncToPv(force, typing) { // force: explicit navigation (outline/find),
   const at = syncView >= 0 ? syncView : cm.state.selection.main.head
   const { number: line, from } = cm.state.doc.lineAt(Math.max(0, Math.min(cm.state.doc.length, at)))
   // A partial index can match the wrong copy of repeated text, even on a successful hit.
-  syncMiss = !typing && syncView < 0 && pvTextDone.includes(false) && { doc: cm.state.doc, at, index: pvTextDone, force }
+  syncMiss = !typing && syncView < 0 && pvTextDone.includes(false) && { doc: cm.state.doc, at, force }
   syncView = -1
   const sec = pvSecAtLine(line)
   let hit = smHitAt(at, typing)

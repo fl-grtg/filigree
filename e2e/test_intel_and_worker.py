@@ -1,17 +1,17 @@
 """Browser regressions for Typst language intelligence scoping and real worker shadow/cache freshness."""
 import re
 
-from helpers import create_doc, doc_project, put_file, register, type_source, wait_doc_sync
+from helpers import create_doc, doc_project, put_file, register, register_api, type_source, wait_doc_sync
 from playwright.sync_api import expect
 
 
 def _open_project(page, name, main_source, files):
-    register(page, name)
+    register_api(page, name)
     did = page.request.post("/api/docs/create", data={"title": "Main", "content": main_source}).json()["id"]
     pid = doc_project(page.request, did)
     for path, content in files.items():
         assert put_file(page.request, pid, path, content).ok
-    page.reload()
+    page.goto("/")
     page.locator("#nav .fhd.project b", has_text="Main").first.click()
     expect(page.locator("#title")).to_have_text("Main")
     wait_doc_sync(page)
@@ -173,7 +173,7 @@ def test_cached_preview_still_draws_offscreen_pages(page):
 
 
 def test_real_worker_delta_shadow_error_recovery_and_doc_switch(page):
-    register(page, "worker_freshness")
+    register_api(page, "worker_freshness")
     did = page.request.post("/api/docs/create", data={"title": "Main", "content": '#include "part.typ"\n'}).json()["id"]
     pid = doc_project(page.request, did)
     assert put_file(page.request, pid, "part.typ", "= Heading\nAlpha v1 marker\n").ok
@@ -182,7 +182,7 @@ def test_real_worker_delta_shadow_error_recovery_and_doc_switch(page):
         data={"title": "Second", "content": "= Doc Two\nUnique second body\n"},
     ).json()["id"]
     assert did2
-    page.reload()
+    page.goto("/")
     page.locator("#nav .fhd.project b", has_text="Main").first.click()
     page.locator("#wsFiles .doc", has_text="Main").first.click()
     expect(page.locator("#title")).to_have_text("Main")
@@ -197,9 +197,8 @@ def test_real_worker_delta_shadow_error_recovery_and_doc_switch(page):
     type_source(page, "= Heading\nAlpha v2 delta\n")
     page.wait_for_function("() => (window.__pvText && window.__pvText()).includes('Alpha v2 delta')", timeout=30_000)
     # Confirm perf profiler recorded real worker renders and used incremental/delta shadow update
-    perf = page.evaluate("() => window.__pvPerf && ({ summary: window.__pvPerf.summary(), history: window.__pvPerf.history() })")
-    assert perf and perf["summary"]["count"] >= 2
-    assert any(r.get("delta") for r in perf["history"]), f"Expected delta=True in {perf['history']}"
+    page.wait_for_function("() => window.__pvPerf.history().some(r => r.delta)")  # recorded a moment after the text is there
+    assert page.evaluate("() => window.__pvPerf.summary().count") >= 2
 
     # Switch back to main tab, inject a compile error, then recover cleanly
     page.locator("#tabs .tab", has_text="Main").first.click()

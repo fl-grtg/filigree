@@ -1,7 +1,7 @@
 """Settings trigger: rail avatar opens the account menu (Settings + Sign out), and Settings has Sign out."""
 import base64
 
-from helpers import create_doc, open_settings, register, wait_until
+from helpers import create_doc, open_settings, register, settings_loaded, wait_until
 from playwright.sync_api import expect
 
 
@@ -270,6 +270,7 @@ def test_global_search_can_reveal_locally_filtered_shortcuts(page):
 def test_integration_tokens_are_masked_without_login_fields(page):
     register(page, "e2e_token_fields")
     page.evaluate("window.openSettingsCategory('integrations')")
+    settings_loaded(page)
     view = page.locator('#setPop .setView[data-category="integrations"]')
     expect(view.locator("#zoteroApiKey")).to_be_visible()
     expect(view.locator('input[type="password"]')).to_have_count(0)
@@ -325,7 +326,7 @@ def test_settings_data_arriving_late_keeps_an_open_menu(page):
     register(page, "e2e_set_late")
     held = []
     page.route("**/api/sessions", lambda route: held.append(route))
-    pop = open_settings(page)
+    pop = open_settings(page, loaded=False)
     pop.locator('.setNavItem[data-category="editor"]').click()
     pop.locator("#spellSel").click()
     german = page.get_by_role("menuitem", name="German")

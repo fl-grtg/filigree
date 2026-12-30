@@ -104,6 +104,17 @@ test('typing waits for the matching PDF, holds visible lines still and follows a
   await Promise.all([replay, indexingPage])
   timer()
   assert.equal(log.at(-1), 360)
+  c.pvTextDone = [true, false]
+  y = 330
+  c.syncToPv()
+  assert.equal(log.at(-1), 130)
+  y = 560
+  c.requestIdleCallback = run => run()
+  c.window.__pvQueued = true // the same text once more, for example after a new file list: it brings no new index
+  await c.pvTextAll({}, c.renderN, 'd', '')
+  timer()
+  assert.equal(log.at(-1), 360)
+  c.window.__pvQueued = false
   vm.runInContext('followAll = false', c)
   c.pvTextDone[1] = false
   c.syncToPv(true) // comment jump, even with automatic follow off

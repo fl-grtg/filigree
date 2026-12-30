@@ -1,15 +1,6 @@
 """Shared selectors/flows for the browser smoke tests (ids come from web/index.shell.html)."""
-import os
-import socket
-import subprocess
-import sys
 import time
-import urllib.request
-from collections.abc import Iterator
-from contextlib import contextmanager, suppress
-from pathlib import Path
 
-import pytest
 from playwright.sync_api import Locator, Page, expect
 
 # The start of page n is on screen. The paper may begin a little above the pane:
@@ -74,6 +65,12 @@ def _wait_app(page: Page) -> None:
     page.wait_for_function("document.querySelector('#own').childElementCount > 0")
 
 
+def close_window(popup: Page, script: str) -> None:
+    """Run something in a second window that closes it: from a timer, because a window that is gone cannot answer the call."""
+    with popup.expect_event("close"):
+        popup.evaluate("() => { setTimeout(() => { %s }) }" % script)
+
+
 def hover_click(host: Locator, target: Locator) -> None:
     """Click a hover-revealed row action. A sidebar repaint can shift the row out from under the mouse, so hover until it shows."""
     for _ in range(50):
@@ -102,6 +99,17 @@ _CENTER = """([n, fy]) => {
 }"""
 
 
+_DRAG = """(to, from) => {
+  const data = new DataTransfer(), r = to.getBoundingClientRect(), clientX = r.x + r.width / 2, clientY = r.y + r.height / 2
+  const fire = (node, type) => node.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data, clientX, clientY }))
+  const row = from.closest('[draggable=true]')
+  if (!row || !fire(row, 'dragstart')) throw new Error('this cannot be dragged')
+  fire(to, 'dragenter')
+  if (!fire(to, 'dragover')) fire(to, 'drop') // cancelled: the target takes it
+  fire(row, 'dragend')
+}"""
+
+
 def still(page: Page, sel: str = "#preview", n: int = 0, timeout: int = 60_000):
     """Wait until a scroll container held still for one poll; returns the box.
 
@@ -125,6 +133,14 @@ def preview_click(page: Page, n: int, fx: float, fy: float, *, center: bool = Tr
     clicks = page.evaluate("() => window.__pvClicks || 0")
     page.mouse.click(box["x"] + box["width"] * fx, box["y"] + box["height"] * fy)
     page.wait_for_function("n => (window.__pvClicks || 0) > n", arg=clicks)
+
+
+def drag(source, target) -> None:
+    """Drag a sidebar row onto another one with the browser's own drag events.
+
+    Not `drag_to()`: Playwright loses the drag when a busy page fires `dragstart` a moment late, and the row hangs in the air.
+    """
+    target.evaluate(_DRAG, source.element_handle())
 
 
 def full_sidebar(page: Page) -> None:
@@ -170,7 +186,12 @@ def open_project(page: Page, title: str) -> None:
         expect(page.locator("#wsHead .fhd.project")).to_contain_text(title)  # opening ends by switching the sidebar
 
 
-def open_settings(page: Page):
+def settings_loaded(page: Page) -> None:
+    """The dialog draws itself anew when sessions, API keys and Zotero status arrive: a value read before that can come from a removed element."""
+    page.wait_for_function("window.__setIdle()")
+
+
+def open_settings(page: Page, *, loaded: bool = True):
     """Open the Settings dialog via the rail account menu on desktop (or the drawer user box on mobile)."""
     if page.locator("#railAv").is_visible():
         page.click("#railAv")
@@ -179,6 +200,8 @@ def open_settings(page: Page):
         page.click("#who")
     pop = page.locator("#setPop")
     expect(pop).to_be_visible()
+    if loaded:
+        settings_loaded(page)
     return pop
 
 
@@ -256,30 +279,3 @@ def file_text(request, project: str, path: str) -> str:
 
 def doc_project(request, doc_id: str) -> str:
     return request.get(f"/api/docs/{doc_id}").json()["project_id"]
-
-
-@contextmanager
-def cite_server(data: Path) -> Iterator[str]:
-    """A server of its own for a test module: catalogue requests start on the server, and tests must not reach the real ones."""
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
-    env = {**os.environ, "DATA_DIR": str(data), "REGISTRATION": "open", "RATE_REGISTER_PER_HOUR": "1000", "RATE_CITE_PER_MIN": "1000"}
-    url = f"http://127.0.0.1:{port}"
-    with open(data / "server.log", "wb") as log:
-        proc = subprocess.Popen([sys.executable, str(Path(__file__).with_name("cite_server.py")), str(port), "stress" if os.environ.get("E2E_STRESS") == "1" else ""],
-                                cwd=Path(__file__).resolve().parents[1], env=env, stdout=log, stderr=subprocess.STDOUT)
-        try:
-            deadline = time.monotonic() + 60
-            while True:
-                try:
-                    urllib.request.urlopen(url + "/healthz", timeout=1).close()
-                    break
-                except OSError:
-                    assert time.monotonic() < deadline, (data / "server.log").read_text(errors="replace")[-2000:]
-                    with suppress(subprocess.TimeoutExpired):  # try again, or stop at once when the server gave up
-                        pytest.fail(f"server exited with {proc.wait(0.2)}: " + (data / "server.log").read_text(errors="replace")[-2000:])
-            yield url
-        finally:
-            proc.terminate()
-            proc.wait(timeout=10)

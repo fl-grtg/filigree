@@ -49,7 +49,7 @@ def _alive(pid: int) -> bool:
     try:
         with open(f"/proc/{pid}/stat") as f:
             return f.read().rsplit(")", 1)[1].split()[0] != "Z"  # a zombie waits for init, it does not run
-    except FileNotFoundError:
+    except (FileNotFoundError, ProcessLookupError):  # gone before or while it is read
         return False
 
 
@@ -58,11 +58,14 @@ def test_timeout_stops_the_program_and_its_children(fake, tmp_path):
          "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
          "open('child.tmp','w').write(str(p.pid)); import os; os.replace('child.tmp','child.txt')\n"
          "time.sleep(60)")
-    started = time.monotonic()
-    assert failure(lambda: pandoc.run([], tmp_path, timeout=3)) == (422, "conversion_timeout")
-    assert time.monotonic() - started < 30
+    for timeout in (1, 5, 25):  # until the program got as far as starting its child
+        started = time.monotonic()
+        assert failure(lambda timeout=timeout: pandoc.run([], tmp_path, timeout=timeout)) == (422, "conversion_timeout")
+        assert time.monotonic() - started < 55
+        if (tmp_path / "child.txt").exists():
+            break
     child = int((tmp_path / "child.txt").read_text())
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 30
     while _alive(child) and time.monotonic() < deadline:
         time.sleep(0.05)
     assert not _alive(child)

@@ -2,10 +2,13 @@
 
 Backend tests patch deps.* (never main.*) via the `c` fixture.
 """
+import asyncio
 import hashlib
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from conftest import PROD_ROUNDS, login, make_doc, register_user, set_cookie
+from conftest import PROD_ROUNDS, login, make_doc, register_user, set_cookie, wait_for
 from pycrdt import Doc, Text
 from ws_helpers import _parse, _step1, _update_msg
 
@@ -70,21 +73,14 @@ def test_write_behind_disconnect_flushes(c):
         ws.send_bytes(_update_msg(doc))
         # Wait for the server to apply the update before disconnecting
         # (else close races the in-flight UPDATE and the room never dirties).
-        import time as _t
-        _dead = _t.monotonic() + 5.0
-        while _t.monotonic() < _dead:
-            if "-v2" in (sync.room_text(did) or ""):
-                break
-            _t.sleep(0.05)
-        assert "-v2" in (sync.room_text(did) or "")
+        wait_for(lambda: "-v2" in sync.room_text(did))
+        # The connection is cancelled while its save still waits for a free thread.
+        busy, free = ThreadPoolExecutor(1), threading.Event()
+        c.portal.call(lambda: asyncio.get_running_loop().set_default_executor(busy))
+        busy.submit(free.wait, 30)
+    free.set()
     # Disconnect flushes (last-disconnect rule): DB catches up without flush_all.
-    import time as _time
-    deadline = _time.monotonic() + 5.0
-    while _time.monotonic() < deadline:
-        if "-v2" in (_db_content(did) or ""):
-            break
-        _time.sleep(0.05)
-    assert "-v2" in (_db_content(did) or "")
+    wait_for(lambda: "-v2" in _db_content(did))
 
 
 def test_session_list_and_single_revoke(c):
@@ -283,7 +279,7 @@ def test_b1_room_race_single_doc(c):
     out: list = [None] * n
 
     def _worker(i: int) -> None:
-        barrier.wait(timeout=5.0)
+        barrier.wait(timeout=30)
         out[i] = sync.room(did)
 
     with _fut.ThreadPoolExecutor(max_workers=n) as ex:

@@ -44,9 +44,11 @@ aside .srcRow .renameInput { height: 22px; min-height: 22px; margin: -2px 0; lin
 .srcActs { position: absolute; top: 3px; right: 4px; display: flex; gap: 1px; opacity: 0; }
 .srcRow.folds .srcActs { right: 26px; }
 :is(.srcRow, .srcSubRow):is(:hover, :focus-visible, :has(:focus-visible), :has([aria-expanded="true"])) .srcActs { opacity: 1; }
-:is(.srcRow, .srcSubRow):is(:hover, :focus-visible, :has(:focus-visible), :has([aria-expanded="true"])) small { visibility: hidden; }
+:is(.srcRow, .srcSubRow):is(:hover, :focus-visible, :has(:focus-visible), :has([aria-expanded="true"])) { --meta: hidden; }
+:is(.srcRow, .srcSubRow) small { visibility: var(--meta, inherit); }
 .srcRow:is(:hover, :focus-visible, :has(:focus-visible), :has([aria-expanded="true"])) .srcTop { padding-right: 50px; }
-.srcMarkRow:is(:hover, :focus-visible, :has(:focus-visible), :has([aria-expanded="true"])) small { min-width: 46px; }
+.srcMarkRow:is(:hover, :focus-visible, :has(:focus-visible), :has([aria-expanded="true"])) { --meta-width: 46px; }
+.srcMarkRow small { min-width: var(--meta-width, auto); }
 .srcAct { width: 25px; height: 25px; min-height: 0; padding: 0; display: grid; place-items: center; border: 0; border-radius: var(--r-xs); background: none; box-shadow: none; color: var(--sub); }
 .srcAct.srcIcon { width: 22px; height: 22px; }
 .srcAct.srcIcon:hover { background: none; }

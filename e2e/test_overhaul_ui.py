@@ -139,7 +139,7 @@ def test_ui_rapid_tab_switch_keeps_newest(page):
     # Hold the first response until B is visible, then await the actual switch handler.
     page.wait_for_function("window.__pvIdle()")
     pending = []
-    page.route("**/files/afile.typ", lambda route: pending.append(route), times=1)
+    page.route("**/files/afile.typ", lambda route: route.continue_() if pending else pending.append(route))
     a = page.locator("#tabs button.tab", has_text="afile.typ")
     b = page.locator("#tabs button.tab", has_text="bfile.typ")
     with page.expect_request("**/files/afile.typ"):

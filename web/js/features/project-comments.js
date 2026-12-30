@@ -104,7 +104,7 @@ function filterMenu(menu, button, find, { render, clearAll }) {
     const bottom = innerHeight - menu.offsetHeight - 8
     const top = r.bottom + 5 <= bottom ? r.bottom + 5 : r.top - menu.offsetHeight - 5
     menu.style.top = (r.right + menu.offsetWidth + 14 <= innerWidth ? Math.min(r.top, bottom) : top >= 8 ? top : bottom) + 'px'
-    search.focus({ preventScroll: true })
+    if (!menu.contains(document.activeElement)) search.focus({ preventScroll: true }) // it is placed twice: a field in use by then keeps the focus
   }
   return { open, show, reset }
 }

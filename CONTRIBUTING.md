@@ -58,8 +58,9 @@ CI never reruns failed tests. Do not add `pytest-rerunfailures`, retry loops aro
 
 - Wait for a condition, never for a fixed time. Use `expect(...)`, `page.wait_for_function(...)` or, for something outside the page, `wait_until(...)` from `e2e/helpers.py`. Do not pass a `timeout=` below the 30 s default. A fixed sleep is too short on a loaded runner and wastes time on a fast one. `wait_for_timeout` is only allowed to show that something does *not* happen, with a comment that says what. `tests/test_e2e_rules.py` caps the number of fixed sleeps. The cap can go down, never up.
 - Do not assert a value you read once while it can still change. `assert loc.is_visible()`, `inner_text()` or `evaluate(...)` right after an action reads a state the app may not have reached yet. Use `expect(loc)` or wait for the state first.
-- Wait for the app's ready signals before you act. `page.goto()` and `page.reload()` return once the app has finished booting (`window.__ready`), and `page.set_viewport_size()` returns once the app has seen the resize. Pages run with reduced motion; a test about an animation turns it on with `page.emulate_media(reduced_motion="no-preference")`. The helpers in `e2e/helpers.py` also wait: `register()` and `login()` wait until the sidebar is painted, `put_source()` waits for the live sync, `still()` waits until the preview has no compile running and stopped scrolling, and `preview_click()` also waits for the page's text index and the click mapping. If a test needs a new signal, add a `window.__...` test hook to the app instead of a sleep.
+- Wait for the app's ready signals before you act. `page.goto()` and `page.reload()` return once the app has finished booting (`window.__ready`), and `page.set_viewport_size()` returns once the app has seen the resize. Pages run with reduced motion; a test about an animation turns it on with `page.emulate_media(reduced_motion="no-preference")`. The helpers in `e2e/helpers.py` also wait: `register()` and `login()` wait until the sidebar is painted, `put_source()` waits for the live sync, `still()` waits until the preview has no compile running and stopped scrolling, `preview_click()` also waits for the page's text index and the click mapping, `open_settings()` waits until the dialog has all its data, and `close_window()` closes a pop-out. `drag()` drags a sidebar row; Playwright's `drag_to()` loses the drag on a busy page. If a test needs a new signal, add a `window.__...` test hook to the app instead of a sleep.
 - Do not let a route end (`times=1`, `page.unroute()`) just before a request you wait for with `expect_request` or `expect_response`. Playwright may never report a request that starts while it stops intercepting. Keep the route and call `route.continue_()` for later requests.
+- Do not assert how long something takes: a loaded runner is several times slower. Count the calls, or measure `time.process_time()`.
 - For buttons that only show on hover, use `hover_click()`: a sidebar repaint can move the row away from the mouse.
 - Run every new or changed e2e test under load once before you push: 4 parallel runs, each with its own server. `E2E_STRESS=1` slows the browser down four times and delays every server answer at random. All 4 must pass.
 
@@ -70,6 +71,10 @@ CI never reruns failed tests. Do not add `pytest-rerunfailures`, retry loops aro
 - A failed e2e test leaves a screenshot, the page's HTML and the console output in `test-results/`; CI uploads them. `E2E_TRACE=1` also records a Playwright trace, which makes the run much slower.
 
 - Backend tests run in parallel (`pytest -n auto`). Do not use fixed ports, shared files outside `tmp_path`, or global state that another test reads.
+
+### Tests must stay fast
+
+CI splits both suites over several jobs (`--shard=i/N`) and starts with the slowest tests. `scripts/slow_tests.txt` lists what the slow ones take, so that every job gets the same amount of work. Add a test that takes twice as long as the usual one (e2e: over 4 s, backend: over 1 s); CI prints the slowest tests of every job. To set up an e2e test, prefer `register_api()` and calls to the API before the first `page.goto("/")`: every load of the page costs about a second. Under test (`window.__quick`) the app saves and refreshes the sidebar after a fifth of the usual wait.
 
 ## Style
 

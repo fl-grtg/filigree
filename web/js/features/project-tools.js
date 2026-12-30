@@ -249,6 +249,7 @@ function replacePreview(project, sources, initial, uses = null, names = null, is
     apply.hidden = !editing || !hits.length
     apply.textContent = uses ? t('nav.rename') : hits.length && !name ? t('nav.remove') : t('nav.apply')
     apply.classList.toggle('remove', !uses && !!hits.length && !name)
+    dialog.classList.toggle('removing', !apply.hidden && apply.classList.contains('remove'))
     apply.disabled = busy || !selected || invalid || name === query.value
   }
   function paint() {

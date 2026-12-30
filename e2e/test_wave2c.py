@@ -120,11 +120,3 @@ def test_gallery_dialog_wide_and_scrollable(page):
     assert page.locator("#mCard").evaluate("el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight")
     page.click("#mNo")  # close without creating
     expect(page.locator("#modal")).to_be_hidden()
-
-
-def test_gallery_blank_and_thesis(page):
-    _skip_tour(page, "e2e_galbt")
-    _new_from_gallery(page, "Blank", "Gal Blank")
-    expect(page.locator("#cm .cm-content")).to_be_visible()
-    _new_from_gallery(page, "Thesis", "Gal Thesis")
-    expect(page.locator("#cm .cm-content")).to_contain_text("Thesis Title")

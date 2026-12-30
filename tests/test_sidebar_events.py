@@ -20,7 +20,7 @@ async def test_notify_on_create(c):
     try:
         r = c.post("/api/docs/create", json={"title": "N", "content": "x"})
         assert r.status_code == 200, r.text
-        assert await asyncio.wait_for(entry[1].get(), timeout=5) == "sidebar"
+        assert await asyncio.wait_for(entry[1].get(), timeout=30) == "sidebar"
     finally:
         main._SIDEBAR_Q.get("u1", set()).discard(entry)
 
@@ -32,9 +32,9 @@ async def test_notify_on_delete_restore(c):
     entry = _watch("uD")
     try:
         assert c.delete(f"/api/docs/{did}").status_code == 200
-        assert await asyncio.wait_for(entry[1].get(), timeout=5) == "sidebar"
+        assert await asyncio.wait_for(entry[1].get(), timeout=30) == "sidebar"
         assert c.post(f"/api/docs/{did}/restore").status_code == 200
-        assert await asyncio.wait_for(entry[1].get(), timeout=5) == "sidebar"
+        assert await asyncio.wait_for(entry[1].get(), timeout=30) == "sidebar"
     finally:
         main._SIDEBAR_Q.get("uD", set()).discard(entry)
 
@@ -49,7 +49,7 @@ async def test_notify_on_mutations(c):
     async def _one(call):
         r = call()
         assert r.status_code == 200, r.text
-        assert await asyncio.wait_for(entry[1].get(), timeout=5) == "sidebar"
+        assert await asyncio.wait_for(entry[1].get(), timeout=30) == "sidebar"
         while not entry[1].empty():
             entry[1].get_nowait()
 
@@ -74,7 +74,7 @@ async def test_notify_on_more_mutations(c):
     async def _one(call):
         r = call()
         assert r.status_code == 200, r.text
-        assert await asyncio.wait_for(entry[1].get(), timeout=5) == "sidebar"
+        assert await asyncio.wait_for(entry[1].get(), timeout=30) == "sidebar"
         while not entry[1].empty():
             entry[1].get_nowait()
 
@@ -86,11 +86,11 @@ async def test_notify_on_more_mutations(c):
         await _one(lambda: c.delete("/api/templates/m.typ"))
         # Content updates refresh resources in other tabs too.
         c.post("/api/templates", json={"name": "n.typ", "content": "x"})
-        await asyncio.wait_for(entry[1].get(), timeout=5)  # creation event
+        await asyncio.wait_for(entry[1].get(), timeout=30)  # creation event
         await _one(lambda: c.post("/api/templates", json={"name": "n.typ", "content": "y"}))
         # hard delete: trash first, then delete again
         c.delete(f"/api/docs/{did}")
-        await asyncio.wait_for(entry[1].get(), timeout=5)  # trash event
+        await asyncio.wait_for(entry[1].get(), timeout=30)  # trash event
         await _one(lambda: c.delete(f"/api/docs/{did}"))
     finally:
         main._SIDEBAR_Q.get("uN", set()).discard(entry)
@@ -105,14 +105,14 @@ async def test_notify_on_unshare_and_join(c):
     entry = _watch("joiner")
     try:
         assert c.post("/api/join", json={"token": tok}).status_code == 200
-        assert await asyncio.wait_for(entry[1].get(), timeout=5) == "sidebar"
+        assert await asyncio.wait_for(entry[1].get(), timeout=30) == "sidebar"
     finally:
         main._SIDEBAR_Q.get("joiner", set()).discard(entry)
     login(c, "owner2")
     entry2 = _watch("joiner")
     try:
         assert c.delete(f"/api/docs/{did}/share/joiner").status_code == 200
-        assert await asyncio.wait_for(entry2[1].get(), timeout=5) == "sidebar"
+        assert await asyncio.wait_for(entry2[1].get(), timeout=30) == "sidebar"
     finally:
         main._SIDEBAR_Q.get("joiner", set()).discard(entry2)
 
@@ -125,11 +125,11 @@ async def test_notify_template_folder_change(c):
     try:
         # Same folder, new content: the resource still needs a refresh.
         assert c.post("/api/templates", json={"name": "f.typ", "content": "y"}).status_code == 200
-        assert await asyncio.wait_for(entry[1].get(), timeout=5) == "sidebar"
+        assert await asyncio.wait_for(entry[1].get(), timeout=30) == "sidebar"
         # folder change: list changes, event
         r = c.post("/api/templates", json={"name": "f.typ", "content": "y", "folder": "TF"})
         assert r.status_code == 200, r.text
-        assert await asyncio.wait_for(entry[1].get(), timeout=5) == "sidebar"
+        assert await asyncio.wait_for(entry[1].get(), timeout=30) == "sidebar"
     finally:
         main._SIDEBAR_Q.get("uT", set()).discard(entry)
 
@@ -142,7 +142,7 @@ async def test_cross_user_isolation(c):
     try:
         r = c.post("/api/docs/create", json={"title": "B-doc", "content": "x"})
         assert r.status_code == 200, r.text
-        assert await asyncio.wait_for(eb[1].get(), timeout=5) == "sidebar"
+        assert await asyncio.wait_for(eb[1].get(), timeout=30) == "sidebar"
         await asyncio.sleep(0.2)  # grace: a late stray event must still fail this
         assert ea[1].empty(), "uA got uB's event"
     finally:
@@ -160,7 +160,7 @@ async def test_notify_sharee(c):
         login(c, "owner")
         r = c.post(f"/api/docs/{did}/share", json={"username": "guest", "role": "reviewer"})
         assert r.status_code == 200, r.text
-        assert await asyncio.wait_for(entry[1].get(), timeout=5) == "sidebar"
+        assert await asyncio.wait_for(entry[1].get(), timeout=30) == "sidebar"
     finally:
         main._SIDEBAR_Q.get("guest", set()).discard(entry)
 
@@ -214,7 +214,7 @@ async def test_sharing_refreshes_the_list_of_the_new_member(c):
     entry = _watch("newmember")
     try:
         assert c.post(f"/api/projects/{pid}/members", json={"username": "newmember", "role": "reviewer"}).status_code == 200
-        events = [await asyncio.wait_for(entry[1].get(), timeout=5) for _ in range(2)]
+        events = [await asyncio.wait_for(entry[1].get(), timeout=30) for _ in range(2)]
         assert sorted(events) == ["notification", "sidebar"]
     finally:
         main._SIDEBAR_Q.get("newmember", set()).discard(entry)

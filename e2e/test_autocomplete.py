@@ -11,35 +11,37 @@ def _wait_listed(page, path):
     expect(page.locator(f'#wsFiles [data-package-key="file::{path}"]')).to_be_attached()
 
 
-@pytest.mark.parametrize(("initial", "suffix", "wanted", "stale"), [
-    ("#", "sho", "#show", "#set"),
-    ("#set pad(", "x", "x", "y"),
-    ('#set page(paper: "', "a4", '"a4"', '"a3"'),
-    ('#include "', "plot", "plot.typ", "photo.typ"),
-])
-def test_completion_list_updates_while_typing(page, initial, suffix, wanted, stale):
-    register(page, f"autocomplete_{suffix}")
+def test_completion_list_updates_while_typing(page):
+    register(page, "autocomplete_typing")
     create_doc(page, "Completions")
-    if initial.startswith('#include'):
-        doc_id = page.locator('.doc.cur').get_attribute('data-package-key').split(':')[1]
-        for name in ('plot.typ', 'photo.typ'):
-            response = put_file(page.request, doc_project(page.request, doc_id), name, 'Included text')
-            assert response.ok, response.text()
-            _wait_listed(page, name)
-        type_source(page, '= Files ready')
-        expect(page.locator('#preview .pvPage[data-done]').first).to_be_visible(timeout=60_000)
-    type_source(page, initial)
-    page.keyboard.press('Control+Space')
+    doc_id = page.locator('.doc.cur').get_attribute('data-package-key').split(':')[1]
+    for name in ('plot.typ', 'photo.typ'):
+        response = put_file(page.request, doc_project(page.request, doc_id), name, 'Included text')
+        assert response.ok, response.text()
+    for name in ('plot.typ', 'photo.typ'):
+        _wait_listed(page, name)
+    type_source(page, '= Files ready')
+    expect(page.locator('#preview .pvPage[data-done]').first).to_be_visible(timeout=60_000)
     labels = page.locator('.cm-tooltip-autocomplete .cm-completionLabel')
-    old = labels.filter(has_text=re.compile(r'^' + re.escape(stale) + r'$'))
-    target = labels.filter(has_text=re.compile(r'^' + re.escape(wanted) + r'$'))
-    expect(old).to_be_visible()
-    page.keyboard.type(suffix)
-    expect(target).to_be_visible()
-    expect(old).to_have_count(0)
-    for _ in suffix:
-        page.keyboard.press('Backspace')
-    expect(old).to_be_visible()
+    for initial, suffix, wanted, stale in (
+        ("#", "sho", "#show", "#set"),
+        ("#set pad(", "x", "x", "y"),
+        ('#set page(paper: "', "a4", '"a4"', '"a3"'),
+        ('#include "', "plot", "plot.typ", "photo.typ"),
+    ):
+        type_source(page, initial)
+        page.keyboard.press('Control+Space')
+        old = labels.filter(has_text=re.compile(r'^' + re.escape(stale) + r'$'))
+        target = labels.filter(has_text=re.compile(r'^' + re.escape(wanted) + r'$'))
+        expect(old).to_be_visible()
+        page.keyboard.type(suffix)
+        expect(target).to_be_visible()
+        expect(old).to_have_count(0)
+        for _ in suffix:
+            page.keyboard.press('Backspace')
+        expect(old).to_be_visible()
+        page.keyboard.press('Escape')
+        expect(labels).to_have_count(0)
 
 
 def test_include_and_import_offer_quoted_paths_before_the_opening_quote(page):
@@ -112,13 +114,14 @@ def test_function_completion_continues_into_empty_arguments(page):
         page.keyboard.press("Escape")
 
 
-@pytest.mark.parametrize(("source", "param"), [
-    ("#table(columns: 2,\n  [A], [B])", "align"),
-    ("#text(12pt)", "fill"),
-])
-def test_positional_separator_waits_for_intent(page, source, param):
-    register(page, "argument_" + param)
+def test_positional_separator_waits_for_intent(page):
+    register(page, "argument_intent")
     create_doc(page, "Arguments")
+    for source, param in (("#table(columns: 2,\n  [A], [B])", "align"), ("#text(12pt)", "fill")):
+        _separator_waits(page, source, param)
+
+
+def _separator_waits(page, source, param):
     type_source(page, source)
     page.keyboard.press("ArrowLeft")
     page.keyboard.type(",")
@@ -136,20 +139,21 @@ def test_positional_separator_waits_for_intent(page, source, param):
     page.keyboard.press("Escape")
     page.keyboard.type(param[:3])
     expect(target).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(labels).to_have_count(0)
 
 
-@pytest.mark.parametrize(("source", "param"), [
-    ('#set text(lang: "de", size: 12pt)', "fill"),
-    ("#box(width: 20pt)", "height"),
-])
-def test_named_arguments_continue_after_comma(page, source, param):
-    register(page, "named_" + param)
+def test_named_arguments_continue_after_comma(page):
+    register(page, "named_arguments")
     create_doc(page, "Options")
-    type_source(page, source)
-    page.keyboard.press("ArrowLeft")
-    page.keyboard.type(",")
-    target = page.locator(".cm-tooltip-autocomplete .cm-completionLabel").filter(has_text=re.compile(f"^{param}$"))
-    expect(target).to_be_visible()
+    labels = page.locator(".cm-tooltip-autocomplete .cm-completionLabel")
+    for source, param in (('#set text(lang: "de", size: 12pt)', "fill"), ("#box(width: 20pt)", "height")):
+        type_source(page, source)
+        page.keyboard.press("ArrowLeft")
+        page.keyboard.type(",")
+        expect(labels.filter(has_text=re.compile(f"^{param}$"))).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(labels).to_have_count(0)
 
 
 def test_typing_goes_on_behind_a_new_error_mark_and_a_bracket_takes_no_function(page):

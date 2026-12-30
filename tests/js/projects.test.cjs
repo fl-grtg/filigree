@@ -209,7 +209,7 @@ test('sidebar callers share one request and schedule one follow-up', async () =>
   const wrapper = docs.slice(docs.indexOf('let sidePending'), docs.indexOf('async function refreshSidebar'))
   let release, calls = 0, renameOpen = null
   const gate = new Promise(resolve => { release = resolve }), timers = []
-  const c = vm.createContext({ document: { querySelector: () => renameOpen, body: { classList: { contains: () => false } } }, window: {},
+  const c = vm.createContext({ document: { querySelector: () => renameOpen, body: { classList: { contains: () => false } } }, window: {}, soon: ms => ms,
     refreshSidebar: async () => { calls++; await gate },
     setTimeout: fn => { timers.push(fn); return timers.length }, clearTimeout: () => {} })
   vm.runInContext(wrapper, c)

@@ -90,12 +90,12 @@ aside .pinBtn.pinned svg { fill: var(--acc-soft); }
 .navHit:hover { background: var(--hover); border-radius: var(--r-sm); }
 .navHit .navRow { flex: 1; min-width: 0; min-height: 28px; gap: 13px; font: 12.5px/1.55 var(--mono); }
 .navHit small { color: var(--faint); min-width: 4ch; text-align: right; font-size: 12px; }
-.navHit code { font: inherit; white-space: pre-wrap; }
+.navHit code { font: inherit; white-space: pre-wrap; opacity: var(--code-opacity, 1); }
 .navHit mark { background: var(--acc-soft); color: var(--acc); border-radius: 3px; }
-.navHit:has(input:not([hidden]):not(:checked)) code { opacity: .6; }
+.navHit:has(input:not([hidden]):not(:checked)) { --code-opacity: .6; }
 .navHit ins { display: none; }
 .hasReplacement .navHit ins { display: inline; margin-left: 3px; padding: 1px 2px; background: color-mix(in srgb, var(--addition) 14%, transparent); color: var(--addition); text-decoration: none; border-radius: 3px; }
-.hasReplacement .navHit mark, .projectSearch:has(.remove:not([hidden])) .navHit mark { background: var(--danger-soft); color: var(--danger); text-decoration: line-through; }
+.hasReplacement .navHit mark, .removing .navHit mark { background: var(--danger-soft); color: var(--danger); text-decoration: line-through; }
 .projectSearch .navHit input:not([hidden]):not(:checked) + button mark { display: inline; background: none; color: inherit; text-decoration: none; }
 .projectSearch .navHit input:not([hidden]):not(:checked) + button ins { display: none; }
 .chgFiles .chgSum { display: flex; align-items: baseline; gap: 6px; padding: 8px; margin-bottom: 6px; border-bottom: 1px solid var(--line-2); font-size: 12px; font-variant-numeric: tabular-nums; }

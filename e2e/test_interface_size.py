@@ -51,7 +51,7 @@ def test_size_is_applied_on_release_and_survives_a_reload(page):
     # The account data arrives in the middle of the drag. It redraws the settings, but not the slider under the pointer.
     held, dragging = [], []
     page.route("**/api/sessions", lambda route: route.continue_() if dragging else held.append(route))
-    open_settings(page).locator('.setNavItem[data-category="appearance"]').click()
+    open_settings(page, loaded=False).locator('.setNavItem[data-category="appearance"]').click()
     slider = page.locator("#uiSizeSet")
     wait_until(page, lambda: held, "the session list request")
     # measured in one step in the page: other data may redraw the row right now

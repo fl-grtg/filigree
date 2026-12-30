@@ -1,18 +1,18 @@
 """Late UI responses stay attached to the document that requested them."""
 from playwright.sync_api import expect
 
-from e2e.helpers import doc_project, expand_project, full_sidebar, put_file, register, wait_until
+from e2e.helpers import doc_project, expand_project, full_sidebar, put_file, register_api, wait_until
 
 
 def _docs(page, username):
-    register(page, username)
+    register_api(page, username)
     ids = []
     for title, content in [("Audit first", "= First\nOriginal first text"),
                            ("Audit second", "= Second\nUntouched second text")]:
         response = page.request.post("/api/docs/create", data={"title": title, "content": content})
         assert response.ok, response.text()
         ids.append(response.json()["id"])
-    page.reload()
+    page.goto("/")
     expect(page.locator("#nav .fhd.project b").filter(has_text="Audit first")).to_be_visible()
     return ids
 

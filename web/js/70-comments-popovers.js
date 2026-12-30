@@ -632,7 +632,7 @@ function showPop(id) { // toggle one popup, close rest (one helper not 5 blocks)
     if (!p.getAttribute('aria-label')) p.setAttribute('aria-label', { sharePop: t('share.title'), tplPop: t('templates.title'), histPop: t('history.title'), symPop: t('symbols.title'), setPop: t('settings.title'), inboxPop: t('inbox.title'), exportPop: t('downloads.expTitle'), commentsPop: t('comments.listTitle'), checkPop: t('check.title') }[id] || id)
     anchorPop(p, id === 'setPop' ? $('who') : btn, id === 'commentsPop' ? -50 : ['histPop', 'sharePop', 'exportPop', 'checkPop'].includes(id) ? 'right' : 'left') // version history, share and export open leftwards from their buttons; commentsPop shifts slightly left of the badge
     const f = mobileLayout.matches ? p.querySelector('button') : p.querySelector('input,select,textarea') || p.querySelector('button')
-    if (f) setTimeout(() => { try { f.focus() } catch (e) {} }, 30)
+    if (f) setTimeout(() => { if (!p.contains(document.activeElement)) try { f.focus() } catch (e) {} }, 30) // a button pressed in the meantime keeps the focus
   }
   return open
 }

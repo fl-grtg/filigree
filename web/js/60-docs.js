@@ -248,7 +248,7 @@ addEventListener('blur', pressEnd) // only the window's own blur: no capture
 let sidePending = null, sideAgain = false, sideRetry = 0, sideEventTimer = 0
 function queueSidebar() {
   clearTimeout(sideEventTimer)
-  sideEventTimer = setTimeout(() => sidebar().catch(() => {}), 1000)
+  sideEventTimer = setTimeout(() => sidebar().catch(() => {}), soon(1000))
 }
 function sidebar() {
   if (document.body.classList.contains('dnd-active')) { window.__sidebarDeferred = true; return Promise.resolve() } // repaint would wipe drag state; refresh after the drag
@@ -256,7 +256,7 @@ function sidebar() {
   if (sidePending) { sideAgain = true; return sidePending }
   sidePending = refreshSidebar().finally(() => {
     sidePending = null
-    if (sideAgain) { sideAgain = false; clearTimeout(sideRetry); sideRetry = setTimeout(() => sidebar(), 1200) }
+    if (sideAgain) { sideAgain = false; clearTimeout(sideRetry); sideRetry = setTimeout(() => sidebar(), soon(1200)) }
   })
   return sidePending
 }

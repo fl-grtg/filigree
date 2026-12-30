@@ -1,7 +1,6 @@
 """Citation lookup in the browser with a mocked answer: keyboard flow in the .bib view, then the cite picker."""
 
-import pytest
-from helpers import cite_server, doc_project, file_text, modules_panel, put_file, register, wait_doc_sync
+from helpers import doc_project, file_text, modules_panel, put_file, register_api, wait_doc_sync
 from playwright.sync_api import expect
 
 FOUND = {"kind": "doi", "id": "10.1/x", "key": "doe2020", "type": "article", "title": "On Things", "year": "2020", "container": "Journal", "doi": "10.1/x",
@@ -9,17 +8,11 @@ FOUND = {"kind": "doi", "id": "10.1/x", "key": "doe2020", "type": "article", "ti
          "biblatex": "@article{doe2020,\n  title = {On Things},\n  author = {Doe, Jane},\n  date = {2020},\n  doi = {10.1/x},\n}"}
 
 
-@pytest.fixture(scope="module")
-def base_url(tmp_path_factory):
-    with cite_server(tmp_path_factory.mktemp("cite-data")) as url:
-        yield url
-
-
 def test_a_global_bib_module_takes_entries_by_doi(page):
-    register(page, "cite_lookup")
+    register_api(page, "cite_lookup")
     page.route("**/api/cite/lookup?*", lambda route: route.fulfill(json=FOUND))
     assert page.request.post("/api/templates", data={"name": "mine.bib", "content": "@book{doe2020, title={Taken key}}\n"}).ok
-    page.reload()
+    page.goto("/")
     modules_panel(page)
     page.locator("#tpls .doc", has_text="mine.bib").locator(".t").click()
     page.get_by_role("button", name="Add by DOI, arXiv ID or ISBN").click()
@@ -33,11 +26,11 @@ def test_a_global_bib_module_takes_entries_by_doi(page):
 
 def test_add_and_cite_reaches_open_bib_tabs(page):
     """The picker adds on the server: the .bib opened before, here and in a second browser tab, shows the entry."""
-    register(page, "cite_adds")
+    register_api(page, "cite_adds")
     doc = page.request.post("/api/docs/create", data={"title": "Paper", "content": '= Paper\n\n#bibliography("refs.bib")\n'}).json()["id"]
     project = doc_project(page.request, doc)
     assert put_file(page.request, project, "refs.bib", "@book{own, title={Own}}\n").ok
-    page.reload()
+    page.goto("/")
     page.locator(".wDocTile", has_text="Paper").click()
     wait_doc_sync(page)
     row = ":is(#own, #wsFiles) .doc .t"

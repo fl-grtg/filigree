@@ -1689,9 +1689,9 @@ async function pvTextAll(doc, id, myDoc, myTplName, startPage) { // every page g
   window.__pvPerf?.patch(id, { bgTextMs: ms })
   if (id !== shownN || id !== pvMetaGen) return
   if (syncMiss) {
-    const { doc: source, at, index, force } = syncMiss
+    const { doc: source, at, force } = syncMiss
     syncMiss = false
-    if (index === pvTextDone && !window.__pvQueued && source === cm.state.doc && at === cm.state.selection.main.head) {
+    if (source === cm.state.doc && at === cm.state.selection.main.head) { // also with another render queued: it may bring no new index, and then nobody else would retry
       if (force) syncToPv(true)
       else queueSyncPv()
     }

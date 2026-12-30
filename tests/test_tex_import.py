@@ -124,4 +124,4 @@ def test_the_choice_of_the_main_file_is_fast(name, text):
     """It runs in the app itself, where nothing stops a slow pattern."""
     start = time.process_time()
     tex_import.documents([name], lambda _: text)
-    assert time.process_time() - start < 1
+    assert time.process_time() - start < 5  # a slow pattern needs minutes

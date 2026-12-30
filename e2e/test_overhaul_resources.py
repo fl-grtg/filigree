@@ -1,7 +1,7 @@
 """Own/global shelves and shared-document resource permissions in the real UI."""
 from playwright.sync_api import expect
 
-from e2e.helpers import full_sidebar, modules_panel, register
+from e2e.helpers import full_sidebar, modules_panel, register, register_api
 
 
 def test_global_library_and_table_can_be_created_and_reused(page):
@@ -89,10 +89,10 @@ def test_shared_same_name_uses_owner_copy_and_cannot_edit_it(page, browser, base
 
 
 def test_undo_does_not_import_previous_document_text(page):
-    register(page, "undo_buffers")
+    register_api(page, "undo_buffers")
     for title, content in [("Undo first", "First original"), ("Undo second", "Second original")]:
         assert page.request.post("/api/docs/create", data={"title": title, "content": content}).ok
-    page.reload()
+    page.goto("/")
     page.locator("#nav .fhd.project b").filter(has_text="Undo first").click()
     expect(page.locator("#cm .cm-content")).to_contain_text("First original")
     page.click("#cm .cm-content")

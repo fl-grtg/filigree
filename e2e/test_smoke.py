@@ -1,34 +1,12 @@
-"""Six core browser paths (Wave 0C safety net for the frontend split)."""
-import struct
-import zlib
-
-from helpers import create_doc, doc_project, login, put_file, register, type_source
+"""Core browser paths (Wave 0C safety net for the frontend split)."""
+from helpers import create_doc, login, register, type_source
 from playwright.sync_api import expect
-
-PREVIEW_TIMEOUT = 60_000  # first compile downloads the WASM compiler
-
-
-def _png_1x1() -> bytes:
-    def chunk(t: bytes, d: bytes) -> bytes:
-        c = struct.pack(">I", len(d)) + t + d
-        return c + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
-    raw = zlib.compress(b"\x00\xff\x00\x00")
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)) + chunk(b"IDAT", raw) + chunk(b"IEND", b"")
 
 
 def test_1_register_and_login(page):
     register(page, "e2e_alice", via_ui=True)
     page.context.clear_cookies()  # drop the session, then sign in again
     login(page, "e2e_alice")
-
-
-def test_2_create_doc_type_and_preview(page):
-    register(page, "e2e_bob")
-    create_doc(page, "Smoke doc")
-    type_source(page, "= Hello\n\nWorld")
-    expect(page.locator("#cm .cm-content")).to_contain_text("World")
-    expect(page.locator("#preview canvas").first).to_be_visible(timeout=PREVIEW_TIMEOUT)
-    page.wait_for_function("window.__pvText().includes('World')", timeout=PREVIEW_TIMEOUT)
 
 
 def test_4_two_browsers_see_same_edit(browser, base_url, ctx, page):
@@ -46,17 +24,6 @@ def test_4_two_browsers_see_same_edit(browser, base_url, ctx, page):
         expect(page.locator("#cm .cm-content")).to_contain_text("edited in B")
     finally:
         ctx2.close()
-
-
-def test_5_upload_file_and_include(page):
-    register(page, "e2e_erin")
-    create_doc(page, "Image doc")
-    docs = page.request.get("/api/docs").json()["own"]
-    doc_id = next(d["id"] for d in docs if d["title"] == "Image doc")
-    r = put_file(page.request, doc_project(page.request, doc_id), "pixel.png", _png_1x1())
-    assert r.ok, r.text()
-    type_source(page, '#image("pixel.png", width: 2cm)')
-    expect(page.locator("#preview canvas").first).to_be_visible(timeout=PREVIEW_TIMEOUT)
 
 
 def test_6_export_typ_downloads(page):

@@ -1658,7 +1658,8 @@ async def handle(ws: WebSocket, doc_id: str) -> None:
         # Loss window = WRITE_BEHIND_FLUSH_SECONDS.
         if r.dirty and not r.conns:
             try:
-                await asyncio.to_thread(_persist, doc_id, r)
+                # Shielded: a cancelled connection would take back a save that still waits for a thread.
+                await asyncio.shield(asyncio.to_thread(_persist, doc_id, r))
             except Exception as e:
                 log.warning("handle %s: final flush failed, the flusher retries: %s", doc_id, e)
         _outq.pop(ws, None)
