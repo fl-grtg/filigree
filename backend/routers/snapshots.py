@@ -3,13 +3,10 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import ipaddress
 import posixpath
-import socket
 import sqlite3
 import subprocess
 from contextlib import closing
-from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
@@ -18,29 +15,10 @@ from backend.constants import EXPORT_MAX
 from backend.schemas import GitTokenTest, SnapNew, SnapRename, SnapRestore, SnapSelection, VersionSettings
 from backend.services import quota
 from backend.services.locks import _export_lock
+from backend.services.project_git import origin as _origin
 from backend.services.snapshots import prune_snaps
 
 router = APIRouter()
-
-
-def _origin(u: str) -> str:
-    """Normalized host:effective-port for token ownership checks; malformed URLs (bad IPv6/port) map to ''. Scheme and userinfo are intentionally ignored here: callers must run check_remote (https only, no credentials) before trusting a match."""
-    try:
-        p = urlsplit(u)
-        if not p.hostname:
-            return ""
-        if ':' in p.hostname:
-            host = str(ipaddress.IPv6Address(p.hostname))  # compressed like the frontend URL parser
-        elif p.hostname[0].isdigit():
-            try:
-                host = str(ipaddress.IPv4Address(socket.inet_aton(p.hostname)))  # legacy IPv4 forms (127.1, hex/octal) canonicalize like WHATWG URL
-            except OSError:
-                host = p.hostname.encode('idna').decode()  # digit-leading domain (123.example.com, 3com.com): a name, not an address
-        else:
-            host = p.hostname.encode('idna').decode()  # Unicode host matches its stored punycode form, like the frontend URL parser
-        return f"{host}:{p.port if p.port is not None else 443}"  # explicit port 0 stays 0 like the frontend URL parser; _address maps it to 443 for the actual connection, so both sides compare the same effective origin
-    except (ValueError, UnicodeError, OSError):
-        return ""
 
 
 @router.get("/api/docs/{doc_id}/snapshots")
@@ -462,7 +440,7 @@ async def test_git_token(project_id: str, b: GitTokenTest, req: Request, user: s
     with closing(db.connect()) as con:
         projects.require(con, project_id, user, owner=True)
         saved = project_history.settings(con, project_id)
-        default = con.execute("SELECT git_token FROM users WHERE name=?", (user,)).fetchone()[0]
+        default, default_host = project_git.account_token(con, user)
     if not project_git.available():
         raise project_git.Problem("git_old").error()
     if not b.remote.strip():
@@ -471,6 +449,8 @@ async def test_git_token(project_id: str, b: GitTokenTest, req: Request, user: s
     branch = project_git.check_branch(b.branch or "main")
     if b.use_global:
         sealed = default
+        if sealed and (not default_host or _origin(remote) != default_host):
+            raise project_git.Problem("default_other_host").error()
     elif b.token is not None:
         sealed = project_git.seal(b.token.strip())
     else:

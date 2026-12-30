@@ -13,11 +13,13 @@ def test_the_pinned_versions_agree():
 
 def test_a_bump_moves_every_pin(tmp_path):
     pins = [*bump_typst.TS_PINS.values(), *bump_typst.CLI_PINS.values(), *bump_typst.BUILD_PINS.values()]
-    for path in {path for path, _ in pins} | {".github/workflows/ci.yml", "vendor/manifest.json"}:
+    for path in {path for path, _ in pins} | {".github/workflows/ci.yml", ".github/workflows/typst-compiler.yml", "vendor/manifest.json"}:
         (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(bump_typst.ROOT / path, tmp_path / path)
 
-    bump_typst.bump("9.8.7-rc1", {"typst": "6.5.4", "rust": "3.2.1", "bindgen": "1.0.9"}, tmp_path)
+    bump_typst.bump("9.8.7-rc1", {"typst": "6.5.4", "rust": "3.2.1", "bindgen": "1.0.9"},
+                    {"x86_64": "a" * 64, "aarch64": "b" * 64}, tmp_path)
+    assert [bump_typst._find(tmp_path, *pin) for pin in bump_typst.CLI_SUMS.values()] == [["a" * 64], ["b" * 64]]
     for group, want in ((bump_typst.TS_PINS, "9.8.7-rc1"), (bump_typst.CLI_PINS, "6.5.4")):
         for name, pin in group.items():
             assert set(bump_typst._find(tmp_path, *pin)) == {want}, name
@@ -64,6 +66,15 @@ def test_a_release_with_an_older_typst_is_refused(monkeypatch):
     monkeypatch.setattr(bump_typst, "bump", lambda *a: pytest.fail("wrote the pins"))
     with pytest.raises(SystemExit, match="older than the server's"):
         bump_typst.main()
+
+
+def test_checksums_come_from_the_release_and_must_all_be_there(monkeypatch):
+    assets = [{"name": f"typst-{arch}-unknown-linux-musl.tar.xz", "digest": "sha256:" + char * 64} for arch, char in (("x86_64", "a"), ("aarch64", "b"))]
+    monkeypatch.setattr(bump_typst, "_get", lambda url: bump_typst.json.dumps({"assets": assets}).encode())
+    assert bump_typst.checksums("0.15.1") == {"x86_64": "a" * 64, "aarch64": "b" * 64}
+    assets[1]["digest"] = None
+    with pytest.raises(SystemExit, match="aarch64"):
+        bump_typst.checksums("0.15.1")
 
 
 def test_only_newer_releases_count():

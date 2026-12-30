@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 import shutil
 import sqlite3
 from contextlib import asynccontextmanager, suppress
@@ -54,6 +53,7 @@ from backend.routers.export import prune_old_exports  # noqa: F401
 from backend.routers.frontend import FRONT_FILES  # noqa: F401
 from backend.services import project_git
 from backend.services import zotero as zotero_svc
+from backend.services.body_limit import BodyLimit
 from backend.services.locks import (  # noqa: F401
     _DOC_LOCKS,
     _DOC_LOCKS_GUARD,
@@ -229,27 +229,7 @@ async def no_cache_html(req: Request, call: Any):
     return res
 
 
-@app.middleware("http")
-async def request_size_guard(req: Request, call: Any):
-    # Early 413 before any route or schema parses the body: proposal payloads
-    # accept ~14 MB fields, so an unbounded body could be buffered fully into
-    # RAM per request. Chunked bodies (no header) are capped by
-    # deps.read_capped_body() in the heaviest endpoints instead.
-    if req.url.path.startswith(("/api/",)) or req.url.path == "/mcp" or req.url.path.startswith("/mcp/"):
-        try:
-            declared = int(req.headers.get("content-length") or 0)
-        except ValueError:
-            declared = 0
-        limit = MAX_REQUEST_BYTES
-        if req.method == "POST" and (req.url.path in ("/api/zip-preview", "/api/docs/import-zip")
-                                     or re.fullmatch(r"/api/projects/[^/]+/import-zip", req.url.path)):
-            limit = PROJECT_ZIP_MAX + 1024 * 1024  # multipart headers and document selection
-        if req.method == "PUT" and re.fullmatch(r"/api/(projects/[^/]+/source-pdfs|transfer/[^/]+)", req.url.path):
-            limit = max(limit, config.load().MAX_SOURCE_PDF_BYTES) if "/transfer/" in req.url.path else config.load().MAX_SOURCE_PDF_BYTES
-        if declared > limit:
-            log.warning("request-size 413 %s", req.url.path)
-            return JSONResponse({"detail": "Request body too large"}, status_code=413)
-    return await call(req)
+app.add_middleware(BodyLimit)  # added last, so it runs first
 
 
 @app.exception_handler(sqlite3.OperationalError)

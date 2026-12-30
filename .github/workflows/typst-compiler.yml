@@ -18,8 +18,8 @@ jobs:
     outputs:
       version: ${{ steps.pick.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.15"
       - id: pick
@@ -46,13 +46,13 @@ jobs:
     env:
       VERSION: ${{ needs.look.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.15"
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "20"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -67,7 +67,7 @@ jobs:
       - name: Fetch the published bundle and renderer
         run: python scripts/vendor.py --typst || { echo "::error::typst.ts $VERSION is not fully published on npm."; exit 1; }
       # Downloads and wasm-bindgen only: the compiled crates are too large to be worth keeping.
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -81,7 +81,9 @@ jobs:
         run: |
           uv pip install --system -r requirements.txt -r requirements-dev.txt -r requirements-e2e.txt
           v=$(sed -n 's/^ENV TYPST_VERSION=\([^ ]*\).*/\1/p' Dockerfile)
+          sum=$(sed -n 's/.*"x86_64-unknown-linux-musl"; TYPST_SHA256="\([0-9a-f]*\)".*/\1/p' Dockerfile)
           curl -fsSL --retry 3 -o /tmp/typst.tar.xz https://github.com/typst/typst/releases/download/v$v/typst-x86_64-unknown-linux-musl.tar.xz
+          echo "$sum  /tmp/typst.tar.xz" | sha256sum -c -
           tar -xJf /tmp/typst.tar.xz -C /tmp
           sudo install /tmp/typst-x86_64-unknown-linux-musl/typst /usr/local/bin/typst
           playwright install --with-deps --only-shell chromium
@@ -93,7 +95,7 @@ jobs:
           { pytest -q tests/test_typst_pins.py tests/test_compiler.py tests/test_vendor_served.py tests/test_package_index.py \
             && pytest -q -n 4 e2e/test_paper.py; } \
             || { echo "::error::Tests fail with the compiler of typst.ts $VERSION, see above."; exit 1; }
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: test-results
@@ -103,7 +105,7 @@ jobs:
         run: |
           git add -A
           git diff --cached --binary > "$RUNNER_TEMP/bump.patch"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bump
           path: ${{ runner.temp }}/bump.patch
@@ -118,8 +120,8 @@ jobs:
     env:
       VERSION: ${{ needs.look.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: bump
           path: ${{ runner.temp }}

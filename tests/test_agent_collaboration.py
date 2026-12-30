@@ -286,8 +286,10 @@ def test_key_webhook_update_test_and_remove(c, monkeypatch):
     hdr = {"Authorization": f"Bearer {created['key']}"}
     assert created["agent_name"] == "Bot" and created["has_webhook"] is False
     assert c.post(f"/api/keys/{kid}/webhook/test").status_code == 400
-    assert c.patch(f"/api/keys/{kid}", json={"webhook": "https://example.org/hook"}, headers=hdr).status_code == 403
-    assert c.post(f"/api/keys/{kid}/webhook/test", headers=hdr).status_code == 403
+    c.post("/api/logout")
+    assert c.patch(f"/api/keys/{kid}", json={"webhook": "https://example.org/hook"}, headers=hdr).status_code == 401
+    assert c.post(f"/api/keys/{kid}/webhook/test", headers=hdr).status_code == 401
+    login(c, "alice")
 
     posts = []
     client = httpx.Client

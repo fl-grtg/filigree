@@ -46,7 +46,7 @@ The settings UI uses one role selector. New editors and managers edit directly, 
 
 Reviewer keys always create proposals. Creating projects, folders and personal templates is never turned into a proposal.
 
-A key cannot create or switch to a key with more rights or a freer mode than its own.
+Keys are created, changed and revoked only in the settings of a signed-in user. A key cannot manage keys, not even itself.
 
 ## Connecting a client
 

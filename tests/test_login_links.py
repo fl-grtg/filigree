@@ -1,6 +1,7 @@
 from conftest import register_user
 
 from backend import auth, db
+from backend.services.apikeys import verify_api_key
 
 
 def test_cookie_name_is_port_scoped():
@@ -119,3 +120,21 @@ def test_login_link_survives_rename(c):
     c.post("/api/logout")
     assert c.post("/api/login/token", json={"token": tok}).status_code == 200
     assert c.get("/api/me").json()["user"] == "alice2"
+
+
+def test_password_change_ends_login_links_and_keys_on_request(c):
+    register_user(c, "bob")
+    _tid, bobs = auth.mint_login_token("bob")
+    bobs_key = c.post("/api/keys", json={"name": "bot"}).json()["key"]
+    register_user(c, "alice")
+    key = c.post("/api/keys", json={"name": "bot"}).json()["key"]
+    _tid, tok = auth.mint_login_token("alice")
+    assert c.post("/api/me/password", json={"old": "wrong-one", "new": "neu12345"}).status_code == 401
+    assert [x["id"] for x in auth.list_login_tokens("alice")] == [_tid]
+    assert c.post("/api/me/password", json={"old": "pass1234", "new": "neu12345"}).status_code == 200
+    assert auth.list_login_tokens("alice") == [] and verify_api_key(key)
+    assert c.post("/api/me/password", json={"old": "neu12345", "new": "neu123456", "revoke_keys": True}).status_code == 200
+    assert verify_api_key(key) is None and c.get("/api/keys").json()["keys"] == []
+    c.post("/api/logout")
+    assert c.post("/api/login/token", json={"token": tok}).status_code == 401
+    assert verify_api_key(bobs_key) and c.post("/api/login/token", json={"token": bobs}).status_code == 200

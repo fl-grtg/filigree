@@ -311,7 +311,7 @@ function gapLabel(m) {
 const GIT_PROBLEMS = { // codes from backend/services/project_git.py
   access_denied: 'history.gitLogAccessDenied', bad_branch: 'history.gitLogBadBranch', bad_url: 'history.gitLogBadUrl', commit_first: 'history.gitLogCommitFirst',
   conflict: 'history.gitLogPushConflict', failed: 'history.gitLogUnknown', full: 'history.gitLogGitFull', git_off: 'history.gitLogTurnOnGit', git_old: 'history.gitLogGitOld',
-  host_not_found: 'history.gitLogHostNotFound', no_remote: 'history.tokenTestNoRemote', no_token: 'history.tokenTestNoToken', other_host: 'history.gitLogOtherHost',
+  host_not_found: 'history.gitLogHostNotFound', no_remote: 'history.tokenTestNoRemote', no_token: 'history.tokenTestNoToken', other_host: 'history.gitLogOtherHost', default_other_host: 'history.gitLogDefaultOtherHost',
   private_host: 'history.gitLogPrivateHost', repo_not_found: 'history.gitLogRepoNotFound', timeout: 'history.gitLogTimeout',
   token_unreadable: 'history.gitLogUnreadable', version_not_found: 'history.gitLogVersionNotFound',
 }

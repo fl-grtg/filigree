@@ -49,6 +49,7 @@ PROBLEMS = {
     "bad_url": "Remote must be an https:// URL without credentials",
     "commit_first": "Commit this version first",
     "conflict": "The remote branch has commits this project does not have; pick another branch or reset it",
+    "default_other_host": "The access token in the settings is for a different server; enter a token for this project",
     "failed": "Git failed on the server",
     "full": "The Git history of this project is full",
     "git_off": "Turn on Git first",
@@ -224,6 +225,44 @@ def _pin(url: str) -> list[str]:
     return ["-c", f"http.curloptResolve={pin}", *no_redirect]
 
 
+def origin(u: str) -> str:
+    """Normalized host:effective-port for token ownership checks; malformed URLs (bad IPv6/port) map to ''. Scheme and userinfo are intentionally ignored here: callers must run check_remote (https only, no credentials) before trusting a match."""
+    try:
+        p = urlsplit(u)
+        if not p.hostname:
+            return ""
+        if ':' in p.hostname:
+            host = str(ipaddress.IPv6Address(p.hostname))  # compressed like the frontend URL parser
+        elif p.hostname[0].isdigit():
+            try:
+                host = str(ipaddress.IPv4Address(socket.inet_aton(p.hostname)))  # legacy IPv4 forms (127.1, hex/octal) canonicalize like WHATWG URL
+            except OSError:
+                host = p.hostname.encode('idna').decode()  # digit-leading domain (123.example.com, 3com.com): a name, not an address
+        else:
+            host = p.hostname.encode('idna').decode()  # Unicode host matches its stored punycode form, like the frontend URL parser
+        return f"{host}:{p.port if p.port is not None else 443}"  # explicit port 0 stays 0 like the frontend URL parser; _address maps it to 443 for the actual connection, so both sides compare the same effective origin
+    except (ValueError, UnicodeError, OSError):
+        return ""
+
+
+def server_name(text: str) -> str:
+    """The Git server an account token is for, as host or host:port; '' when `text` names none."""
+    text = text.strip()
+    url = text if "://" in text else f"https://{text}"
+    if not url.lower().startswith("https://") or "@" in url or re.search(r"[\s\\]", url):
+        return ""
+    host, _, port = origin(url).rpartition(":")
+    if ":" in host:
+        host = f"[{host}]"
+    return host if port == "443" else f"{host}:{port}" if host else ""
+
+
+def account_token(con: sqlite3.Connection, user: str) -> tuple[str, str]:
+    """The user's default token (sealed) and the only origin it may be sent to."""
+    row = con.execute("SELECT git_token,git_host FROM users WHERE name=?", (user,)).fetchone()
+    return (row["git_token"], origin(f"https://{row['git_host']}")) if row and row["git_token"] else ("", "")
+
+
 def check_branch(name: str) -> str:
     name = name.strip()
     if not BRANCH_RE.fullmatch(name) or ".." in name or "//" in name or name.endswith(("/", ".", ".lock")):
@@ -396,11 +435,13 @@ def _record(con: sqlite3.Connection, sid: str, commit: str) -> None:
 
 
 def _pushed(con: sqlite3.Connection, project_id: str, repo: Path, s: dict, owner: str, rev: str = "HEAD") -> Problem:
+    refused = False
     if not s["token"]:
-        row = con.execute("SELECT git_token FROM users WHERE name=?", (owner,)).fetchone()
-        if row and row["git_token"]:
-            s = {**s, "token": row["git_token"]}
-    status = _push(repo, s, rev)
+        token, host = account_token(con, owner)
+        # The remote may come from an imported ZIP: the account's token never follows it to another server.
+        refused = bool(token) and (not host or origin(s["remote"]) != host)
+        s = {**s, "token": token}
+    status = Problem("default_other_host") if refused else _push(repo, s, rev)
     con.execute("UPDATE project_versioning SET push_status=?, pushed_at=CASE WHEN ?='' THEN ? ELSE pushed_at END, "
                 "pushed_hash=CASE WHEN ?='' THEN ? ELSE pushed_hash END WHERE project_id=?",
                 (status, status, db.now_iso(), status, _git(repo, "rev-parse", rev).strip(), project_id))

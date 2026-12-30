@@ -3,7 +3,8 @@
 
 Run this with the same DATA_DIR as the app. The new password is read from a
 prompt (or stdin with --stdin), never from the command line, so it does not
-end up in the shell history. All sessions of the user are signed out.
+end up in the shell history. All sessions and #token= login links of the user
+end; --revoke-keys also revokes the API keys.
 """
 from __future__ import annotations
 
@@ -17,8 +18,8 @@ from backend import auth, db  # noqa: E402
 from backend.constants import MAX_PW, MIN_PW  # noqa: E402
 
 
-def reset_password(username: str, password: str) -> str:
-    """Store the new password, end all sessions and return the canonical name."""
+def reset_password(username: str, password: str, revoke_keys: bool = False) -> str:
+    """Store the new password, end all sessions and login links and return the canonical name."""
     if not MIN_PW <= len(password) <= MAX_PW:
         raise SystemExit("password: %d-%d characters" % (MIN_PW, MAX_PW))
     con = db.connect()
@@ -28,6 +29,9 @@ def reset_password(username: str, password: str) -> str:
             raise SystemExit("unknown user: %s" % username)
         con.execute("UPDATE users SET hash=? WHERE name=?", (auth.hash_password(password), row["name"]))
         con.execute("DELETE FROM sessions WHERE username=?", (row["name"],))
+        con.execute("DELETE FROM login_tokens WHERE username=?", (row["name"],))
+        if revoke_keys:
+            con.execute("UPDATE api_keys SET revoked=1 WHERE username=?", (row["name"],))
         con.commit()
         return row["name"]
     finally:
@@ -38,6 +42,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Set a new password for a user and sign out all their sessions.")
     ap.add_argument("username")
     ap.add_argument("--stdin", action="store_true", help="Read the new password from the first line of stdin.")
+    ap.add_argument("--revoke-keys", action="store_true", help="Also revoke all API keys of the user, for example after a break-in.")
     a = ap.parse_args()
     db.init_db()
     if a.stdin:
@@ -46,7 +51,7 @@ def main() -> None:
         password = getpass.getpass("New password: ")
         if getpass.getpass("Repeat: ") != password:
             raise SystemExit("passwords do not match")
-    print("password reset: %s" % reset_password(a.username, password))
+    print("password reset: %s" % reset_password(a.username, password, a.revoke_keys))
 
 
 if __name__ == "__main__":

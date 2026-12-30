@@ -10,16 +10,15 @@ from conftest import make_doc, register_user
 from fastapi import HTTPException
 
 from backend import db, deps, sync
-from backend import main as backend_main
 from backend.routers import change_packages as proposal_routes
-from backend.services import project_history, quota
+from backend.services import body_limit, project_history, quota
 
 
 def test_request_size_gate_rejects_oversized_content_length(c, monkeypatch):
     register_user(c, "alice")
     # Default ceiling (32 MB) lets normal bodies through.
     assert c.post("/api/docs/create", json={"title": "Ok", "content": "x"}).status_code == 200
-    monkeypatch.setattr(backend_main, "MAX_REQUEST_BYTES", 8)
+    monkeypatch.setattr(body_limit, "MAX_REQUEST_BYTES", 8)
     response = c.post("/api/docs/create", json={"title": "Big", "content": "x"})
     assert response.status_code == 413, response.text
     assert response.json() == {"detail": "Request body too large"}

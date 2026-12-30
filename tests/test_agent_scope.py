@@ -69,8 +69,10 @@ def test_scoped_key_rest_and_listing(two):
     c, _ = two
     a, _ = scoped(c, "/Thesis/Chapters")
     bearer = {"Authorization": f"Bearer {a.key}"}
-    assert c.get("/api/keys", headers=bearer).status_code == 403
-    assert c.post("/api/keys", json={"name": "wider", "role": "editor", "mode": "direct"}, headers=bearer).status_code == 403
+    c.post("/api/logout")
+    assert c.get("/api/keys", headers=bearer).status_code == 401
+    assert c.post("/api/keys", json={"name": "wider", "role": "editor", "mode": "direct"}, headers=bearer).status_code == 401
+    login(c, "alice")
     assert {k["scope"] for k in c.get("/api/keys").json()["keys"]} == {"/Thesis/Chapters/"}
     for bad in ("/Nope", "/Thesis/Main", "/Thesis/Nope/"):
         assert c.post("/api/keys", json={"name": "x" + str(len(bad)), "scope": bad}).status_code == 400
