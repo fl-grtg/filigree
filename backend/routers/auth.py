@@ -32,7 +32,7 @@ from backend.schemas import (
 )
 from backend.services import agents, project_git
 from backend.services import quota as quota_svc
-from backend.services.apikeys import _ROLE_RANK, KEY_ROLES, MODE_RANK, me_with_key, mint_api_key
+from backend.services.apikeys import KEY_ROLES, mint_api_key
 from backend.services.locks import _drop_user_locks, _named_lock
 from backend.services.proxy import _proxy_trusted
 
@@ -299,13 +299,14 @@ def get_me(req: Request, user: str = Depends(deps.me)) -> dict:
     pw_enabled = not config.load().DISABLE_PASSWORD_LOGIN
     con = db.connect()
     try:
-        r = con.execute("SELECT hash, avatar, spell_language, git_email, git_token FROM users WHERE name=?", (user,)).fetchone()
+        r = con.execute("SELECT hash, avatar, spell_language, git_email, git_token, git_host FROM users WHERE name=?", (user,)).fetchone()
         return {"user": user, "hasAvatar": bool(r and r["avatar"]),
                 "has_password": bool(pw_enabled and (auth.has_password(r["hash"]) if r else True)),
                 "import_files": pandoc.available(),
                 "spell_language": r["spell_language"] if r else "auto",
                 "git_email": r["git_email"] if r else "",
                 "has_git_token": bool(r and r["git_token"]),
+                "git_host": r["git_host"] if r else "",
                 "storage": {"used": quota_svc.user_bytes(user, con), "limit": quota_svc.user_cap(user, con),
                             "migration_allowance": quota_svc.migration_allowance(user, con)}}
     finally:
@@ -330,29 +331,24 @@ def save_git_email(b: GitEmail, req: Request, user: str = Depends(deps.me)) -> d
 
 @router.post("/api/me/git-token")
 def save_git_token(b: GitToken, req: Request, user: str = Depends(deps.me)) -> dict:
-    from backend.services import project_git
     deps.limited(req, "auth")
     token = project_git.seal(b.git_token.strip())
+    host = project_git.server_name(b.git_host) if token else ""
+    if token and not host:
+        raise HTTPException(400, "Enter a Git server like github.com")
     with db.tx() as con:
-        con.execute("UPDATE users SET git_token=? WHERE name=?", (token, user))
-    return {"has_git_token": bool(token)}
+        con.execute("UPDATE users SET git_token=?, git_host=? WHERE name=?", (token, host, user))
+    return {"has_git_token": bool(token), "git_host": host}
 
 
-def _key_role(role: str, cap: str) -> str:
-    # Same containment for create + update: a key never grants above its own cap.
+# Keys are managed from a signed-in session only. A key that could make keys would outlive its own revocation.
+
+
+def _key_role(role: str) -> str:
     role = role.strip().lower()
     if role not in KEY_ROLES:
         raise HTTPException(400, "Unknown agent role")
-    if _ROLE_RANK[role] > _ROLE_RANK.get(cap, 0):
-        raise HTTPException(403, "Cannot grant more than your own role")
     return role
-
-
-def _key_mode(mode: str, req: Request) -> str:
-    # A key in mode propose must not mint or switch to a key that writes directly.
-    if MODE_RANK[mode] > MODE_RANK[getattr(req.state, "key_mode", "direct")]:
-        raise HTTPException(403, "Cannot grant a freer mode than your own key")
-    return mode
 
 
 def _key_icon(icon: str) -> str:
@@ -388,24 +384,20 @@ def _scope_paths(con, user: str, rows) -> dict[str, str]:
 
 
 @router.post("/api/keys")
-def create_key(b: KeyCreate, req: Request, authn: tuple[str, str] = Depends(me_with_key)) -> dict:
-    user, cap = authn
+def create_key(b: KeyCreate, req: Request, user: str = Depends(deps.me)) -> dict:
     deps.limited(req, "keys", user)
-    role = _key_role(b.role, cap)
-    mode = _key_mode(b.mode, req)
+    role = _key_role(b.role)
+    mode = b.mode
     scope_project, scope_folder = _scope(user, b.scope)
     nm = b.name.strip()[:40]
     display = b.agent_name.strip()
     if b.webhook:
-        if cap != "owner" or not display:
-            raise HTTPException(403, "Set webhooks from the account settings with a public agent name")
+        if not display:
+            raise HTTPException(403, "Webhooks require a key with a public agent name")
         agents.endpoint(b.webhook)
     if not nm:
         raise HTTPException(400, "Enter a key name.")
     expires_at = (datetime.now(UTC) + timedelta(days=b.expires_in_days)).isoformat() if b.expires_in_days else ""
-    parent = getattr(req.state, "key_expires", "")  # a key minted by an expiring key never outlives it
-    if parent and (not expires_at or expires_at > parent):
-        expires_at = parent
     icon = _key_icon(b.icon)
     for _ in range(2):  # hash collision retry (practically impossible, fail-closed)
         kid, full, prefix = mint_api_key()
@@ -435,8 +427,7 @@ def create_key(b: KeyCreate, req: Request, authn: tuple[str, str] = Depends(me_w
 
 
 @router.get("/api/keys")
-def list_keys(req: Request, authn: tuple[str, str] = Depends(me_with_key)) -> dict:
-    user, _cap = authn
+def list_keys(req: Request, user: str = Depends(deps.me)) -> dict:
     deps.limited(req, "keys", user)
     con = db.connect()
     try:
@@ -452,27 +443,22 @@ def list_keys(req: Request, authn: tuple[str, str] = Depends(me_with_key)) -> di
 
 
 @router.patch("/api/keys/{kid}")
-def update_key(kid: str, b: KeyUpdate, req: Request,
-               authn: tuple[str, str] = Depends(me_with_key)) -> dict:
+def update_key(kid: str, b: KeyUpdate, req: Request, user: str = Depends(deps.me)) -> dict:
     """Change a key's role, mode or webhook in place: the secret stays valid, no reissue."""
-    user, cap = authn
     deps.limited(req, "keys", user)
     if b.role is None and b.mode is None and b.webhook is None and b.icon is None:
         raise HTTPException(400, "Nothing to change")
     icon = _key_icon(b.icon) if b.icon is not None else None
     hook = b.webhook.strip() if b.webhook is not None else None
-    if hook is not None:
-        if cap != "owner":
-            raise HTTPException(403, "Set webhooks from the account settings")
-        if hook:
-            agents.endpoint(hook)
+    if hook:
+        agents.endpoint(hook)
     con = db.connect()
     try:
         row = con.execute("SELECT role, mode FROM api_keys WHERE id=? AND username=? AND revoked=0", (kid, user)).fetchone()
         if not row:
             raise HTTPException(404, "Key gone")
-        role = _key_role(b.role, cap) if b.role is not None else row["role"]
-        mode = _key_mode(b.mode, req) if b.mode else row["mode"]
+        role = _key_role(b.role) if b.role is not None else row["role"]
+        mode = b.mode or row["mode"]
         con.execute("UPDATE api_keys SET role=?, mode=?" + (", icon=?" if icon is not None else "") + " WHERE id=?",
                     (role, mode, icon, kid) if icon is not None else (role, mode, kid))
         if hook is not None:
@@ -493,11 +479,8 @@ def update_key(kid: str, b: KeyUpdate, req: Request,
 
 
 @router.post("/api/keys/{kid}/webhook/test")
-def test_key_webhook(kid: str, req: Request, authn: tuple[str, str] = Depends(me_with_key)) -> dict:
-    user, cap = authn
+def test_key_webhook(kid: str, req: Request, user: str = Depends(deps.me)) -> dict:
     deps.limited(req, "keys", user)
-    if cap != "owner":
-        raise HTTPException(403, "Test webhooks from the account settings")
     con = db.connect()
     try:
         row = con.execute(
@@ -516,8 +499,7 @@ def test_key_webhook(kid: str, req: Request, authn: tuple[str, str] = Depends(me
 
 
 @router.delete("/api/keys/{kid}")
-def revoke_key(kid: str, req: Request, authn: tuple[str, str] = Depends(me_with_key)) -> dict:
-    user, _cap = authn
+def revoke_key(kid: str, req: Request, user: str = Depends(deps.me)) -> dict:
     deps.limited(req, "keys", user)
     con = db.connect()
     try:
@@ -565,6 +547,9 @@ async def change_password(b: PwChange, req: Request, res: Response, user: str = 
     try:
         con.execute("UPDATE users SET hash=? WHERE name=?", (auth.hash_password(b.new), user))
         con.execute("DELETE FROM sessions WHERE username=? AND token_hash!=?", (user, auth.sha(new_tok)))
+        con.execute("DELETE FROM login_tokens WHERE username=?", (user,))  # permanent login links are sessions in waiting
+        if b.revoke_keys:
+            con.execute("UPDATE api_keys SET revoked=1 WHERE username=?", (user,))
         con.commit()
     finally:
         con.close()
@@ -588,7 +573,7 @@ async def rename_me(b: NameChange, req: Request, user: str = Depends(deps.me)) -
     try:
         with db.tx() as con:
             row = con.execute(
-                "SELECT hash, avatar, oidc_issuer, oidc_sub, migration_bytes, spell_language, git_email, git_token FROM users WHERE name=?",
+                "SELECT hash, avatar, oidc_issuer, oidc_sub, migration_bytes, spell_language, git_email, git_token, git_host FROM users WHERE name=?",
                 (user,),
             ).fetchone()
             if not row:
@@ -598,10 +583,10 @@ async def rename_me(b: NameChange, req: Request, user: str = Depends(deps.me)) -
                 raise HTTPException(400, "Rename failed")
             con.execute("UPDATE users SET oidc_issuer='', oidc_sub='' WHERE name=?", (user,))
             con.execute(
-                "INSERT INTO users (name, hash, avatar, oidc_issuer, oidc_sub, migration_bytes, spell_language, git_email, git_token) "
-                "VALUES (?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO users (name, hash, avatar, oidc_issuer, oidc_sub, migration_bytes, spell_language, git_email, git_token, git_host) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?)",
                 (new, row["hash"], row["avatar"], row["oidc_issuer"], row["oidc_sub"],
-                 row["migration_bytes"], row["spell_language"], row["git_email"], row["git_token"]),
+                 row["migration_bytes"], row["spell_language"], row["git_email"], row["git_token"], row["git_host"]),
             )
             con.execute("UPDATE sessions SET username=? WHERE username=?", (new, user))
             con.execute("UPDATE docs SET owner=? WHERE owner=?", (new, user))

@@ -14,17 +14,19 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 # typst CLI for server-side view rendering (installed as root so /usr/local/bin/typst is 0755 for user app).
 # pandoc for the file import: the official static release, only its one binary. The checksums are those GitHub publishes
-# for the release files. A new version needs new checksums, and NOTICE names the version too (GPL source offer).
+# for the release files. A new version needs new checksums (scripts/bump_typst.py sets those of typst), and NOTICE names
+# the pandoc version too (GPL source offer).
 # Single layer: curl/xz only temporary (purge + apt lists cleanup at the end); git stays for the project Git mirror.
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends curl ca-certificates xz-utils git; \
     case "${TARGETARCH:-amd64}" in \
-      amd64) TYPST_TRIPLE="x86_64-unknown-linux-musl"; PANDOC_SHA256="b1b952cf00581713d9141f571b1855bc40fc766061ea97e51bba6f48efa0ddac" ;; \
-      arm64) TYPST_TRIPLE="aarch64-unknown-linux-musl"; PANDOC_SHA256="715e5137b7594c243c4f5462ebae6d62d9d3f5bfa826f4ae833ade5e40a07052" ;; \
+      amd64) TYPST_TRIPLE="x86_64-unknown-linux-musl"; TYPST_SHA256="a6d077d0a95eed5a2eba715b2dae06be954f624ccbf85758a03f389ded33118c"; PANDOC_SHA256="b1b952cf00581713d9141f571b1855bc40fc766061ea97e51bba6f48efa0ddac" ;; \
+      arm64) TYPST_TRIPLE="aarch64-unknown-linux-musl"; TYPST_SHA256="5aa8d74a3d906e60ea12a66ac2f37f8eef1b14cbad7182a745e393a10c23dcee"; PANDOC_SHA256="715e5137b7594c243c4f5462ebae6d62d9d3f5bfa826f4ae833ade5e40a07052" ;; \
       *) echo "unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
     esac; \
     curl -fsSL -o /tmp/typst.tar.xz "https://github.com/typst/typst/releases/download/v${TYPST_VERSION}/typst-${TYPST_TRIPLE}.tar.xz"; \
+    echo "${TYPST_SHA256}  /tmp/typst.tar.xz" | sha256sum -c -; \
     tar -xJf /tmp/typst.tar.xz -C /tmp; \
     install -m 0755 "/tmp/typst-${TYPST_TRIPLE}/typst" /usr/local/bin/typst; \
     rm -rf "/tmp/typst-${TYPST_TRIPLE}" /tmp/typst.tar.xz; \

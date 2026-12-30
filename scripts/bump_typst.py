@@ -41,6 +41,8 @@ CLI_PINS = {
     "50-preview.js": ("web/js/50-preview.js", r"bundles Typst (\d+\.\d+\.\d+)"),
     "50-preview.js CLI": ("web/js/50-preview.js", r"= CLI (\d+\.\d+\.\d+)"),
 }
+# Checksums of the CLI archives the Dockerfile and the workflows download.
+CLI_SUMS = {arch: ("Dockerfile", rf'"{arch}-unknown-linux-musl"; TYPST_SHA256="([0-9a-f]{{64}})"') for arch in ("x86_64", "aarch64")}
 # What the built compiler contains, and what builds it.
 BUILD_PINS = {key: ("compiler/build.sh", rf"\b{key}=([\d.]+)") for key in ("typst", "rust", "bindgen")}
 
@@ -96,7 +98,7 @@ def check(root: Path = ROOT) -> list[str]:
         for name in re.findall(r"/vendor/(typst-[\w.-]+?\.(?:js|wasm))", _read(root, path)):
             if name not in entry.values():
                 problems.append(f"{path} loads /vendor/{name}, which the manifest does not list")
-    for path in (".github/workflows/ci.yml",):
+    for path in (".github/workflows/ci.yml", ".github/workflows/typst-compiler.yml"):
         if re.search(r"typst/releases/download/v\d", _read(root, path)):
             problems.append(f"{path} pins Typst itself instead of reading it from the Dockerfile")
     return problems
@@ -144,11 +146,24 @@ def upstream(version: str) -> dict[str, str]:
     return info
 
 
-def bump(version: str, info: dict[str, str], root: Path = ROOT) -> None:
+def checksums(typst: str) -> dict[str, str]:
+    """SHA-256 of the CLI archive per architecture, as GitHub publishes them for the release."""
+    release = json.loads(_get(f"https://api.github.com/repos/typst/typst/releases/tags/v{typst}"))
+    digests = {a["name"]: (a.get("digest") or "").removeprefix("sha256:") for a in release["assets"]}
+    found = {arch: digests.get(f"typst-{arch}-unknown-linux-musl.tar.xz", "") for arch in CLI_SUMS}
+    for arch, digest in found.items():
+        if not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise SystemExit(f"Typst {typst}: no checksum published for {arch}")
+    return found
+
+
+def bump(version: str, info: dict[str, str], sums: dict[str, str], root: Path = ROOT) -> None:
     for pin in TS_PINS.values():
         _set(root, *pin, version)
     for pin in CLI_PINS.values():
         _set(root, *pin, info["typst"])
+    for arch, pin in CLI_SUMS.items():
+        _set(root, *pin, sums[arch])
     for key, pin in BUILD_PINS.items():
         _set(root, *pin, info[key])
 
@@ -170,12 +185,10 @@ def main() -> int:
     if not _order(version):
         ap.error("bump needs a release like 0.8.0 or 0.8.0-rc4")
     info = upstream(version)
-    # The server needs the CLI of exactly this version.
-    _get(f"https://api.github.com/repos/typst/typst/releases/tags/v{info['typst']}")
     now = _find(ROOT, *CLI_PINS["Dockerfile"])[0]
     if (_order(info["typst"]) or ()) < (_order(now) or ()):
         raise SystemExit(f"typst.ts {version} has Typst {info['typst']}, older than the server's {now}")
-    bump(version, info)
+    bump(version, info, checksums(info["typst"]))  # the server needs the CLI of exactly this version
     print(f"typst.ts {version}: Typst {info['typst']}, Rust {info['rust']}, wasm-bindgen {info['bindgen']}")
     return 0
 

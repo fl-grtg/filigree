@@ -144,10 +144,8 @@ def busy_503(what: str, e: Exception) -> HTTPException:
 async def read_capped_body(request: Request, cap: int) -> bytes:
     """Raw body up to cap bytes, 413 once exceeded (chunked bodies).
 
-    The request-size guard in main covers declared Content-Length; bodies
-    without the header reach the endpoints chunk by chunk, so the heaviest
-    JSON routes read through this helper instead of trusting the framework
-    to buffer everything first.
+    services/body_limit caps every request; this is for routes that read the
+    raw body themselves and may want a lower cap.
     """
     buf = bytearray()
     async for chunk in request.stream():

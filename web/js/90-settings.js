@@ -3,14 +3,14 @@ document.body.appendChild($('setPop'))
 $('userMain').onclick = e => {
   e.stopPropagation()
   if (showPop('setPop')) {
-    apiKeys = null; sessList = null; gitTokenForget = false; window.zoteroResetSettings?.()
+    apiKeys = null; sessList = null; gitTokenForget = false; gitHostDraft = null; window.zoteroResetSettings?.()
     $('setPop').classList.remove('setDetail')
     renderSettings()
   }
 }
 kb($('userMain'), () => $('userMain').click())
 let apiKeys = null, apiKeysLoading = false, lastKeySecret = '', lastKeyInfo = null
-let gitSaving = false, gitHasToken = false, gitTokenForget = false, gitTokenRevision = 0
+let gitSaving = false, gitHasToken = false, gitHost = '', gitHostDraft = null, gitTokenForget = false, gitTokenRevision = 0
 const gitEmail = { saved: '', draft: null, timer: 0, saving: false, pending: null, error: '', revision: 0 }
 let settingsCategory = 'account'
 const SETTINGS_CATS = [
@@ -724,6 +724,9 @@ function renderSettings() {
   }
   ge.onblur = () => { if (gitEmail.timer) saveGitEmail() }
   ge.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); saveGitEmail() } }
+  const ghLb = el('label', null, t('settings.gitServer'))
+  const gh = el('input'); gh.type = 'text'; gh.inputMode = 'url'; gh.maxLength = 300; gh.autocapitalize = 'off'; gh.spellcheck = false
+  gh.placeholder = 'github.com'; gh.id = ghLb.htmlFor = 'gitHost'
   const gitTokLb = el('label', null, t('settings.gitToken'))
   const gitTokWrap = el('div', 'vsSecret'), gitTokTools = el('span', 'vsTools')
   const gt = keepField(el('input'), 'gitToken'); gt.maxLength = 500; gt.id = gitTokLb.htmlFor = 'gitToken'
@@ -733,32 +736,35 @@ function renderSettings() {
   gok.title = t('settings.saveToken'); gok.setAttribute('aria-label', gok.title)
   const showGitTok = tokenVisibility(gt, gEye, 'history.tokenShow', 'history.tokenHide')
   const paintGit = () => {
-    const saved = gitHasToken && !gitTokenForget
+    if (gitHostDraft === null) gh.value = gitHost || 'github.com'
+    const saved = gitHasToken && !gitTokenForget && (gh.value.trim().toLowerCase() || 'github.com') === gitHost // the token stays with its server
     gClear.hidden = !gt.value && !saved
     gt.placeholder = saved ? t('history.setTokenKept') : t('settings.gitTokenPh')
-    gt.readOnly = gClear.disabled = gitSaving
+    gh.readOnly = gt.readOnly = gClear.disabled = gitSaving
     gok.disabled = gitSaving || (!gt.value.trim() && !gitTokenForget)
   }
   gt._paint = paintGit
   gClear.onclick = e => { e.stopPropagation(); if (gitHasToken) gitTokenForget = true; gt.value = ''; showGitTok(false); paintGit(); gt.focus() }
   gt.oninput = paintGit
+  gh.value = gitHostDraft ?? ''
+  gh.oninput = () => { gitHostDraft = gh.value; paintGit() }
   gok.onclick = async () => {
     if (gok.disabled) return
     gitSaving = true; paintGit()
     try {
-      const d = await api('POST', '/api/me/git-token', { git_token: gt.value.trim() })
+      const d = await api('POST', '/api/me/git-token', { git_token: gt.value.trim(), git_host: gh.value.trim() || 'github.com' })
       gitTokenRevision++
-      gitHasToken = !!d.has_git_token; gitTokenForget = false
+      gitHasToken = !!d.has_git_token; gitHost = d.git_host; gitHostDraft = null; gitTokenForget = false
       if ($('gitToken')) $('gitToken').value = ''
       showGitTok(false); toast(t('settings.gitSaved'))
     } catch (e) { settingsError(e.message) } finally {
       gitSaving = false; $('gitToken')?._paint()
     }
   }
-  gt.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); gok.click() } }
+  gh.onkeydown = gt.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); gok.click() } }
   paintGit()
   gitTokTools.append(gEye, gClear); gitTokWrap.append(gt, gitTokTools)
-  gr.append(geLb, ge, geStatus, gitTokLb, gitTokWrap, gok)
+  gr.append(geLb, ge, geStatus, ghLb, gh, gitTokLb, gitTokWrap, gok)
   const gitHelp = settingHelp('gitHelpCard', t('settings.gitAbout'), null, null, t('settings.gitAboutText'), t('settings.gitAboutEmail'), t('settings.gitAboutToken'))
   put('integrations', integrationGroup(t('settings.gitGroup'), gitHelp, t('settings.gitDescription'), gr))
   paintGitEmail()
@@ -849,7 +855,7 @@ function renderSettings() {
   api('GET', '/api/me').then(d => {
     if (!storage.isConnected) return
     if (emailRevision === gitEmail.revision) gitEmail.saved = d.git_email || ''
-    if (tokenRevision === gitTokenRevision) gitHasToken = !!d.has_git_token
+    if (tokenRevision === gitTokenRevision) { gitHasToken = !!d.has_git_token; gitHost = d.git_host || '' }
     paintGitEmail(); paintGit()
     if (!d.storage) return
     const used = Math.max(0, Number(d.storage.used) || 0), limit = Math.max(0, Number(d.storage.limit) || 0)
@@ -885,16 +891,29 @@ function renderSettings() {
     const oldPasswordField = el('label', 'accountField'); oldPasswordField.append(el('span', null, t('settings.confirmCurrentPassword')), po)
     const newPasswordField = el('label', 'accountField'); newPasswordField.append(el('span', null, t('settings.newPw')), pn)
     const pok = el('button', null, t('settings.changePassword')); pok.type = 'button'
-    pok.onclick = () => { if (pok.disabled) return; if (!po.value || !pn.value) { settingsError(t('settings.needOldNew')); return } pok.disabled = true; api('POST', '/api/me/password', { old: po.value, new: pn.value })
-      .then(() => {
+    pok.onclick = async () => {
+      if (pok.disabled) return
+      if (!po.value || !pn.value) { settingsError(t('settings.needOldNew')); return }
+      pok.disabled = true
+      try {
+        const body = { old: po.value, new: pn.value }
+        const { keys } = await api('GET', '/api/keys') // fresh: the list on this page may be old or may have failed to load
+        if ($('setPop').style.display === 'none') return // closed meanwhile
+        if (keys.length) {
+          const pick = await ask(t('settings.pwKeysAsk'), { noInput: true, ok: t('settings.pwKeysKeep'), alt: t('settings.pwKeysRevoke') })
+          if (!pick) { pok.disabled = false; pok.focus(); return } // the dialog could not return the focus to a disabled button
+          body.revoke_keys = pick === 'alt'
+        }
+        await api('POST', '/api/me/password', body)
         for (const field of [pn, po]) {
           const current = p.querySelector(`[data-setting-field="${field.dataset.settingField}"]`)
           if (current?.value === field.value) current.value = ''
         }
         toast(t('settings.pwChanged'))
+        if (body.revoke_keys) { apiKeys = null; loadKeys() }
         sessList = null; loadSess() // password changes rotate the current session and revoke the others
-      })
-      .catch(e => settingsError(e.message)).finally(() => pok.disabled = false) }
+      } catch (e) { settingsError(e.message) } finally { pok.disabled = false }
+    }
     pr.append(newPasswordField, oldPasswordField, pok); put('account', grp(t('settings.pwGroup'), sec(pr)))
   }
   const bk = el('div', 'row')
@@ -1215,7 +1234,7 @@ new MutationObserver(() => {
       const trigger = $('userMain').offsetWidth ? $('userMain') : $('menuMore')
       trigger.focus({ preventScroll: true })
     }
-    gitTokenForget = false
+    gitTokenForget = false; gitHostDraft = null
     if (gitEmail.timer) saveGitEmail()
     gitEmail.draft = null; gitEmail.error = ''
   }

@@ -106,7 +106,75 @@ def test_git_email_autosaves_independently_of_token(page):
     expect(token).to_have_value("")
     expect(token).to_be_focused()
     me = page.request.get("/api/me").json()
-    assert me["has_git_token"] and me["git_email"] == ""
+    assert me["has_git_token"] and me["git_email"] == "" and me["git_host"] == "github.com"
+
+
+def test_git_token_belongs_to_its_server(page):
+    register(page, "git_server")
+    pop = open_settings(page)
+    integrations = pop.locator('.setNavItem[data-category="integrations"]')
+    integrations.click()
+    host, token, save = pop.locator("#gitHost"), pop.locator("#gitToken"), pop.locator(".gitForm > button")
+    expect(host).to_have_value("github.com")
+    host.fill("git.example.org:8443")
+    token.fill("test-token")
+    with page.expect_response(lambda r: r.url.endswith("/api/me/git-token")):
+        save.click()
+    expect(token).to_have_attribute("placeholder", "Saved, not shown")
+    assert page.request.get("/api/me").json()["git_host"] == "git.example.org:8443"
+    page.keyboard.press("Escape")
+    expect(pop).to_be_hidden()
+    open_settings(page)
+    integrations.click()
+    expect(host).to_have_value("git.example.org:8443")
+    expect(token).to_have_attribute("placeholder", "Saved, not shown")
+    host.fill("github.com")  # another server needs its own token
+    expect(token).to_have_attribute("placeholder", "Paste access token")
+    expect(save).to_be_disabled()
+    host.fill("not a server")
+    token.fill("test-token")
+    with page.expect_response(lambda r: r.url.endswith("/api/me/git-token")) as refused:
+        save.click()
+    assert refused.value.status == 400
+    expect(host).to_have_value("not a server")
+    assert page.request.get("/api/me").json()["git_host"] == "git.example.org:8443"
+
+
+def test_password_change_asks_about_the_api_keys(page):
+    register(page, "pw_keys")
+    pop, dialog = open_settings(page), page.locator("#mCard")
+    pop.locator('.setNavItem[data-category="account"]').click()
+    old, new = (pop.locator(f'[data-setting-field="{f}"]') for f in ("passwordCurrentPassword", "newPassword"))
+    change = pop.get_by_role("button", name="Change password")
+
+    def submit(current, following, answer=None):
+        old.fill(current)
+        new.click()
+        new.fill(following)
+        with page.expect_response(lambda r: r.url.endswith("/api/me/password")) as res:
+            change.click()
+            if answer:
+                dialog.get_by_role("button", name=answer).click()
+        assert res.value.ok
+        expect(old).to_have_value("")
+        expect(change).to_be_enabled()
+
+    def keys():
+        return page.request.get("/api/keys").json()["keys"]
+
+    submit("pass1234pass", "pass12341")  # no keys, no question
+    assert page.request.post("/api/keys", data={"name": "bot"}).ok  # made elsewhere: this page does not know it yet
+    submit("pass12341", "pass12342", "Keep keys")
+    assert len(keys()) == 1
+    old.fill("pass12342")
+    new.click()
+    new.fill("pass12343")
+    change.click()
+    dialog.get_by_role("button", name="Cancel").click()
+    expect(change).to_be_focused()
+    expect(new).to_have_value("pass12343")  # nothing changed, nothing lost
+    submit("pass12342", "pass12343", "Revoke all")
+    assert keys() == []
 
 
 @pytest.mark.parametrize("field", ["email", "token"])
@@ -125,7 +193,7 @@ def test_git_save_does_not_discard_other_field_from_late_load(page, field):
     with page.expect_response("**/api/me/git-" + field):
         target.press("Enter")
     for route in pending:
-        route.fulfill(json={"git_email": "old@example.org", "has_git_token": field == "email",
+        route.fulfill(json={"git_email": "old@example.org", "has_git_token": field == "email", "git_host": "github.com" if field == "email" else "",
                             "storage": {"used": 0, "limit": 100}})
     expect(pop.locator(".storageSummary")).to_be_attached()
     expect(email).to_have_value("new@example.org" if field == "email" else "old@example.org")

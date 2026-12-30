@@ -1,7 +1,11 @@
 """Version settings, the Git mirror of project versions and the account's Git email."""
 import os
+import re
 import shutil
+import sqlite3
 import subprocess
+from contextlib import closing
+from pathlib import Path
 
 import pytest
 from conftest import login, put_file, register_user
@@ -45,8 +49,8 @@ def test_global_git_token_is_encrypted_kept_and_overridable(c, tmp_path, monkeyp
     pid, _did = _project(c)
     assert c.get("/api/me").json()["has_git_token"] is False
     assert c.get(f"/api/projects/{pid}/versioning").json()["has_global_token"] is False
-    res = c.post("/api/me/git-token", json={"git_token": "global-secret"})
-    assert res.json() == {"has_git_token": True}
+    res = c.post("/api/me/git-token", json={"git_token": "global-secret", "git_host": " https://Example.org/ "})
+    assert res.json() == {"has_git_token": True, "git_host": "example.org"}
     assert "global-secret" not in res.text
     assert "global-secret" not in c.get("/api/me").text
     assert c.get("/api/me").json()["has_git_token"] is True
@@ -72,11 +76,51 @@ def test_global_git_token_is_encrypted_kept_and_overridable(c, tmp_path, monkeyp
     with db.tx() as con:
         assert project_git._pushed(con, pid, tmp_path, {"token": "", "remote": "https://example.org/r.git", "branch": "main"}, "alicia") == ""
         assert project_git._pushed(con, pid, tmp_path, {"token": project_git.seal("proj-secret"), "remote": "https://example.org/r.git", "branch": "main"}, "alicia") == ""
-    assert seen == ["global-secret", "proj-secret"]
+        # An imported project names its own remote: the global token stays home, a project token is that project's business.
+        for url in ("https://evil.example/r.git", "https://example.org:8443/r.git", "https://example.org.evil.example/r.git", "https://example.org@evil.example/r.git", "nonsense"):
+            assert project_git._pushed(con, pid, tmp_path, {"token": "", "remote": url, "branch": "main"}, "alicia").code == "default_other_host"
+        assert project_git._pushed(con, pid, tmp_path, {"token": "", "remote": "https://EXAMPLE.org:443/other.git", "branch": "main"}, "alicia") == ""
+    assert seen == ["global-secret", "proj-secret", "global-secret"]
+    assert c.get(f"/api/projects/{pid}/versioning/log").json()["entries"][-2]["code"] == "default_other_host"
     # Clearing with "" removes the global token.
-    assert c.post("/api/me/git-token", json={"git_token": ""}).json() == {"has_git_token": False}
+    assert c.post("/api/me/git-token", json={"git_token": ""}).json() == {"has_git_token": False, "git_host": ""}
     assert c.get("/api/me").json()["has_git_token"] is False
     assert c.get(f"/api/projects/{pid}/versioning").json()["has_global_token"] is False
+
+
+@pytest.mark.parametrize("typed,host", [("github.com", "github.com"), ("Git.Example.org:8443", "git.example.org:8443"), ("https://git.example.org/me/repo.git", "git.example.org"),
+                                        ("example.org:443", "example.org"), ("[2001:db8::1]:3000", "[2001:db8::1]:3000"), ("192.168.1.10", "192.168.1.10"),
+                                        ("", ""), ("http://example.org", ""), ("user@example.org", ""), ("two hosts", ""), ("example.org:port", "")])
+def test_git_server_names(c, typed, host):
+    assert project_git.server_name(typed) == host
+    if host:
+        assert project_git.origin(f"https://{host}/r.git") == project_git.origin(typed if "://" in typed else f"https://{typed}")
+    else:
+        register_user(c, "alice")
+        assert c.post("/api/me/git-token", json={"git_token": "t", "git_host": typed}).status_code == 400
+        assert c.get("/api/me").json()["has_git_token"] is False
+
+
+def test_tokens_from_before_get_the_server_they_were_used_with():
+    schema = (Path(db.__file__).parent / "schema.sql").read_text("utf-8")
+    users = re.search(r"CREATE TABLE IF NOT EXISTS users \(.*?\n\);", schema, re.S)
+    assert users
+    old = re.sub(r",( -- encrypted default push token[^\n]*)\n[^\n]*git_host[^\n]*", r"\1", users[0])  # as installed servers have it
+    assert "git_token" in old and "git_host" not in old
+    with closing(sqlite3.connect(":memory:")) as con:
+        con.row_factory = sqlite3.Row
+        con.executescript(old + "CREATE TABLE projects (id, owner); CREATE TABLE project_versioning (project_id, remote, token, pushed_at)")
+        for name, token, pushed in (("alice", "sealed", "2026-12-01"), ("bob", "sealed", ""), ("carol", "", "2026-12-01")):
+            con.execute("INSERT INTO users (name,hash,git_token) VALUES (?,'x',?)", (name, token))
+            con.execute("INSERT INTO projects VALUES (?,?)", (name, name))
+            con.execute("INSERT INTO project_versioning VALUES (?,'https://Git.example.org:8443/a/b.git','',?)", (name, pushed))
+        # a push with the project's own token says nothing about the default one
+        con.execute("INSERT INTO projects VALUES ('own','alice')")
+        con.execute("INSERT INTO project_versioning VALUES ('own','https://other.example/r.git','sealed','2026-12-02')")
+        db._migrate_v58(con)
+        db._migrate_v58(con)
+        # bob never pushed there: it may be an imported remote
+        assert dict(con.execute("SELECT name,git_host FROM users")) == {"alice": "git.example.org:8443", "bob": "github.com", "carol": ""}
 
 
 def test_versions_store_what_changed_and_who_wrote(c):
@@ -410,7 +454,9 @@ def test_token_test_sends_a_saved_token_only_to_its_own_host(c, monkeypatch):
     assert _test_token(c, pid, remote="https://EXAMPLE.org:443/other.git").json()["ok"]  # same host, spelled differently
     assert _test_token(c, pid, remote="https://evil.example/r.git", token="typed").json()["ok"]  # typed for this very URL
     assert _test_token(c, pid, token="").json()["detail"]["code"] == "no_token"  # removed in the dialog, not saved yet
-    assert c.post("/api/me/git-token", json={"git_token": "default"}).status_code == 200
+    assert c.post("/api/me/git-token", json={"git_token": "default"}).json()["git_host"] == "github.com"
+    assert _test_token(c, pid, use_global=True).json()["detail"]["code"] == "default_other_host"
+    assert c.post("/api/me/git-token", json={"git_token": "default", "git_host": "example.org"}).status_code == 200
     assert _test_token(c, pid, use_global=True).json()["ok"]
     assert [token for _, _, token in sent] == ["saved", "typed", "default"]
     log = c.get(f"/api/projects/{pid}/versioning/log")

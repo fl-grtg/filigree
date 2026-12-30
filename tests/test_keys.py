@@ -1,9 +1,10 @@
-"""API keys: bearer auth, expiry, role and mode containment."""
+"""API keys: creation, expiry, revocation and who may manage them."""
 import re
 
-from conftest import register_user
+from conftest import login, register_user
 
 from backend import db
+from backend.services.apikeys import verify_api_key
 
 KEY_RE = re.compile(r"^tpe_[0-9a-f]{8}_[0-9a-f]{32}$")
 
@@ -17,17 +18,13 @@ def make_key(c, role="editor", expires=None, name="agent"):
     return r.json()
 
 
-def test_keys_bearer_ok_and_rejected(c):
+def test_key_is_shown_once_and_stored_as_hash(c):
     register_user(c, "u1")
     created = make_key(c, role="editor")
     assert KEY_RE.fullmatch(created["key"])
     assert created["prefix"] in created["key"]
-    # bearer ok
-    r = c.get("/api/keys", headers={"Authorization": f"Bearer {created['key']}"})
-    assert r.status_code == 200, r.text
-    assert r.json()["keys"][0]["prefix"] == created["prefix"]
-    assert all("key" not in k for k in r.json()["keys"])  # secret shown once only
-    # hash only in db
+    listed = c.get("/api/keys").json()["keys"]
+    assert [k["prefix"] for k in listed] == [created["prefix"]] and "key" not in listed[0]
     con = db.connect()
     try:
         row = con.execute("SELECT key_hash, prefix FROM api_keys WHERE id=?",
@@ -36,66 +33,64 @@ def test_keys_bearer_ok_and_rejected(c):
         assert row["prefix"] == created["prefix"]
     finally:
         con.close()
-    # rejected: garbage, no auth
-    assert c.get("/api/keys", headers={"Authorization": "Bearer tpe_deadbeef_deadbeefdeadbeefdeadbeef"}).status_code == 401
+    hit = verify_api_key(created["key"])
+    assert hit and (hit["user"], hit["role"]) == ("u1", "editor")
+    assert verify_api_key("tpe_deadbeef_deadbeefdeadbeefdeadbeefdeadbeef") is None
+
+
+def test_a_key_cannot_manage_keys(c):
+    # Otherwise a leaked key could make a second one and outlive its own revocation.
+    register_user(c, "u1")
+    k = make_key(c, role="editor")
     c.post("/api/logout")
-    assert c.get("/api/keys").status_code == 401
+    hdr = {"Authorization": f"Bearer {k['key']}"}
+    kid = k["id"]
+    for method, path, body in (("GET", "/api/keys", None), ("POST", "/api/keys", {"name": "child", "role": "reviewer"}),
+                               ("PATCH", f"/api/keys/{kid}", {"mode": "direct"}), ("POST", f"/api/keys/{kid}/webhook/test", None),
+                               ("DELETE", f"/api/keys/{kid}", None)):
+        assert c.request(method, path, json=body, headers=hdr).status_code == 401, (method, path)
+        assert c.request(method, path, json=body).status_code == 401, (method, path)
+    login(c, "u1")
+    assert [(x["id"], x["mode"]) for x in c.get("/api/keys").json()["keys"]] == [(kid, "auto")]
 
 
 def test_keys_revoke_and_expiry(c):
     register_user(c, "u1")
     created = make_key(c)
-    hdr = {"Authorization": f"Bearer {created['key']}"}
-    assert c.get("/api/keys", headers=hdr).status_code == 200
-    assert c.delete(f"/api/keys/{created['id']}", headers=hdr).status_code == 200
-    assert c.get("/api/keys", headers=hdr).status_code == 401  # revoked
+    assert verify_api_key(created["key"])
+    assert c.delete(f"/api/keys/{created['id']}").status_code == 200
+    assert verify_api_key(created["key"]) is None
     assert c.get("/api/keys").json()["keys"] == []  # gone from list
-    # expired
-    created2 = make_key(c, name="short")
+    created2 = make_key(c, name="short", expires=1)
+    assert created2["expires_at"] and verify_api_key(created2["key"])
     con = db.connect()
     try:
         con.execute("UPDATE api_keys SET expires_at=? WHERE id=?", ("2000-01-01T00:00:00", created2["id"]))
         con.commit()
     finally:
         con.close()
-    assert c.get("/api/keys", headers={"Authorization": f"Bearer {created2['key']}"}).status_code == 401
-
-
-def test_keys_role_containment(c):
-    register_user(c, "u1")
-    k = make_key(c, role="reviewer")
-    hdr = {"Authorization": f"Bearer {k['key']}"}
-    r = c.post("/api/keys", json={"name": "esc", "role": "editor"}, headers=hdr)
-    assert r.status_code == 403  # reviewer key cannot mint editor keys
-    r = c.post("/api/keys", json={"name": "ok", "role": "reviewer"}, headers=hdr)
-    assert r.status_code == 200
+    assert verify_api_key(created2["key"]) is None
 
 
 def test_keys_role_update_keeps_secret(c):
     register_user(c, "u1")
     k = make_key(c, role="reviewer")
-    hdr = {"Authorization": f"Bearer {k['key']}"}
-    assert c.post("/api/keys", json={"name": "esc", "role": "editor"}, headers=hdr).status_code == 403
-    r = c.patch(f"/api/keys/{k['id']}", json={"role": "editor"})
-    assert r.status_code == 200, r.text
-    assert r.json()["role"] == "editor"
-    # same secret, now editor: no new key, no new prefix
-    listed = c.get("/api/keys", headers=hdr).json()["keys"]
-    assert [(x["id"], x["prefix"], x["role"]) for x in listed] == [(k["id"], k["prefix"], "editor")]
-    assert c.post("/api/keys", json={"name": "now", "role": "editor"}, headers=hdr).status_code == 200
-    # and back down again: the token survives both directions
-    assert c.patch(f"/api/keys/{k['id']}", json={"role": "reviewer"}).status_code == 200
-    assert c.post("/api/keys", json={"name": "nope", "role": "editor"}, headers=hdr).status_code == 403
+    for role in ("editor", "reviewer"):
+        r = c.patch(f"/api/keys/{k['id']}", json={"role": role})
+        assert r.status_code == 200 and r.json()["role"] == role
+        assert verify_api_key(k["key"])["role"] == role  # same secret, no reissue
 
 
 def test_keys_role_update_guards(c):
     register_user(c, "u1")
     k = make_key(c, role="reviewer")
-    hdr = {"Authorization": f"Bearer {k['key']}"}
-    # a reviewer key cannot promote itself or others above its own cap
-    assert c.patch(f"/api/keys/{k['id']}", json={"role": "editor"}, headers=hdr).status_code == 403
     assert c.patch(f"/api/keys/{k['id']}", json={"role": "owner"}).status_code == 400
+    assert c.post("/api/keys", json={"name": "x", "role": "owner"}).status_code == 400
     assert c.patch("/api/keys/k_missing", json={"role": "editor"}).status_code == 404
+    register_user(c, "u2")
+    assert c.patch(f"/api/keys/{k['id']}", json={"role": "editor"}).status_code == 404
+    assert c.delete(f"/api/keys/{k['id']}").status_code == 404
+    login(c, "u1")
     assert c.delete(f"/api/keys/{k['id']}").status_code == 200
     assert c.patch(f"/api/keys/{k['id']}", json={"role": "editor"}).status_code == 404
 
@@ -109,24 +104,3 @@ def test_key_mode_is_stored_listed_and_changeable(c):
     r = c.patch(f"/api/keys/{k['id']}", json={"mode": "direct"})
     assert r.status_code == 200 and r.json() == {"ok": True, "id": k["id"], "role": "editor", "mode": "direct"}
     assert c.patch(f"/api/keys/{k['id']}", json={}).status_code == 400
-
-
-def test_propose_key_cannot_free_itself(c):
-    register_user(c, "u1")
-    r = c.post("/api/keys", json={"name": "careful", "role": "editor", "mode": "propose"})
-    hdr = {"Authorization": f"Bearer {r.json()['key']}"}
-    kid = r.json()["id"]
-    assert c.patch(f"/api/keys/{kid}", json={"mode": "direct"}, headers=hdr).status_code == 403
-    assert c.post("/api/keys", json={"name": "free", "mode": "auto"}, headers=hdr).status_code == 403
-    assert c.post("/api/keys", json={"name": "also", "mode": "propose"}, headers=hdr).status_code == 200
-    assert c.patch(f"/api/keys/{kid}", json={"mode": "direct"}).status_code == 200  # the human session may
-
-
-def test_key_minted_by_expiring_key_never_outlives_it(c):
-    register_user(c, "u1")
-    k = make_key(c, expires=1)
-    hdr = {"Authorization": f"Bearer {k['key']}"}
-    forever = c.post("/api/keys", json={"name": "forever", "role": "editor"}, headers=hdr).json()
-    longer = c.post("/api/keys", json={"name": "longer", "role": "editor", "expires_in_days": 30}, headers=hdr).json()
-    assert forever["expires_at"] == longer["expires_at"] == k["expires_at"]
-    assert make_key(c, name="human")["expires_at"] == ""

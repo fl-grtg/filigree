@@ -226,7 +226,7 @@ function ask(head, o = {}) { // custom modal not prompt/confirm (string|null, no
     const xBtn = closeX ? el('button', 'mCloseX', '✕') : null
     if (xBtn) { xBtn.type = 'button'; xBtn.title = t('common.cancel'); xBtn.setAttribute('aria-label', xBtn.title); $('mCard').prepend(xBtn); xBtn.onclick = () => done(noInput ? false : null) } // first in tab order, like its top-right position
     $('mNo').onclick = () => done(noInput ? false : null)
-    if (alt) alt.onclick = () => done('alt')
+    if (alt) alt.onclick = e => { e.stopPropagation(); done('alt') } // done() removes it: the outside-click closer would take it for a click elsewhere
     yes.onclick = () => { if (rich) { rich.commitMentions?.(); if (commentTooLong(rich)) { rich.focus(); return } } done(noInput ? true : rich ? rich.value : inp.value) }
     inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); yes.onclick() } }
     if (rich) rich.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); yes.onclick() } }

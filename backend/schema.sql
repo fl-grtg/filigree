@@ -9,7 +9,8 @@ CREATE TABLE IF NOT EXISTS users (
     oidc_issuer TEXT NOT NULL DEFAULT '',
     oidc_sub TEXT NOT NULL DEFAULT '',
     git_email TEXT NOT NULL DEFAULT '', -- commit trailer address for projects with Git
-    git_token TEXT NOT NULL DEFAULT '' -- encrypted default push token, see project_git.seal
+    git_token TEXT NOT NULL DEFAULT '', -- encrypted default push token, see project_git.seal
+    git_host TEXT NOT NULL DEFAULT '' -- the only server git_token is sent to (host or host:port)
 );
 
 CREATE TABLE IF NOT EXISTS sessions (

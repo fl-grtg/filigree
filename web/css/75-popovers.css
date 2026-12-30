@@ -743,7 +743,7 @@ body.settings-open :is(#menu, #submenu) { z-index: 303; } /* menus opened from t
   align-items: center; gap: 6px 10px;
 }
 #setPop :is(.gitForm, .zoteroKeyForm) label { grid-column: 1 / -1; font-size: 12px; font-weight: 450; color: var(--sub); }
-#setPop .gitForm label[for="gitToken"] { margin-top: 7px; }
+#setPop .gitForm label:is([for="gitHost"], [for="gitToken"]) { margin-top: 7px; }
 #setPop :is(.gitForm, .zoteroKeyForm) .vsSecret { min-width: 0; margin: 0; }
 #setPop .setView .vsSecret:has(.vsClear[hidden]) input { padding-right: 36px; }
 #setPop .gitEmailStatus { grid-column: 1 / -1; font-size: 12px; color: var(--danger); }
@@ -754,7 +754,7 @@ body.settings-open :is(#menu, #submenu) { z-index: 303; } /* menus opened from t
 #setPop :is(.gitForm, .zoteroKeyForm) > .save:disabled { background: var(--ink); opacity: .5; }
 #setPop .zoteroKeyForm > .save[aria-busy="true"] { cursor: progress; opacity: 1; }
 @container (max-width: 340px) {
-  #setPop #gitEmail, #setPop :is(.gitForm, .zoteroKeyForm) .vsSecret { grid-column: 1 / -1; }
+  #setPop :is(#gitEmail, #gitHost), #setPop :is(.gitForm, .zoteroKeyForm) .vsSecret { grid-column: 1 / -1; }
   #setPop :is(.gitForm, .zoteroKeyForm) > button { grid-column: 1 / -1; justify-self: end; min-width: var(--form-action); }
 }
 #setPop .zoteroKeyLabel { display: inline-flex; align-items: center; gap: 2px; }

@@ -168,6 +168,7 @@ class JoinBody(BaseModel):
 class PwChange(BaseModel):
     old: str = Field(max_length=200)
     new: str = Field(max_length=200)
+    revoke_keys: bool = False
 
 
 class NameChange(BaseModel):
@@ -185,6 +186,7 @@ class GitEmail(BaseModel):
 
 class GitToken(BaseModel):
     git_token: str = Field(default="", max_length=500)
+    git_host: str = Field(default="github.com", max_length=300)  # the only server the token is sent to
 
 
 class PwOnly(BaseModel):

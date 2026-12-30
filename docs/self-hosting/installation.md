@@ -97,7 +97,7 @@ The token must have at least 16 characters, otherwise the server refuses to star
 
 ## Forgotten passwords
 
-There is no self-service reset. As the administrator, set a new password for the user; the script asks for it twice and signs the user out everywhere:
+There is no self-service reset. As the administrator, set a new password for the user; the script asks for it twice, signs the user out everywhere and deletes their login links. API keys keep working; add `--revoke-keys` to revoke them too, for example after a break-in:
 
 ```bash
 docker compose exec app python scripts/reset_password.py alice
