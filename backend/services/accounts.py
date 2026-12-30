@@ -257,30 +257,35 @@ def setup_code(create: bool = False) -> str:
 
     It stays the same until that account exists, however often the server restarts.
     """
-    cfg = config.load()
-    if cfg.REGISTRATION != "invite-only" or cfg.REGISTRATION_INVITE_TOKEN or cfg.DISABLE_PASSWORD_LOGIN:
-        return ""
     con = db.connect()
     try:
         if con.execute("SELECT 1 FROM users").fetchone():
+            if create:
+                setup_done()  # one left behind must not work again, should all accounts be deleted some day
             return ""
     finally:
         con.close()
+    cfg = config.load()
+    if cfg.REGISTRATION != "invite-only" or cfg.REGISTRATION_INVITE_TOKEN or cfg.DISABLE_PASSWORD_LOGIN:
+        return ""
     path = _setup_file()
     try:
         code = path.read_text(encoding="utf-8").strip()
-    except OSError:  # missing, or left behind by another user: written anew
+    except (OSError, ValueError):  # missing, unreadable or damaged: written anew
         code = ""
     if create and len(code) < 16:
         code = secrets.token_urlsafe(24)
         path.unlink(missing_ok=True)
         with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
             f.write(code)
-    return code
+    return code if len(code) >= 16 else ""
 
 
 def setup_done() -> None:
-    _setup_file().unlink(missing_ok=True)
+    try:
+        _setup_file().unlink(missing_ok=True)
+    except OSError as e:
+        log.warning("could not delete the used setup code: %s", e)
 
 
 def entries() -> list[dict]:

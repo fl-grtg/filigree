@@ -47,7 +47,7 @@ With Docker and the Compose plugin installed, run these commands in an empty dir
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/fl-grtg/typst-editor/main/compose.yml
 docker compose up -d
-docker compose logs app | grep "invite="
+docker compose logs app | grep invite
 ```
 
 Open the link from the logs and choose a name and password. This first account is the administrator. Choose **New project** and pick a template to see your first PDF.
@@ -65,7 +65,7 @@ docker run -d --name typst-editor \
   -p 127.0.0.1:8978:8978 \
   -v typst-data:/app/data \
   ghcr.io/fl-grtg/typst-editor:stable
-docker logs typst-editor 2>&1 | grep "invite="
+docker logs typst-editor 2>&1 | grep invite
 ```
 
 </details>

@@ -31,7 +31,7 @@ The single source of truth for names, types, defaults and ranges is [`backend/co
 | Setting | Default | Description |
 |---|---|---|
 | `REGISTRATION` | `invite-only` | `closed`, `invite-only` or `open`. With `invite-only`, administrators can also [invite people](installation.md#managing-accounts); `closed` turns that off too. Use `open` only for local tests, never on the public internet. Invalid values fail closed to `closed`. |
-| `REGISTRATION_INVITE_TOKEN` | empty | Invite code for sign-up. Minimum 16 characters (`openssl rand -hex 32`). If it is empty, the server logs a [setup link](installation.md#first-sign-in) for the first account. With `invite-only`, the first account becomes the administrator. |
+| `REGISTRATION_INVITE_TOKEN` | empty | Invite code for sign-up. Minimum 16 characters (`openssl rand -hex 32`). If it is empty, an `invite-only` server logs a [setup link](installation.md#first-sign-in) for the first account. With `invite-only`, the first account becomes the administrator. |
 | `REGISTRATION_INVITE_LINKS` | `false` | With `invite-only`: a document or project invite link also admits sign-up, so every owner can create accounts. The account is only created if the link is redeemed. |
 | `SESSION_SECONDS` | `1209600` | Session lifetime in seconds (14 days). Range: 1 hour to 90 days. |
 
@@ -111,7 +111,7 @@ The server refuses to start in these cases, so a broken config never runs silent
 
 It logs a warning (and keeps running) when:
 
-- There is no account yet. The warning contains the [setup link](installation.md#first-sign-in).
+- An `invite-only` server has no account and no `REGISTRATION_INVITE_TOKEN` yet. The warning contains the [setup link](installation.md#first-sign-in).
 - Only one of `OIDC_ISSUER_URL` and `OIDC_CLIENT_ID` is set, so OIDC stays disabled.
 - The Typst CLI is not on `PATH`, so server-side export and rendering are unavailable.
 
@@ -119,7 +119,6 @@ It logs a warning (and keeps running) when:
 
 ```dotenv
 REGISTRATION=invite-only
-REGISTRATION_INVITE_TOKEN=replace-with-output-of-openssl-rand-hex-32
 TRUST_PROXY=true
 FORWARDED_ALLOW_IPS=127.0.0.1,::1,172.16.0.0/12
 MAX_BYTES_PER_USER=1073741824

@@ -307,9 +307,21 @@ def test_setup_link_survives_restarts_and_makes_one_administrator(c, monkeypatch
     assert join("boss", links[0]) == 200
     assert c.get("/api/me").json()["is_admin"] is True
     assert join("second", links[0]) == 403
+    file = accounts._setup_file()
+    file.write_text(links[0])  # left behind by an older version
     caplog.clear()
     with TestClient(main.app):
-        assert "invite=" not in caplog.text
+        assert "invite=" not in caplog.text and not file.exists()
+
+
+@pytest.mark.parametrize("left", [b"\xff\xfe\x00", b"abc", b""])
+def test_a_damaged_setup_code_is_written_anew(c, monkeypatch, left):
+    monkeypatch.setenv("REGISTRATION", "invite-only")
+    monkeypatch.setenv("REGISTRATION_INVITE_TOKEN", "")
+    accounts._setup_file().write_bytes(left)
+    assert accounts.setup_code() == ""
+    assert len(accounts.setup_code(create=True)) >= 16
+    assert c.post("/api/register", json={"username": "boss", "password": "pass1234", "invite": accounts.setup_code()}).status_code == 200
 
 
 @pytest.mark.parametrize("name,value", [("REGISTRATION", "closed"), ("REGISTRATION", "open"), ("REGISTRATION_INVITE_TOKEN", "x" * 32), ("DISABLE_PASSWORD_LOGIN", "true")])

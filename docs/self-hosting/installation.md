@@ -78,14 +78,14 @@ Pass settings with `-e NAME=value` or `--env-file .env`.
 
 ## First sign-in
 
-As long as there is no account, the server writes a setup link to the log at every start:
+Registration is invite-only by default. As long as there is no account, the server writes a setup link to the log at every start:
 
 ```bash
-docker compose logs app | grep "invite="          # Compose
-docker logs typst-editor 2>&1 | grep "invite="    # docker run
+docker compose logs app | grep invite          # Compose
+docker logs typst-editor 2>&1 | grep invite    # docker run
 ```
 
-Open it and choose a name and password. From another machine, replace `http://127.0.0.1:8978` with the address of your server. This first account is the administrator, and the link stops working. Invite everybody else from the [administration page](#managing-accounts).
+Open it and choose a name and password. From another machine, replace `http://127.0.0.1:8978` with the address of your server. This first account is the administrator, and the link stops working. There is no setup link with `REGISTRATION=open` or `closed`, or if only single sign-on is allowed: choose the administrator [on the command line](#managing-accounts) there. Invite everybody else from the [administration page](#managing-accounts).
 
 If you prefer one permanent code for everybody, set `REGISTRATION_INVITE_TOKEN`. There is no setup link then: sign up with the code at `http://127.0.0.1:8978`. The first account created with it becomes the administrator.
 

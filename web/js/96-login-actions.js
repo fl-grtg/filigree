@@ -90,7 +90,7 @@ async function login(u, p) {
 }
 $('login').onsubmit = e => { e.preventDefault(); login($('u').value, $('p').value).catch(err => {
   $('err').textContent = /account is blocked/.test(err.message) ? t('login.blocked') : err.message
-  if (/invite/i.test(err.message)) { delete $('inv').dataset.link; paintRegFields() } // used up or expired: room for another code
+  if (/invite/i.test(err.message)) { delete $('inv').dataset.link; $('inv').value = ''; paintRegFields() } // used up or expired: room for another code
 }) }
 $('out').onclick = () => api('POST', '/api/logout').then(() => { // a failed logout keeps the session: say so, never reload into it as if signed out
   sessionLeft = true

@@ -149,7 +149,7 @@ def register(b: Register, res: Response, req: Request) -> dict:
                 if setup or accounts.take_invite(con, code, name):  # an invitation admits in every mode but closed
                     link = False
                 elif cfg.REGISTRATION == "invite-only" and not link and not _invite_ok(b.invite, cfg.REGISTRATION_INVITE_TOKEN):
-                    if not cfg.REGISTRATION_INVITE_TOKEN:
+                    if not code and not cfg.REGISTRATION_INVITE_TOKEN:
                         log.warning("register blocked (invite-only, no token configured)%s", ctx)
                         raise HTTPException(403, "Registration disabled: no invite token configured")
                     log.warning("register blocked (invite)%s", ctx)
