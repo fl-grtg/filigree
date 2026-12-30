@@ -891,9 +891,10 @@ function renderSettings() {
     const oldPasswordField = el('label', 'accountField'); oldPasswordField.append(el('span', null, t('settings.confirmCurrentPassword')), po)
     const newPasswordField = el('label', 'accountField'); newPasswordField.append(el('span', null, t('settings.newPw')), pn)
     const pok = el('button', null, t('settings.changePassword')); pok.type = 'button'
-    const revoke = el('label', 'row settingRow pwRevoke'), rk = el('input', 'settingSwitch'); rk.type = 'checkbox'; rk.setAttribute('role', 'switch')
+    const revoke = el('label', 'pwRevoke'), rk = el('input'); rk.type = 'checkbox'
+    revoke.hidden = !apiKeys?.length // nothing to revoke
     keepField(rk, 'pwRevokeKeys'); rk.checked = rk.value === '1'; rk.onchange = () => { rk.value = rk.checked ? '1' : '' }
-    revoke.append(el('span', null, t('settings.pwRevokeKeys')), rk)
+    revoke.append(rk, el('span', null, t('settings.pwRevokeKeys')))
     pok.onclick = () => { if (pok.disabled) return; if (!po.value || !pn.value) { settingsError(t('settings.needOldNew')); return } const revokeKeys = rk.checked; pok.disabled = true; api('POST', '/api/me/password', { old: po.value, new: pn.value, revoke_keys: revokeKeys })
       .then(() => {
         for (const field of [pn, po, rk]) {
@@ -905,7 +906,7 @@ function renderSettings() {
         sessList = null; loadSess() // password changes rotate the current session and revoke the others
       })
       .catch(e => settingsError(e.message)).finally(() => pok.disabled = false) }
-    pr.append(newPasswordField, oldPasswordField, pok, revoke); put('account', grp(t('settings.pwGroup'), sec(pr)))
+    pr.append(newPasswordField, oldPasswordField, revoke, pok); put('account', grp(t('settings.pwGroup'), sec(pr)))
   }
   const bk = el('div', 'row')
   const bb = el('button', 'btnSecondary', t('settings.backupBtn'))

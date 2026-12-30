@@ -406,6 +406,7 @@ html.touch-input aside .has-proposal .fhd.project:not(.menu-open) > .mini:not(.p
   #setPop .setView.active[data-category="account"] { grid-template-columns: minmax(0, 1fr); }
   #setPop .setView .accountForm { row-gap: 12px; }
   #setPop .accountField { font-size: 14px; }
+  #setPop .pwRevoke { grid-row: auto; margin: 0; min-height: 44px; font-size: 14px; }
   #setPop .setView .accountForm > button { width: 100%; font-size: 14px; }
   #setPop .setView .avatarRow { flex-wrap: wrap; gap: 8px; }
   #setPop :is(.gitForm, .zoteroKeyForm) input { font-size: 15px; }

@@ -143,6 +143,12 @@ def test_git_token_belongs_to_its_server(page):
 def test_password_change_can_revoke_the_api_keys(page):
     register(page, "pw_keys")
     pop = open_settings(page)
+    expect(pop.get_by_text("No keys yet", exact=True)).to_be_attached()
+    expect(pop.locator(".pwRevoke")).to_be_hidden()  # nothing to revoke
+    page.keyboard.press("Escape")
+    expect(pop).to_be_hidden()
+    assert page.request.post("/api/keys", data={"name": "bot"}).ok
+    open_settings(page)
     pop.locator('.setNavItem[data-category="account"]').click()
     old, new, revoke = (pop.locator(f'[data-setting-field="{f}"]') for f in ("passwordCurrentPassword", "newPassword", "pwRevokeKeys"))
     change = pop.locator(".accountForm:has(.pwRevoke) > button")
@@ -159,7 +165,6 @@ def test_password_change_can_revoke_the_api_keys(page):
     def keys():
         return page.request.get("/api/keys").json()["keys"]
 
-    assert page.request.post("/api/keys", data={"name": "bot"}).ok
     expect(revoke).not_to_be_checked()
     submit("pass1234pass", "pass12345")
     assert len(keys()) == 1
@@ -169,6 +174,7 @@ def test_password_change_can_revoke_the_api_keys(page):
     submit("pass12345", "pass123456")
     assert keys() == []
     expect(revoke).not_to_be_checked()
+    expect(pop.locator(".pwRevoke")).to_be_hidden()
 
 
 @pytest.mark.parametrize("field", ["email", "token"])

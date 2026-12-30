@@ -49,7 +49,7 @@ PROBLEMS = {
     "bad_url": "Remote must be an https:// URL without credentials",
     "commit_first": "Commit this version first",
     "conflict": "The remote branch has commits this project does not have; pick another branch or reset it",
-    "default_other_host": "The access token in the settings is for a different server; enter a token for this project",
+    "default_other_host": "The access token in the settings is for a different server; enter a token for this project or change the Git server in the settings",
     "failed": "Git failed on the server",
     "full": "The Git history of this project is full",
     "git_off": "Turn on Git first",

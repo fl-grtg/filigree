@@ -40,7 +40,7 @@ class BodyLimit:
             return
         req = Request(scope)
         limit = _limit(req.method, path)
-        # MCP requests carry an API key and transfer links a one-time token: their routes check it before they read the body.
+        # No session here: transfer links check their one-time token before the body, the MCP library caps its own bodies at a few MB.
         signed_in = mcp or path.startswith("/api/transfer/")
         seen, started, refused = 0, False, False
 
