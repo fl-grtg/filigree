@@ -238,6 +238,8 @@ test('the bundled suggestions open by themselves only with something to choose',
   assert.ok(offer('#ref(|)').some(o => o.label === 'supplement'))
   assert.ok(offer('#align(|)').some(o => o.label === 'center'))
   assert.ok(offer('#text(weight: "|")').every(o => o.label.startsWith('"')))
+  const many = Array.from({ length: 120 }, (_, i) => `#let v${i} = red`).join('\n')
+  assert.ok(offer(many + '\n#rect(fill: |)').some(o => o.label === 'black')) // own names do not make it "the whole library"
   const own = offer('#let f(a) = a\n#grid(columns: |)').find(o => o.label === 'f')
   assert.equal(own.commitCharacters, undefined) // "(" starts an array, it does not take the function
 })

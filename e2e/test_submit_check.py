@@ -68,8 +68,10 @@ def test_list_stays_open_while_the_problems_are_fixed(page):
 def test_a_click_elsewhere_closes_the_list_but_working_in_the_text_does_not(page):
     _project(page, "e2e_check_close")
     check, line = page.locator("#checkPop"), page.locator("#cm .cm-line").first
-    page.evaluate("openSubmitCheck()")
-    expect(_rows(page)).to_have_count(3)
+    page.keyboard.press("Control+K")
+    page.keyboard.type(">Check before")
+    page.locator(".quickOpen .navRow", has_text="Check before submitting").click()
+    expect(_rows(page)).to_have_count(3)  # the click on the command does not count as one elsewhere
     line.click()  # only looked at
     expect(check).to_be_hidden()
     page.evaluate("openSubmitCheck()")

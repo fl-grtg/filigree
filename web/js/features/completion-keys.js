@@ -26,7 +26,7 @@ function completionFit(ctx, result) { // what of the bundled suggestions helps a
   else if (!completionAsked(ctx) && result.from === pos && /[(,:]\s*$/.test(state.sliceDoc(Math.max(0, pos - 256), pos))) {
     // Nothing typed yet: the whole library, or only sample values such as 0 and 1, say less than the signature help.
     const choice = o => !/^(?!Accepted|Typst|Label).* value$|^Local function/.test(o.detail || '')
-    if (options.length > 100 || !options.some(choice)) return null
+    if (options.filter(o => !/^Local /.test(o.detail || '')).length > 100 || !options.some(choice)) return null
   }
   return options.length ? { ...result, options } : null
 }
