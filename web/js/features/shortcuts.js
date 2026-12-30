@@ -607,6 +607,7 @@ function scAccept() {
   }
   const line = cm.state.doc.lineAt(m.head)
   if (/^\s*$/.test(line.text.slice(0, m.head - line.from))) return indentMore(cm)
+  completionGap = null
   return startCompletion(cm)
 }
 function scEditorTab(combo) { // fixed editor keys: completion first, indentation otherwise

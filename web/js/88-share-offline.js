@@ -209,15 +209,16 @@ $('shareBtn').onclick = async e => {
 const POP_EXTRA_TRIGGERS = { tplPop: ['tplBtn'], symPop: ['symBtn'], setPop: ['railAv'] }
 function closePopsOnOutside(e) {
   if (e.target.closest('#modal,#toast,#menu,#submenu,[role^=menuitem]')) return
+  const inText = !e.target.isConnected || !!e.target.closest('#cmWrap,#pop') // a button of the comment card may have drawn it anew already
   for (const p of Object.keys(POP_BTN)) { // click outside closes (one loop not 5 blocks)
     const box = $(p)
-    if (!box || box.style.display === 'none' || popPinned(box)) continue
+    if (!box || box.style.display === 'none' || popPinned(box) && (p !== 'checkPop' || inText)) continue
     const triggers = new Set(popTriggers(p))
     const primary = $(POP_BTN[p])
     if (primary) triggers.add(primary)
     for (const id of POP_EXTRA_TRIGGERS[p] || []) { const alt = $(id); if (alt) triggers.add(alt) }
     if (![...triggers].some(t => t.contains(e.target)) && !box.contains(e.target)) {
-      box.style.display = 'none'
+      box.style.display = 'none'; delete box.dataset.pinned
       triggers.forEach(t => t.setAttribute('aria-expanded', 'false'))
     }
   }

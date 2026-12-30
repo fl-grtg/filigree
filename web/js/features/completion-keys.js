@@ -9,10 +9,26 @@ function completionMove(forward, by) {
   }
 }
 const completionChosen = state => completionPicked === state.doc && currentCompletions(state).length > 0
-function completionQuiet(state, pos) { // nothing to complete: right after a closed group, or in plain text
-  const { name } = CMV.syntaxTree(state).resolveInner(pos, -1)
-  if (/^Right(Paren|Bracket|Brace)$/.test(name)) return true
-  return name === 'Text' && /(?:^|[\s([*_])[\p{L}\p{N}'’-]*$/u.test(state.sliceDoc(state.doc.lineAt(pos).from, pos))
+let completionGap = null // the text for which the list was opened by completeArgument, not by a key
+const completionAsked = ctx => ctx.explicit && completionGap !== ctx.state.doc
+function completionQuiet(state, pos) { // nothing to complete: after a closed group, on a new line, or in plain text
+  const before = state.sliceDoc(state.doc.lineAt(pos).from, pos), blank = before.match(/[ \t]*$/)[0].length
+  if (blank && blank === before.length) return true
+  if (/^Right(Paren|Bracket|Brace)$/.test(CMV.syntaxTree(state).resolveInner(pos - blank, -1).name)) return true
+  return CMV.syntaxTree(state).resolveInner(pos, -1).name === 'Text' && /(?:^|[\s([*_])[\p{L}\p{N}'’-]*$/u.test(before)
+}
+function completionFit(ctx, result) { // what of the bundled suggestions helps at this place
+  if (!result?.options) return result
+  const { state, pos } = ctx
+  // "(" starts an array or a group here, it must not accept the selected function: "columns: (" became "columns: f("
+  let options = result.options.map(o => o.commitCharacters ? { ...o, commitCharacters: undefined } : o)
+  if (CMV.syntaxTree(state).resolveInner(pos, -1).name === 'Str') options = options.filter(o => o.label.startsWith('"')) // inside quotes only quoted values
+  else if (!completionAsked(ctx) && result.from === pos && /[(,:]\s*$/.test(state.sliceDoc(Math.max(0, pos - 256), pos))) {
+    // Nothing typed yet: the whole library, or only sample values such as 0 and 1, say less than the signature help.
+    const choice = o => !/^(?!Accepted|Typst|Label).* value$|^Local function/.test(o.detail || '')
+    if (options.length > 100 || !options.some(choice)) return null
+  }
+  return options.length ? { ...result, options } : null
 }
 function completionTakesEnter(state) {
   const options = currentCompletions(state)

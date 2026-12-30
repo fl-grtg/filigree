@@ -5,7 +5,7 @@ function typstFormatBuiltinParam(p) {
   const accepts = (Array.isArray(p[2]) ? p[2] : []).map(s => s.replace(/^(?:type|value):/, ''))
   const named = !!(flags & 2)
   const typeStr = accepts.length ? accepts.slice(0, 4).join(' | ') + (accepts.length > 4 ? ' | …' : '') : ''
-  return { name, named, settable: !!(flags & 16), typeStr, accepts }
+  return { name, named, spread: !!(flags & 4), settable: !!(flags & 16), typeStr, accepts }
 }
 
 function typstCallAt(state, pos) { // find innermost unclosed call `#fn(...)` / `#mod.fn(...)` / `#set fn(...)` around pos
@@ -60,7 +60,7 @@ function typstResolveSignature(state, pos, fullName, math = false) { // lookup b
     }
   }
   if (!math && typeof typstBuiltinSignatures !== 'undefined' && Array.isArray(typstBuiltinSignatures[fullName])) {
-    const params = typstBuiltinSignatures[fullName].map(typstFormatBuiltinParam)
+    const all = typstBuiltinSignatures[fullName].map(typstFormatBuiltinParam), params = [...all.filter(p => !p.named), ...all.filter(p => p.named)] // what has to be given comes first
     const doc = typeof T_DOC !== 'undefined' ? (T_DOC[fullName] || T_DOC[fullName.split('.').pop()] || '') : ''
     return { name: fullName, params, doc, builtin: true }
   }
@@ -70,11 +70,13 @@ function typstResolveSignature(state, pos, fullName, math = false) { // lookup b
 // --- Floating Signature Help popup ---
 // It comes while a call is written ("(", "," or an accepted suggestion) or with Ctrl+Space, and then follows the caret inside this call.
 // Clicking or moving into a finished call, a quick fix and the prose in a [content] argument do not open it.
+// While one types there is one box at a time: the suggestion list hides it (stylesheet) as long as there is something to pick. Ctrl+Space shows both.
 let sigHelpEl = null, sigHelpTimer = 0, sigHelpAsked = false, sigHelpCall = -1 // sigHelpCall: where the call it shows opens
+let sigHelpBoth = false // asked for with Ctrl+Space: stays beside the suggestion list in this call
 let sigHelpTyped = false // an edit since the last paint: the caret may have entered or left a nested call
 function sigHelpHide() {
   clearTimeout(sigHelpTimer)
-  sigHelpTimer = 0; sigHelpAsked = sigHelpTyped = false
+  sigHelpTimer = 0; sigHelpAsked = sigHelpTyped = sigHelpBoth = false
   if (sigHelpEl) { sigHelpEl.remove(); sigHelpEl = null }
 }
 function sigHelpUpdate(u) {
@@ -85,7 +87,7 @@ function sigHelpUpdate(u) {
   }
   if (sigHelpEl || sigHelpAsked) sigHelpSchedule(u.view, u.docChanged)
 }
-function sigHelpAsk(view) { sigHelpAsked = true; sigHelpSchedule(view) }
+function sigHelpAsk(view) { completionGap = null; sigHelpAsked = sigHelpBoth = true; sigHelpSchedule(view) }
 function sigHelpSchedule(view, typed = false) {
   clearTimeout(sigHelpTimer)
   sigHelpTyped ||= typed
@@ -99,14 +101,16 @@ function sigHelpPaint(view) {
   const pos = view.state.selection.main.head
   const call = typstCallAt(view.state, pos), stays = sigHelpAsked || sigHelpTyped || call?.openPos === sigHelpCall
   sigHelpAsked = sigHelpTyped = false
+  if (sigHelpEl && call?.openPos !== sigHelpCall) sigHelpBoth = false
   if (!call || !stays || typstInProse(view.state, pos, call.openPos)) { sigHelpHide(); return }
   sigHelpCall = call.openPos
   const sig = typstResolveSignature(view.state, pos, call.name, call.math)
   if (!sig || !sig.params.length) { sigHelpHide(); return }
   // Identify active parameter
   let activeIdx = -1
+  const word = call.curArg.trim()
   if (call.activeNamed) activeIdx = sig.params.findIndex(p => p.name === call.activeNamed)
-  else {
+  else if (!/^[\p{ID_Start}_][\p{ID_Continue}_-]*$/u.test(word) || !sig.params.some(p => p.named && p.name.startsWith(word))) { // else a name is being typed
     let seenPos = 0
     for (let i = 0; i < sig.params.length; i++) {
       if (!sig.params[i].named || sig.params[i].spread) {
@@ -118,17 +122,18 @@ function sigHelpPaint(view) {
   const coords = view.coordsAtPos(pos)
   if (!coords) { sigHelpHide(); return }
   const box = sigHelpEl || (sigHelpEl = el('div', 'typ-sigHelp'))
+  box.classList.toggle('both', sigHelpBoth)
   box.replaceChildren()
   const head = el('div', 'sigHead')
   head.append(el('span', 'sigFn', sig.name), document.createTextNode('('))
-  const shown = sig.params.slice(0, 10)
+  const shown = sig.params.slice(0, 10), brief = sig.params.length > 5 // a long call lists the names, the line below has the type of the current one
   if (activeIdx >= 10) shown.push(sig.params[activeIdx])
   shown.forEach((p, idx) => {
     if (idx) head.append(document.createTextNode(', '))
     const isAct = (idx < 10 ? idx === activeIdx : true) && activeIdx >= 0
     const span = el('span', 'sigParam')
     if (isAct) span.classList.add('active')
-    span.textContent = (p.spread ? '..' : '') + p.name + (p.named ? ':' : '') + (p.typeStr ? ' ' + p.typeStr : '')
+    span.textContent = (p.spread ? '..' : '') + p.name + (p.named ? ':' : '') + (p.typeStr && !brief ? ' ' + p.typeStr : '')
     head.append(span)
   })
   if (sig.params.length > 10) head.append(el('span', 'sigMore', ` +${sig.params.length - 10}`))

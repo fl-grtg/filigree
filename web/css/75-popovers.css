@@ -945,7 +945,6 @@ body:has(:is(.chgOverlay, .paperFind)) #menu { z-index: calc(var(--z-modal) + 1)
 #checkPop .sTop .spin { margin: 0; vertical-align: 0; }
 #checkPop .inItem .av { border-radius: 0; color: var(--sub); }
 #checkPop .inItem.must .av { color: var(--danger); }
-#checkPop .inItem.look .av { color: var(--warning); }
 #checkPop .inItem .av svg { width: 15px; height: 15px; }
 #checkPop .inItem .ln { -webkit-line-clamp: 3; }
 #checkPop .inItem.still { cursor: default; }

@@ -311,7 +311,7 @@ test('image view renders a typed blob, ignores stale loads and releases its URL'
 
 test('confirmation dialog, toast and row menu clicks do not close the history popover', () => {
   const src = read('88-share-offline.js')
-  const events = {}, box = { style: { display: '' }, contains: () => false }
+  const events = {}, box = { style: { display: '' }, dataset: {}, contains: () => false }
   const c = vm.createContext({ document: { addEventListener: (name, fn) => { events[name] = fn } },
     POP_BTN: { histPop: 'histBtn' }, popTriggers: () => [], popPinned: () => false, $: id => id === 'histPop' ? box : null })
   vm.runInContext(src.slice(src.indexOf('const POP_EXTRA_TRIGGERS')), c)

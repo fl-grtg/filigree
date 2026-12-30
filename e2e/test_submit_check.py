@@ -65,6 +65,24 @@ def test_list_stays_open_while_the_problems_are_fixed(page):
     expect(page.locator("#checkPop")).to_be_hidden()
 
 
+def test_a_click_elsewhere_closes_the_list_but_working_in_the_text_does_not(page):
+    _project(page, "e2e_check_close")
+    check, line = page.locator("#checkPop"), page.locator("#cm .cm-line").first
+    page.evaluate("openSubmitCheck()")
+    expect(_rows(page)).to_have_count(3)
+    line.click()  # only looked at
+    expect(check).to_be_hidden()
+    page.evaluate("openSubmitCheck()")
+    _rows(page).nth(0).click()
+    _caret_in(page, "@lost")
+    line.click()
+    page.keyboard.type("x")
+    expect(line).to_contain_text("x")
+    expect(check).to_be_visible()
+    page.locator("#title").click()
+    expect(check).to_be_hidden()
+
+
 def test_phone_reaches_the_check_and_sees_the_place(browser, base_url):
     with browser.new_context(base_url=base_url, locale="en-US", is_mobile=True, has_touch=True, viewport={"width": 360, "height": 740}) as context:
         page = context.new_page()
