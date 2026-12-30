@@ -1,16 +1,16 @@
 """Named checkpoints and the change screen (green/red diff in a blurred overlay)."""
 from playwright.sync_api import expect
 
-from e2e.helpers import put_file, register, wait_doc_sync
+from e2e.helpers import put_file, register_api, wait_doc_sync, wait_until
 
 
 def _setup(page, name):
-    register(page, name)
+    register_api(page, name)
     page.request.post("/api/docs/create", data={"title": "Main", "content": "\n".join(f"line {i} of the document" for i in range(1, 21))})
     doc = page.request.get("/api/docs").json()["own"][0]
     pid = doc["project_id"]
     assert put_file(page.request, pid, "lib.typ", "#let a = 1").ok
-    page.reload()
+    page.goto("/")
     page.locator("#nav .fhd.project b", has_text="Main").first.click()
     expect(page.locator("#title")).to_have_text("Main")
     wait_doc_sync(page)
@@ -49,7 +49,7 @@ def test_bulk_version_selection_and_confirmation(page):
     page.click("#mYes")
     expect(pop).not_to_contain_text("Draft")
     expect(pop.locator(".histCompare", has_text="Keep me")).to_be_visible()
-    assert not any(s["label"].startswith("Draft") for s in page.request.get(url).json()["snapshots"])
+    wait_until(page, lambda: not any(s["label"].startswith("Draft") for s in page.request.get(url).json()["snapshots"]), "the deletion")
 
 
 def test_name_checkpoint_rename_compare_and_delete(page):

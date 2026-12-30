@@ -316,7 +316,7 @@ async def test_notification_event(c):
     entry = _watch("alice")
     try:
         notif_svc.create_notification("alice", "comment", "d_9", "Antwort da")
-        assert await asyncio.wait_for(entry[1].get(), timeout=5) == "notification:d_9"
+        assert await asyncio.wait_for(entry[1].get(), timeout=30) == "notification:d_9"
     finally:
         _unwatch("alice", entry)
 
@@ -347,14 +347,14 @@ async def test_file_event_on_upload_and_sharee(c):
         v = put_file(c, pid, "a.png", b"1").json()["version"]
         seen = []
         while f"file:{did}" not in seen:
-            seen.append(await asyncio.wait_for(ea[1].get(), timeout=5))
+            seen.append(await asyncio.wait_for(ea[1].get(), timeout=30))
         seen = []
         while f"file:{did}" not in seen:
-            seen.append(await asyncio.wait_for(eb[1].get(), timeout=5))
+            seen.append(await asyncio.wait_for(eb[1].get(), timeout=30))
         assert c.delete(f"/api/projects/{pid}/files/a.png", params={"version": v}).status_code == 200
         seen = []
         while f"file:{did}" not in seen:
-            seen.append(await asyncio.wait_for(ea[1].get(), timeout=5))
+            seen.append(await asyncio.wait_for(ea[1].get(), timeout=30))
     finally:
         _unwatch("alice", ea)
         _unwatch("bob", eb)
@@ -368,7 +368,7 @@ async def test_emit_helpers(c):
     entry = _watch("alice")
     try:
         sidebar_svc.emit("alice", "comment", "d_7")
-        assert await asyncio.wait_for(entry[1].get(), timeout=5) == "comment:d_7"
+        assert await asyncio.wait_for(entry[1].get(), timeout=30) == "comment:d_7"
         sidebar_svc.emit("alice", "bogus", "d_7")  # dropped fail-closed
         await asyncio.sleep(0.2)
         assert entry[1].empty()

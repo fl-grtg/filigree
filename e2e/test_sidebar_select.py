@@ -1,5 +1,5 @@
 """Ctrl/Shift select several sidebar entries across projects and act on all of them."""
-from helpers import expand_project, file_paths, full_sidebar, put_file, register
+from helpers import drag, expand_project, file_paths, full_sidebar, put_file, register, wait_until
 from playwright.sync_api import expect
 
 
@@ -41,8 +41,8 @@ def test_ctrl_and_shift_click_select_across_projects_and_trash_together(page):
     expect(page.locator("#mHead")).to_contain_text("3 entries")
     page.click("#mYes")
     expect(_row(page, "Beta", "b1.typ")).to_have_count(0)
-    assert file_paths(page.request, a) == ["a2.typ"]
-    assert file_paths(page.request, b) == []
+    wait_until(page, lambda: file_paths(page.request, a) == ["a2.typ"], "the deletion in Alpha")
+    wait_until(page, lambda: file_paths(page.request, b) == [], "the deletion in Beta")
 
 
 def test_shift_arrows_extend_and_a_drag_moves_the_whole_selection(page):
@@ -64,8 +64,8 @@ def test_shift_arrows_extend_and_a_drag_moves_the_whole_selection(page):
     _row(page, "Alpha", "a2.typ").click(modifiers=["ControlOrMeta"])
     expect(page.locator("aside .sel")).to_have_count(2)
     beta = page.locator("aside .project-group .fhd.project").filter(has_text="Beta").first
-    _row(page, "Alpha", "a2.typ").drag_to(beta)
+    drag(_row(page, "Alpha", "a2.typ"), beta)
     expect(_row(page, "Beta", "a1.typ")).to_have_count(1)
     expect(_row(page, "Beta", "a2.typ")).to_have_count(1)
-    assert file_paths(page.request, a) == ["a3.typ"]
-    assert sorted(file_paths(page.request, b)) == ["a1.typ", "a2.typ", "b1.typ"]
+    wait_until(page, lambda: file_paths(page.request, a) == ["a3.typ"], "the move out of Alpha")
+    wait_until(page, lambda: sorted(file_paths(page.request, b)) == ["a1.typ", "a2.typ", "b1.typ"], "the move into Beta")

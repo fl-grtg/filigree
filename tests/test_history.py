@@ -81,8 +81,7 @@ def test_restore_409_force(c):
         with doc.transaction():
             doc.get("typst", type=Text).__iadd__(" live1")
         ws.send_bytes(_update_msg(doc))
-        wait_for(lambda: "live1" in (c.get(f"/api/docs/{did}").json().get("content") or ""),
-                 msg="live1 not synced")
+        wait_for(lambda: (sync.room_text(did) or "").endswith(" live1"), msg="live1 not synced")
         with doc.transaction():
             doc.get("typst", type=Text).__iadd__(" live2")
         ws.send_bytes(_update_msg(doc))

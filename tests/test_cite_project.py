@@ -141,33 +141,36 @@ def test_a_co_author_types_in_the_file_meanwhile(c, pid):
     assert c.post(f"/api/projects/{pid}/members", json={"username": "bob", "role": "editor"}).is_success
     login(c, "bob")
     key = file_rooms.key(pid, "refs.bib")
-    typed = "typing " * 40
+    typed: list[str] = []
     with c.websocket_connect(f"/ws/file/{pid}/refs.bib") as ws:
         ws.receive_bytes()
         ws.send_bytes(_step1())
         doc = Doc()
         doc.apply_update(_parse(ws.receive_bytes())[2])
         assert c.post("/api/login", json={"username": "alice", "password": "pass1234"}).is_success  # bob stays signed in
-        going = threading.Event()
+        going, enough = threading.Event(), threading.Event()
 
         def write():
             text = doc.get("typst", type=Text)
-            for i, ch in enumerate(typed):
+            while not enough.is_set():  # however long the entries take
                 before = doc.get_state()
-                text.insert(len(start) + i, ch)
+                text.insert(len(start) + len(typed), "abcdefg "[len(typed) % 8])
+                typed.append("abcdefg "[len(typed) % 8])
                 upd = doc.get_update(before)
                 ws.send_bytes(sync.blob(sync.write_var(sync.MSG_SYNC), sync.write_var(sync.UPDATE), sync.write_var(len(upd)), upd))
-                if i == 5:
+                if len(typed) == 5:
                     going.set()
                 time.sleep(0.01)
 
         thread = threading.Thread(target=write)
         thread.start()
-        going.wait(5)
-        answers = [cite(c, pid, q=f"10.1/{n}") for n in range(5)]
-        busy = thread.is_alive()
-        thread.join()
-        assert busy and [r.status_code for r in answers] == [200] * 5, [r.text for r in answers]
+        assert going.wait(30)
+        try:
+            answers = [cite(c, pid, q=f"10.1/{n}") for n in range(5)]
+        finally:
+            enough.set()
+            thread.join()
+        assert [r.status_code for r in answers] == [200] * 5, [r.text for r in answers]
         keys = [r.json()["key"] for r in answers]
         assert keys == ["lecun2015", *(f"lecun2015{x}" for x in "abcd")]
         seen = Doc()
@@ -177,7 +180,7 @@ def test_a_co_author_types_in_the_file_meanwhile(c, pid):
             if (kind, step) == (sync.MSG_SYNC, sync.UPDATE):
                 seen.apply_update(payload)
 
-        wait_for(lambda: (sync.room_text(key) or "").startswith(start + typed + end))
+        wait_for(lambda: (sync.room_text(key) or "").startswith(start + "".join(typed) + end))
         assert all(sync.room_text(key).count(f"{{{k},") == 1 for k in keys)
     wait_for(lambda: disk(pid).decode() == sync.room_text(key) or sync.room_text(key) is None)
     assert all(f"{{{k},".encode() in disk(pid) for k in keys)

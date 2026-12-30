@@ -1,14 +1,14 @@
 """The offer at a pasted DOI, and links pasted over text (what counts as an identifier: tests/js/paste-cite.test.cjs)."""
 from playwright.sync_api import expect
 
-from e2e.helpers import doc_project, file_text, put_file, register, wait_doc_sync, wait_until
+from e2e.helpers import doc_project, file_text, put_file, register_api, wait_doc_sync, wait_until
 
 BIB = "@article{old2019,\n  title = {Old Things},\n  doi = {10.1000/old},\n}\n"
 ENTRY = "@article{doe2020,\n  title = {On Things},\n  doi = {10.1000/new},\n}\n"
 
 
 def _open(page, name, text):
-    register(page, name)
+    register_api(page, name)
     doc = page.request.post("/api/docs/create", data={"title": "Paper", "content": text}).json()["id"]
     project = doc_project(page.request, doc)
     assert put_file(page.request, project, "refs.bib", BIB).ok
@@ -23,7 +23,7 @@ def _open(page, name, text):
 
     page.route("**/api/projects/*/cite", cite)
     page.route("**/api/cite/lookup?*", lambda route: calls.append("lookup") or route.abort())
-    page.reload()
+    page.goto("/")
     page.locator(".wDocTile", has_text="Paper").click()
     wait_doc_sync(page)
     page.locator("#cm .cm-content").click()

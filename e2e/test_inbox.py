@@ -1,7 +1,7 @@
 """Inbox bell: mention -> jump to the comment; level "all" -> change screen; watch level via project menu."""
 from playwright.sync_api import expect
 
-from e2e.helpers import open_settings, put_file, register
+from e2e.helpers import open_settings, put_file, register, register_api, wait_until
 
 
 def test_browser_push_is_opt_in_and_can_be_disabled(page):
@@ -103,17 +103,17 @@ def test_mention_and_change_notice_in_the_inbox(browser, base_url):
         expect(card.locator(".chgLine.add", has_text="second line")).to_have_count(1)
         bob.keyboard.press("Escape")  # closing marks everything as seen
         expect(bob.locator("#inboxN")).to_be_hidden()
-        assert bob.request.get(f"/api/projects/{pid}/watch").json()["base"] != ""
+        wait_until(bob, lambda: bob.request.get(f"/api/projects/{pid}/watch").json()["base"] != "", "the seen mark")
     finally:
         for c in ctxs:
             c.close()
 
 
 def test_watch_level_from_the_bell_on_the_project_row(page):
-    register(page, "watch_menu_user")
+    register_api(page, "watch_menu_user")
     page.request.post("/api/docs/create", data={"title": "Doc", "content": "x"})
     pid = page.request.get("/api/docs").json()["own"][0]["project_id"]
-    page.reload()
+    page.goto("/")
     head = page.locator("aside .fhd.project", has_text="Doc")
     head.hover()
     head.get_by_role("button", name="Notifications: Comments & suggestions").click()
@@ -147,9 +147,9 @@ def test_watch_level_from_the_bell_on_the_project_row(page):
 
 
 def test_inbox_bell_is_visible_without_the_event_stream(page):
-    register(page, "bell_no_sse")
+    register_api(page, "bell_no_sse")
     page.route("**/api/events", lambda route: route.abort())
-    page.reload()
+    page.goto("/")
     expect(page.locator("#inboxBtn")).to_be_visible()
 
 

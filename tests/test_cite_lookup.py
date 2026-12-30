@@ -193,23 +193,33 @@ def _slow_catalogues(web, monkeypatch, crossref: float, library: float = 0) -> N
 
 
 def test_waiting_for_crossref_does_not_use_up_the_isbn_search(web, monkeypatch):
-    _slow_catalogues(web, monkeypatch, 0.02)
-    monkeypatch.setattr(cite_lookup, "BOOK_SEARCH", 0.25)
+    _slow_catalogues(web, monkeypatch, 0)
+    limits: list[float | None] = []
+    timeout = asyncio.timeout
+    monkeypatch.setattr(asyncio, "timeout", lambda limit: limits.append(limit) or timeout(limit))
 
-    async def many():
-        return await asyncio.gather(*(cite_lookup.lookup(_isbn13(n)) for n in range(25)))  # 0.5 s of Crossref, one after the other
+    async def wait_for_a_turn():
+        async with cite_lookup._crossref_turn:
+            search = asyncio.create_task(cite_lookup.lookup(_isbn13(1)))
+            while not cite_lookup._crossref_turn._waiters:
+                await asyncio.sleep(0)
+            assert cite_lookup.BOOK_SEARCH not in limits
+        return await search
 
-    assert {e["doi"] for e in asyncio.run(many())} == {"10.1007/978-3-319-24574-4"}
+    assert asyncio.run(wait_for_a_turn())["doi"] == "10.1007/978-3-319-24574-4"
+    assert cite_lookup.BOOK_SEARCH in limits
 
 
-@pytest.mark.parametrize("limit", ["BOOK_SEARCH", "BOOK_WAIT"])
-def test_a_book_without_crossref_is_kept_only_briefly(web, monkeypatch, limit):
-    _slow_catalogues(web, monkeypatch, 30)
-    monkeypatch.setattr(cite_lookup, limit, 0.05)
+# BOOK_WAIT is the limit of Open Library too, which has to answer in time here.
+@pytest.mark.parametrize(("limit", "seconds"), [("BOOK_SEARCH", 0.05), ("BOOK_WAIT", 1.5)])
+def test_a_book_without_crossref_is_kept_only_briefly(web, monkeypatch, limit, seconds):
+    _slow_catalogues(web, monkeypatch, 60)
+    monkeypatch.setattr(cite_lookup, limit, seconds)
     assert look(_isbn13(1))["key"] == "goodfellow2017"
     (until, _), = cite_lookup._cache.values()
     assert until - time.monotonic() <= cite_lookup.PARTIAL_SECONDS
     _slow_catalogues(web, monkeypatch, 0)
+    monkeypatch.setattr(cite_lookup, limit, 30)
     assert look(_isbn13(1))["key"] == "goodfellow2017"  # the same answer when it is added a moment later
     monkeypatch.setattr(cite_lookup.time, "monotonic", lambda: until + 1)
     assert look(_isbn13(1))["doi"] == "10.1007/978-3-319-24574-4"
@@ -356,9 +366,9 @@ def test_big_answers_do_not_stop_the_server(web):
     async def longest_pause() -> float:
         task, worst = asyncio.create_task(cite_lookup.lookup("10.1000/big")), 0.0
         while not task.done():
-            start = time.perf_counter()
+            start = time.process_time()  # what the other test workers do to this machine does not count
             await asyncio.sleep(0.005)
-            worst = max(worst, time.perf_counter() - start)
+            worst = max(worst, time.process_time() - start)
         assert len(task.result()["biblatex"]) < 500_000
         return worst
 

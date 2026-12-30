@@ -29,6 +29,7 @@ sqlite3.connect = _connect_without_fsync  # type: ignore[assignment]
 import backend.main as main  # noqa: E402
 from backend import auth, db, deps, pandoc, ratelimit, render, sync  # noqa: E402
 from backend.services import fonts as fonts_svc  # noqa: E402
+from scripts.shard_tests import pytest_addoption, pytest_collection_modifyitems  # noqa: E402, F401
 
 # 600k PBKDF2 rounds cost ~0.3s per register/login and dominated the suite;
 # the round-count tests restore PROD_ROUNDS themselves.
@@ -99,6 +100,9 @@ def c(tmp_path, monkeypatch, _empty_db):
     monkeypatch.setenv("REGISTRATION", "open")  # Tests need open registration (Prod default is invite-only)
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "app.db")
     monkeypatch.setattr(deps, "FILES_DIR", tmp_path / "files")
+    # The background save forgets a room without editors: with a fixed 2 s beat it did so in the middle of any slow test.
+    # Tests save themselves, or turn the beat on again.
+    monkeypatch.setattr(sync, "WRITE_BEHIND_FLUSH_SECONDS", 3600)
     fonts_svc.clear_cache()
     shutil.copyfile(_empty_db, tmp_path / "app.db")
     with TestClient(main.app) as client:
@@ -130,7 +134,7 @@ def make_doc(c, title="Doc", content="hi"):
     return r.json()["id"]
 
 
-def wait_for(pred, timeout=5.0, msg="condition not met"):
+def wait_for(pred, timeout=30.0, msg="condition not met"):
     deadline = time.monotonic() + timeout
     while True:
         try:

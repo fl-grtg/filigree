@@ -3,7 +3,7 @@ import re
 
 from playwright.sync_api import Page, expect
 
-from e2e.helpers import open_project, put_file, register
+from e2e.helpers import open_project, put_file, register, register_api
 
 MAIN = """#set page(width: 12cm, height: 9cm, header: [Annual sheet])
 #let product = "Lumen"
@@ -149,9 +149,9 @@ def test_a_typed_comment_stays_until_it_is_sent_or_closed(ctx):
 
 def test_text_stays_selectable_after_renders_without_a_change(ctx):
     page = ctx.new_page()
-    register(page, "paper_same")
+    register_api(page, "paper_same")
     _project(page)
-    page.reload()
+    page.goto("/")
     open_project(page, "Paper")
     page.wait_for_selector("#preview .pvPage[data-done]")
     page.locator("#cm .cm-content").click()

@@ -55,7 +55,7 @@ function scFocusSidebarSearch() {
   const q = $(project ? 'wsQ' : 'q')
   if (!q) return false
   const focus = () => { if (!q.getClientRects().length) return; q.focus(); q.select() } // a hidden panel must not steal focus back later
-  focus(); setTimeout(focus, 80) // opening the rail panel can move focus once on mobile
+  focus(); setTimeout(() => { if (document.activeElement !== q) focus() }, 80) // opening the rail panel can move focus once on mobile; a text begun by then stays
   return true
 }
 function scCycleView() {

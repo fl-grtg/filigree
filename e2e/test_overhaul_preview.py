@@ -9,7 +9,17 @@ pv2 (stale switch): a render queued for the doc must not replace the template
 pv3 (long doc): 100 pages render virtualized; a re-render keeps the deep scroll
     anchor; cursor follow reaches the first/last page through the text index.
 """
-from helpers import create_doc, doc_project, full_sidebar, open_private_copy, put_file, register, still, type_source
+from helpers import (
+    close_window,
+    create_doc,
+    doc_project,
+    full_sidebar,
+    open_private_copy,
+    put_file,
+    register,
+    still,
+    type_source,
+)
 from playwright.sync_api import expect
 
 PREVIEW_TIMEOUT = 60_000
@@ -239,7 +249,7 @@ def test_pv5_popout_comes_back(page):
     # closing the window restores the view from before, with the preview still painted
     page.click("#vRead")
     popup = _pop_out(page)
-    popup.evaluate("window.close()")
+    close_window(popup, "window.close()")
     expect(page.locator("#vRead")).to_have_attribute("aria-pressed", "true")
     expect(page.locator("#preview .pvPage[data-done] canvas").first).to_be_visible(timeout=PREVIEW_TIMEOUT)
 
@@ -253,12 +263,10 @@ def test_pv5_popout_comes_back(page):
     # so does the button in the window, and a reload leaves no blank window behind
     popup = _pop_out(page)
     expect(popup.locator("#pvWinBtn")).to_have_attribute("title", "Bring the preview back")
-    with popup.expect_event("close"):
-        popup.click("#pvWinBtn")
+    close_window(popup, "document.querySelector('#pvWinBtn').click()")
     expect(page.locator("#preview")).to_be_visible()
     popup = _pop_out(page)
-    with popup.expect_event("close"):
-        popup.evaluate("location.reload()")
+    close_window(popup, "location.reload()")
     expect(page.locator("#preview")).to_be_visible()
     expect(page.locator("#pvWinBtn")).to_have_attribute("title", "Preview in separate window")
     _cursor(page, "ControlOrMeta+End")

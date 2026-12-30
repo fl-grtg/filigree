@@ -1,11 +1,11 @@
 """Sidebar search: filter menu, scoped tree matches, content hits and find handoff."""
 from playwright.sync_api import expect
 
-from e2e.helpers import full_sidebar, modules_panel, put_file, register, wait_until
+from e2e.helpers import full_sidebar, modules_panel, put_file, register, register_api, wait_until
 
 
 def _setup(page, name):
-    register(page, name)
+    register_api(page, name)
     created = page.request.post("/api/docs/create", data={
         "title": "Alpha doc", "content": "= Intro\n\nSome needletexte here.\n\n= Other\n\ntail"}).json()
     did = created["id"]
@@ -14,7 +14,7 @@ def _setup(page, name):
     assert put_file(page.request, pid, "assets/sub/bild1.typ", "#let bananaphone = 1").ok
     assert page.request.post(f"/api/projects/{pid}/folders", data={"path": "assets/leer"}).ok
     assert page.request.post("/api/projects", data={"title": "Beta project"}).ok
-    page.reload()
+    page.goto("/")
     return did, pid
 
 
@@ -105,9 +105,9 @@ def test_filter_menu_tools_and_content_checkbox(page):
 
 
 def test_projects_and_shared_areas_drop_out_when_filtered(page):
-    register(page, "search_areas")
+    register_api(page, "search_areas")
     assert page.request.post("/api/docs/create", data={"title": "Own needle", "content": "x"}).ok
-    page.reload()
+    page.goto("/")
 
     page.fill("#q", "needle")
     expect(page.locator("#own .fhd.project b", has_text="Own needle")).to_be_visible()
@@ -297,11 +297,11 @@ def test_content_search_supports_a_single_character(page):
 
 
 def test_modules_search_filters_categories_and_highlights(page):
-    register(page, "search_modules")
+    register_api(page, "search_modules")
     assert page.request.post("/api/templates", data={"name": "needle.typ", "content": "#let needlemod = 1"}).ok
     assert page.request.post("/api/templates", data={"name": "needle.bib", "content": "@book{needlebib, title={x}}"}).ok
     assert page.request.post("/api/templates", data={"name": "example.typ", "content": "#let needle = 1"}).ok
-    page.reload()
+    page.goto("/")
     expect(page.locator("#tpls .doc")).to_have_count(3)
     modules_panel(page)
 

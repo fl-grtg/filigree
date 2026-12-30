@@ -3,20 +3,20 @@ import re
 
 from playwright.sync_api import expect
 
-from e2e.helpers import doc_project, login, open_project, put_file, register, register_api, wait_doc_sync
+from e2e.helpers import doc_project, login, open_project, put_file, register_api, wait_doc_sync
 
 SOURCE = '= Introduction\n\nText\n\n== Measured results\n\nMore text\n\n#bibliography("refs.bib")\n'
 BIB = "@article{turing1937,\n  title = {On Computable Numbers},\n  author = {Turing, Alan},\n  date = {1937},\n}\n"
 
 
 def _open(page, name):
-    register(page, name)
+    register_api(page, name)
     doc = page.request.post("/api/docs/create", data={"title": "Thesis", "content": SOURCE}).json()["id"]
     project = doc_project(page.request, doc)
     assert put_file(page.request, project, "refs.bib", BIB).ok
     assert put_file(page.request, project, "parts/methods.typ", "= Methods\n").ok
     page.request.post("/api/docs/create", data={"title": "Travel plan", "content": "= Trip\n"})
-    page.reload()
+    page.goto("/")
     open_project(page, "Thesis")
     wait_doc_sync(page)
     return project

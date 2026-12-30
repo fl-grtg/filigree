@@ -2,19 +2,19 @@
 import shutil
 
 import pytest
-from helpers import doc_project, hover_click, login, open_project, put_file, register, wait_doc_sync
+from helpers import doc_project, hover_click, login, open_project, put_file, register_api, wait_doc_sync
 from playwright.sync_api import expect
 
 
 def _open(page, name, files=(), prefix=""):
-    register(page, name)
+    register_api(page, name)
     source = prefix + '#import "lib.typ": badge\n#badge(1)\nPlain badge'
     did = page.request.post("/api/docs/create", data={"title": "Guide", "content": source}).json()["id"]
     pid = doc_project(page.request, did)
     assert put_file(page.request, pid, "lib.typ", "#let badge(n) = [Item #n]").ok
     for path in files:
         assert put_file(page.request, pid, path, "Example").ok
-    page.reload()
+    page.goto("/")
     page.locator("#nav .fhd.project b", has_text="Guide").first.click()
     expect(page.locator("#title")).to_have_text("Guide")
     wait_doc_sync(page)

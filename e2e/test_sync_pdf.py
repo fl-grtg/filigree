@@ -9,7 +9,7 @@ test_6: a manual preview scroll moves the editor view, never the cursor.
 test_8: the sidebar outline shows the real page numbers and the headings without
     Typst labels such as `<second>`; a click glides editor and preview to the section.
 """
-from helpers import create_doc, open_project, put_file, put_source, register, still
+from helpers import create_doc, open_project, put_file, put_source, register, register_api, still
 from playwright.sync_api import expect
 
 PREVIEW_TIMEOUT = 60_000
@@ -168,14 +168,14 @@ def test_8_outline_shows_pages_and_headings_and_moves_editor_and_preview_togethe
 
 
 def test_9_outline_holds_the_chapters_of_included_files(page):
-    register(page, "e2e_outline_files")
+    register_api(page, "e2e_outline_files")
     api = page.request
     pid = api.post("/api/projects", data={"title": "Book"}).json()["id"]
     main = '= Preface\n#include "ch/one.typ"\n#pagebreak()\n#include "ch/two.typ"\n'
     assert api.post(f"/api/projects/{pid}/docs", data={"title": "Book", "content": main}).ok
     for path, text in {"ch/one.typ": "= One\n#broken()\n", "ch/two.typ": "Text\n\n= Two <two>\nMore\n", "lib.typ": "= Alone\n"}.items():
         assert put_file(api, pid, path, text).ok
-    page.reload()
+    page.goto("/")
     open_project(page, "Book")
     titles, tab = page.locator("#ol .t"), page.locator("#tabs button.tab[aria-selected=true]")
     expect(titles).to_have_text(["Preface", "One", "Two"])  # also while an error keeps the pages away

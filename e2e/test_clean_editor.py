@@ -14,6 +14,7 @@ from e2e.helpers import (
     modules_panel,
     put_file,
     register,
+    register_api,
     wait_until,
 )
 
@@ -168,9 +169,9 @@ def test_tab_opening_while_suggestion_mode_starts_stays_locked_until_it_is_part_
 
 def _open_form(page, name, content):
     """One's own .bib modules open as a form; those of a project have the Sources panel."""
-    register(page, name)
+    register_api(page, name)
     assert page.request.post('/api/templates', data={'name': 'mine.bib', 'content': content}).ok
-    page.reload()
+    page.goto("/")
     modules_panel(page)
     page.locator('#tpls .doc', has_text='mine.bib').locator('.t').click()
     expect(page.locator('.bibForm')).to_be_visible()
@@ -485,7 +486,7 @@ def test_starting_proposal_blocks_source_edits_until_ready(page):
 def test_review_across_empty_document_and_resource_toggle_preserve_view(page):
     errors = []
     page.on('pageerror', lambda error: errors.append(error.stack))
-    register(page, 'review_transition')
+    register_api(page, 'review_transition')
     base = 'A source document with a forty-one offset.\n'
     document = page.request.post('/api/docs/create', data={'title': 'Report', 'content': base}).json()['id']
     project = page.request.get(f'/api/docs/{document}').json()['project_id']
@@ -498,7 +499,7 @@ def test_review_across_empty_document_and_resource_toggle_preserve_view(page):
     }]})
     assert response.ok, response.text()
     package = response.json()['id']
-    page.reload()
+    page.goto("/")
     expand_project(page, 'Report')
     page.locator(':is(#own, #wsFiles) .doc .t').filter(has_text='Empty').click()
     expect(page.locator('#title')).to_have_text('Empty')
@@ -528,10 +529,10 @@ def test_review_across_empty_document_and_resource_toggle_preserve_view(page):
 
 
 def test_a_draft_is_sent_though_the_same_words_were_rewritten(page):
-    register(page, 'conflict_draft')
+    register_api(page, 'conflict_draft')
     response = page.request.post('/api/docs/create', data={'title': 'Conflict draft', 'content': 'alpha beta gamma\n'})
     document = response.json()['id']
-    page.reload()
+    page.goto("/")
     page.locator('#nav .fhd.project b').filter(has_text='Conflict draft').click()
     expect(page.locator('#wsTxt')).to_have_text('Live')
     page.locator('#suggestionToggle').click()
@@ -644,10 +645,10 @@ def test_document_only_guest_can_still_propose_text(page, browser, base_url):
 
 
 def test_hover_preview_never_stacks_with_an_open_comment_card(page):
-    register(page, 'hover_cards')
+    register_api(page, 'hover_cards')
     response = page.request.post('/api/docs/create', data={'title': 'Hover cards', 'content': 'Hover card line\n'})
     document = response.json()['id']
-    page.reload()
+    page.goto("/")
     page.locator('#nav .fhd.project b').filter(has_text='Hover cards').click()
     expect(page.locator('#cm .cm-content')).to_contain_text('Hover card line')
     posted = page.request.post(f'/api/docs/{document}/comments', data={'anchor': 1, 'text': 'Hover card note', 'quote': 'Hover card line'})

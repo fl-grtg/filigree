@@ -1,7 +1,7 @@
 """Presenting with two windows, the overview, the pen, a blank screen and the phone as remote."""
 import re
 
-from helpers import create_doc, open_project, put_source, register, register_api, wait_doc_sync
+from helpers import close_window, create_doc, open_project, put_source, register, register_api, wait_doc_sync
 from playwright.sync_api import expect
 
 # slide 1 has two steps, marked the way Touying and Polylux do it
@@ -99,7 +99,7 @@ def test_presenter_view_and_audience_stay_in_step(page):
     expect(page.locator("#presentClock")).to_have_text("0:00")
 
     # closing the audience's window keeps the talk going here, a new one shows the same slide
-    popup.evaluate("window.close()")
+    close_window(popup, "window.close()")
     expect(page.locator("#presentAudience")).to_have_text("Open audience window")
     expect(page.locator("#presentPlace")).to_have_text("Slide 2 of 3")
     with page.expect_popup() as again:
@@ -356,11 +356,12 @@ def test_remote_works_again_after_the_connection_broke(page):
         page.locator("#presentRemote").focus()
         page.keyboard.press("Enter")
     talk = put.value.request.post_data_json["id"]
-    page.route("**/api/events", lambda route: route.fulfill(status=502))
+    down = True
+    page.route("**/api/events", lambda route: route.fulfill(status=502) if down else route.continue_())
     with page.expect_response("**/api/events"):
         page.evaluate("dispatchEvent(new Event('online'))")  # connects anew
     with page.expect_response(lambda r: r.url.endswith("/api/events") and r.ok):
-        page.unroute("**/api/events")
+        down = False
     assert page.request.post("/api/talk/command", data={"id": talk, "command": "next"}).ok
     page.wait_for_function(SHOWN, arg=2)
 

@@ -28,19 +28,19 @@ def test_an_older_snapshot_never_lands_after_a_newer_save(c, monkeypatch):
     def slow(doc_id, yjs, text):
         if text == "ab":  # the first flush stalls after its snapshot
             started.set()
-            release.wait(5)
+            release.wait(30)
         save(doc_id, yjs, text)
 
     monkeypatch.setattr(db, "save_room", slow)
     first = threading.Thread(target=sync.persist, args=(did,))
     first.start()
-    started.wait(5)
+    started.wait(30)
     _type(r, "c")
     second = threading.Thread(target=sync.persist, args=(did,))
     second.start()  # waits for the first: snapshot and commit are one step per room
     release.set()
-    first.join(5)
-    second.join(5)
+    first.join(30)
+    second.join(30)
     assert db.connect().execute("SELECT content FROM docs WHERE id=?", (did,)).fetchone()[0] == "abc"
 
 
@@ -340,7 +340,7 @@ def test_an_edit_lets_others_type_meanwhile_and_keeps_what_they_typed(c):
         if len(seen) == 1:  # from another thread: the room must not be locked while an edit is computed
             t = threading.Thread(target=typed, args=("one", "größer "), daemon=True)
             t.start()
-            t.join(5)
+            t.join(30)
             assert not t.is_alive()
         return old.replace("three", "3")
 

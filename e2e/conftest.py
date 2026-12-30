@@ -5,18 +5,18 @@ instead of silently skipping CI coverage. No production or dev-project data is u
 """
 import os
 import re
-import socket
 import subprocess
 import sys
 import tarfile
 import time
-import urllib.request
 from pathlib import Path
 
 import pytest
 
 pytest.importorskip("playwright.sync_api")
 from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_playwright  # noqa: E402
+
+from scripts.shard_tests import pytest_addoption, pytest_collection_modifyitems  # noqa: E402, F401
 
 TIMEOUT = 30_000  # only a failing test ever waits this long, so be generous to a loaded runner
 expect.set_options(timeout=TIMEOUT)
@@ -35,7 +35,8 @@ def _calm_context(self, **kwargs):
     # No CSS animations and no gliding scrolls: less work per frame, and no test measures something that still moves.
     # A test about an animation turns it on with page.emulate_media(reduced_motion="no-preference").
     context = _new_context(self, **{"reduced_motion": "reduce", **kwargs})
-    context.add_init_script("window.__noWarm = true")  # the app warms up a second compiler when idle: a quarter of a test's CPU time
+    # The app warms up a second compiler when idle, a quarter of a test's CPU time. It also collects changes for 1 to 2.5 s before it saves or refreshes a list.
+    context.add_init_script("window.__noWarm = window.__quick = true")
     context.set_default_timeout(TIMEOUT)
     context.set_default_navigation_timeout(60_000)  # the first load of a cold browser can stall on a busy runner
     return context
@@ -83,21 +84,6 @@ if STRESS:
     BrowserContext.new_page = _slow_page  # type: ignore[method-assign]
 
 
-def pytest_addoption(parser):
-    parser.addoption("--shard", default="", help="Run shard i/N (1-based), e.g. --shard=1/3")
-
-
-def pytest_collection_modifyitems(config, items):
-    spec = config.getoption("--shard")
-    if not spec:
-        return
-    idx_s, total_s = spec.split("/", 1)
-    idx, total = int(idx_s), int(total_s)
-    if not (1 <= idx <= total):
-        raise pytest.UsageError(f"invalid --shard={spec!r}")
-    items[:] = [item for i, item in enumerate(items) if i % total == idx - 1]
-
-
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):
     outcome = yield
@@ -121,12 +107,6 @@ def _server_tail(n: int = 100) -> str:
         return f"<server log unreadable: {e}>"
 
 
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return int(s.getsockname()[1])
-
-
 @pytest.fixture(scope="session")
 def base_url(tmp_path_factory):
     global _SERVER_LOG_PATH
@@ -138,7 +118,7 @@ def base_url(tmp_path_factory):
     for folder in (ROOT / "tests" / "js" / "fixtures" / "packages").iterdir():
         with tarfile.open(packages / f"{folder.name}.tar.gz", "w:gz") as archive:
             archive.add(folder, ".")
-    port = _free_port()
+    port_file = data / "port"
     env = {**os.environ, "DATA_DIR": str(data), "REGISTRATION": "open", "PYTHONUNBUFFERED": "1",
            # All smoke tests share one egress IP, hence one per-IP rate-limit bucket
            # (production clients have distinct IPs). Raise every rate bucket
@@ -152,41 +132,28 @@ def base_url(tmp_path_factory):
     # never blocks and keeps the log for the failure tail below.
     logf = open(_SERVER_LOG_PATH, "wb")
     proc = subprocess.Popen(
-        [sys.executable, str(ROOT / "e2e" / "server.py"), str(port), "stress" if STRESS else ""],
+        [sys.executable, str(ROOT / "e2e" / "server.py"), str(port_file), "stress" if STRESS else ""],
         cwd=ROOT, env=env, stdout=logf, stderr=subprocess.STDOUT,
     )
-    url = f"http://127.0.0.1:{port}"
-    deadline = time.monotonic() + 30
-    while True:
-        try:
-            with urllib.request.urlopen(url + "/healthz", timeout=1) as r:
-                if r.status == 200:
-                    break
-        except OSError:
-            pass
-        if proc.poll() is not None or time.monotonic() > deadline:
-            try:
-                logf.flush()
-                out = _SERVER_LOG_PATH.read_text(errors="replace") if _SERVER_LOG_PATH else ""
-            except OSError:
-                out = ""
-            proc.kill()
-            logf.close()
-            raise RuntimeError("server did not start:\n" + out[-2000:])
-        time.sleep(0.2)
-    yield url
-    proc.terminate()
     try:
-        proc.wait(timeout=10)
-    except subprocess.TimeoutExpired:
-        proc.kill()
+        deadline = time.monotonic() + 120  # imports are slow while every worker starts at once
+        while not port_file.exists():
+            assert proc.poll() is None and time.monotonic() < deadline, "server did not start:\n" + _server_tail()
+            time.sleep(0.05)
+        yield f"http://127.0.0.1:{port_file.read_text()}"
     finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
         logf.close()
 
 
 _BROWSER_RECYCLE = 10
-# Every test compiles the 29 MB Typst compiler again. The baseline tier without checking unused functions is enough for test documents.
-WASM_FLAGS = "--js-flags=--wasm-lazy-validation --liftoff-only"
+# Every test compiles the 29 MB Typst compiler again. The baseline tier is enough for test documents.
+# V8 stops at the first flag it does not know and ignores the rest without a word: check a new one with --expose-gc behind it.
+WASM_FLAGS = "--js-flags=--liftoff-only"
 
 
 @pytest.fixture(scope="session")

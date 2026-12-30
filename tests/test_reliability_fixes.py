@@ -134,7 +134,7 @@ def test_quota_guard_serializes_writers_of_one_owner(monkeypatch):
     def writer_a():
         with quota.quota_guard("alice", 0):
             a_inside.set()
-            release.wait(2.0)
+            release.wait(30)
 
     def writer_b():
         with quota.quota_guard("alice", 0):
@@ -142,7 +142,7 @@ def test_quota_guard_serializes_writers_of_one_owner(monkeypatch):
 
     a = threading.Thread(target=writer_a)
     a.start()
-    assert a_inside.wait(2.0)
+    assert a_inside.wait(30)
     b = threading.Thread(target=writer_b)
     b.start()
     time.sleep(0.1)  # B must be parked at the owner mutex, not run through

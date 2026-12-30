@@ -729,7 +729,7 @@ body.settings-open :is(#menu, #submenu) { z-index: 303; } /* menus opened from t
 #setPop .setView .integrationIntro h4 { padding: 0 0 6px; }
 #setPop .integrationIntro .integrationDesc { font-size: 12px; color: var(--sub); line-height: 1.5; text-wrap: pretty; } /* a note under the heading, not part of the title */
 #setPop .settingRow:has(#spellSel) { gap: 6px; } /* same tight ? spacing as the setHead titles */
-#setPop .settingRow:has(#spellSel) > label { flex: none; }
+#setPop .setView .settingRow > [for="spellSel"] { flex: none; }
 #setPop .settingRow .setHelpBtn { background: none; border: 0; box-shadow: none; } /* not a row action button: no ink fill */
 #setPop .settingRow .setHelp:is(:hover, :focus-within) .setHelpBtn { background: var(--hover); }
 #setPop #pushHint { margin-top: 6px; }
@@ -745,7 +745,7 @@ body.settings-open :is(#menu, #submenu) { z-index: 303; } /* menus opened from t
 #setPop :is(.gitForm, .zoteroKeyForm) label { grid-column: 1 / -1; font-size: 12px; font-weight: 450; color: var(--sub); }
 #setPop .gitForm label:is([for="gitHost"], [for="gitToken"]) { margin-top: 7px; }
 #setPop :is(.gitForm, .zoteroKeyForm) .vsSecret { min-width: 0; margin: 0; }
-#setPop .setView .vsSecret:has(.vsClear[hidden]) input { padding-right: 36px; }
+#setPop .setView .vsSecret:has(.vsClear[hidden]) { --tools-space: 36px; }
 #setPop .gitEmailStatus { grid-column: 1 / -1; font-size: 12px; color: var(--danger); }
 #setPop .gitEmailStatus:empty { display: none; }
 #setPop #gitEmail[aria-invalid="true"] { border-color: var(--danger); }
@@ -952,9 +952,9 @@ body:has(:is(.chgOverlay, .paperFind)) #menu { z-index: calc(var(--z-modal) + 1)
 #checkPop .checkMore { padding: 6px 8px 6px 32px; color: var(--sub); font-size: 12px; }
 #checkPop .checkNote { flex: none; margin-top: 6px; padding: 8px 8px 2px; border-top: 1px solid var(--line); color: var(--sub); line-height: 1.45; }
 #checkPop .histEmpty:has(b) { display: grid; justify-items: center; gap: 4px; flex: none; padding: 20px 20px 18px; text-align: center; line-height: 1.45; }
-#checkPop .histEmpty:has(b) b { color: var(--text); font-size: 14px; }
+#checkPop .histEmpty b { color: var(--text); font-size: 14px; }
 #checkPop .histEmpty:has(b) .navIcon { display: grid; place-items: center; width: 36px; height: 36px; margin-bottom: 6px; border-radius: 50%; background: color-mix(in srgb, var(--addition) 14%, transparent); color: var(--addition); }
-#checkPop .histEmpty:has(b) .navIcon svg { width: 20px; height: 20px; }
+#checkPop .histEmpty .navIcon svg { width: 20px; height: 20px; }
 #checkPop .checkFix { align-self: flex-start; margin-top: 4px; }
 #checkPop .checkToggle { display: block; padding: 0; border: 0; background: none; color: var(--sub); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 #checkPop .checkToggle:hover { color: var(--text); }

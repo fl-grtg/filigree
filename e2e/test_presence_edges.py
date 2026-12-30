@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from helpers import create_doc, full_sidebar, put_source, register, wait_until
+from helpers import create_doc, full_sidebar, put_source, register, register_api, wait_until
 from playwright.sync_api import expect
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -67,11 +67,11 @@ def _set_first_peer(page, pos):
 
 
 def test_offscreen_peer_chips(page):
-    register(page, "edge_anna")
+    register_api(page, "edge_anna")
     created = page.request.post("/api/docs/create", data={"title": TITLE, "content": _long_source()})
     assert created.ok, created.text()
     doc_id = created.json()["id"]
-    page.reload()  # the sidebar event can fire before the page subscribes on slow runners
+    page.goto("/")  # the sidebar event can fire before the page subscribes on slow runners
     page.locator("#nav .fhd.project b", has_text=TITLE).first.click()
     expect(page.locator("#title")).to_have_text(TITLE)
     expect(page.locator("#wsTxt")).to_have_text("Live")

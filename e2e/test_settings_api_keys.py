@@ -1,6 +1,6 @@
 """API key role is editable in place; the secret survives the switch."""
 import pytest
-from helpers import open_settings, register
+from helpers import open_settings, register, settings_loaded
 from playwright.sync_api import expect
 
 
@@ -158,6 +158,7 @@ def test_password_change_asks_about_the_api_keys(page):
         assert res.value.ok
         expect(old).to_have_value("")
         expect(change).to_be_enabled()
+        settings_loaded(page)  # the new list of sessions paints the form anew
 
     def keys():
         return page.request.get("/api/keys").json()["keys"]

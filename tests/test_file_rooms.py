@@ -127,10 +127,10 @@ def test_project_edit_during_live_file_flush(c, monkeypatch):
     with project_files.lock(pid):
         worker = threading.Thread(target=sync.persist, args=(key,))
         worker.start()
-        assert saving.wait(5)
-        assert room.doc_lock.acquire(timeout=2)
+        assert saving.wait(30)
+        assert room.doc_lock.acquire(timeout=30)
         room.doc_lock.release()
-    worker.join(5)
+    worker.join(30)
     assert not worker.is_alive()
     url = f"/api/projects/{pid}/sources"
     edit = {"path": path, "base": "= Intro\nHello\n", "content": "Updated"}

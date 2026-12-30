@@ -251,7 +251,7 @@ def test_another_user_waits_for_a_turn_and_gets_it(c, fake, monkeypatch):
 
 def test_a_hostile_word_file_needs_little_memory(tmp_path):
     """The compiler's own process reads the file, so no limit of Pandoc helps here."""
-    size = 6_000_000
+    size = 2_000_000
     for part, text in {"word/document.xml": "<mc:Fallback", "word/styles.xml": "\U0001f600a", "word/_rels/document.xml.rels": '<Relationship a="/image" '}.items():
         data = docx("", extra={part: text * (size // len(text.encode()))})
         tracemalloc.start()

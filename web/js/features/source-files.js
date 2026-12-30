@@ -15,11 +15,14 @@ const srcPdf = k => (srcPdfs || []).find(p => p.id === String(k).replace('@sourc
 const srcTabName = k => { const { id, key, title } = srcPdf(k) || {}, entry = id && srcEntries && srcEntryOf(srcEntries, id); return entry ? srcNameOf(entry) : srcTitles[key] || title || (key ? '@' + key : t('sources.paper')) }
 
 const srcMarkOrder = (a, b) => a.spots[0].page - b.spots[0].page || a.spots[0].start - b.spots[0].start // as one reads
-async function loadSourcePdfs() {
+let srcPdfFlight = null
+function loadSourcePdfs() { return srcPdfFlight = fetchSourcePdfs() }
+async function fetchSourcePdfs() {
   if (!docProject || !srcProject) return
   const project = docProject, seq = ++srcPdfSeq
   const pkg = srcSentPackage(), r = await api('GET', srcUrl() + (pkg ? '?package_id=' + encodeURIComponent(pkg) : ''))
-  if (project !== docProject || seq !== srcPdfSeq) return
+  if (project !== docProject) return
+  if (seq !== srcPdfSeq) return srcPdfFlight // a newer load took over: whoever waits needs its list
   srcPdfProject = project; srcPdfPackage = pkg; srcPdfMax = r.max_bytes
   for (const p of r.sources) p.marks.sort(srcMarkOrder)
   const sig = project + JSON.stringify([r.sources, r.reading])
@@ -30,7 +33,7 @@ async function loadSourcePdfs() {
   paintSourceMarks(); paintSourceState()
   tabSig = ''; paintTabs(false)
 }
-function forgetSourcePdfs() { closeSourceDoc(); srcPdfs = srcHits = null; srcReading = {}; srcTrail.length = 0; srcTitles = {}; srcLive.clear(); srcPdfProject = ''; ++srcPdfSeq; srcBusy.clear() }
+function forgetSourcePdfs() { closeSourceDoc(); srcPdfs = srcHits = null; srcReading = {}; srcTrail.length = 0; srcTitles = {}; srcLive.clear(); srcPdfProject = ''; ++srcPdfSeq; srcPdfFlight = null; srcBusy.clear() }
 // Every document may bring its own .bib file, so one work may stand in several of them: they share one row, PDF and notes.
 function srcGroups(entries) { // the entries of one work: same DOI or arXiv number, or same key and title. Never two of one file
   const groups = [], known = new Map()
@@ -158,6 +161,7 @@ async function srcUndoable(project, text, work, restore) { // counts from the fi
   gone.note = toast({ duration: 8000, ...text, action: { label: t('sources.undo'), onClick: () => undoSourceRemoval(gone) } })
   return true
 }
+let srcNaming = Promise.resolve() // new names on their way to the .bib files: a removal waits, or an undo would bring back the old name
 async function removeSource(entry, pdf, away = null) { // the entry and its PDF with all notes, or only one of them. away: { goal, name } of the project that gets it
   const project = docProject, twins = entry ? srcSiblings(entry, srcEntries || await srcProjectEntries()).filter(e => !srcSame(e, entry)) : []
   if (twins.length) pdf = null // another .bib file still has the source
@@ -165,7 +169,7 @@ async function removeSource(entry, pdf, away = null) { // the entry and its PDF 
   if (srcOn) srcList.focus({ preventScroll: true }) // the row goes; Ctrl+Z belongs to the list now
   try {
     const text = { title: away ? t('sources.movedTo', { file: away.name }) : t(entry ? 'sources.removed' : 'sources.pdfRemoved'), description: cited ? t('sources.stillCited', { key: entry.key }) : stays ? t('sources.pdfOnly', { name }) : name }
-    const work = away ? flushTab().then(ok => { if (!ok) throw new Error(t('nav.stale')); return api('POST', `/api/projects/${project}/source-pdfs/moves`, { path: entry.path, key: entry.key, ...away.goal }) }) : api('POST', `/api/projects/${project}/source-pdfs/remove`, { path: entry?.path || '', key: entry?.key || '', source_id: pdf?.id || '', name: name.slice(0, 500) })
+    const work = away ? flushTab().then(ok => { if (!ok) throw new Error(t('nav.stale')); return api('POST', `/api/projects/${project}/source-pdfs/moves`, { path: entry.path, key: entry.key, ...away.goal }) }) : srcNaming.then(() => api('POST', `/api/projects/${project}/source-pdfs/remove`, { path: entry?.path || '', key: entry?.key || '', source_id: pdf?.id || '', name: name.slice(0, 500) }))
     if (!await srcUndoable(project, text, work, async ({ trash_id: id, undo_id: there }) => { await api('POST', `/api/trash/${id}/restore`); if (there) await api('POST', `/api/projects/${there.project_id}/source-pdfs/remove`, { ...there, project_id: undefined }) })) return
     if (entry) srcEntries = srcEntries?.filter(e => e.key !== entry.key || e.path !== entry.path) || null
     if (pdf && srcPdfs) { srcPdfs = srcPdfs.filter(p => p.id !== pdf.id); srcPdfSig = ''; srcPdfRev++ } // an undo brings back the very list from before

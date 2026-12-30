@@ -836,6 +836,6 @@ def test_14_shortcut_registry_runs_app_actions(page):
     assert page.evaluate(r"() => /^\s+abc/.test(document.querySelector('#cm .cm-line').textContent)")
 
     # Reset zoom lands on 100 percent.
-    page.click("#zPlus")
+    page.locator("#zPlus").press("Enter")  # the toast about the cleared shortcut still lies over it
     page.keyboard.press("Control+0")
     expect(page.locator("#zoomV")).to_have_text("100%")

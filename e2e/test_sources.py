@@ -2,14 +2,11 @@
 import re
 from pathlib import Path
 
-import pytest
 from helpers import (
-    cite_server,
     doc_project,
     file_text,
     open_project,
     put_file,
-    register,
     register_api,
     trash_panel,
     wait_doc_sync,
@@ -36,18 +33,12 @@ SELECT = """([page, from, to]) => {
 }"""
 
 
-@pytest.fixture(scope="module")
-def base_url(tmp_path_factory):
-    with cite_server(tmp_path_factory.mktemp("sources-data")) as url:
-        yield url
-
-
 def _open(page, name, content=TEXT):
-    register(page, name)
+    register_api(page, name)
     doc = page.request.post("/api/docs/create", data={"title": "Paper", "content": content}).json()["id"]
     project = doc_project(page.request, doc)
     assert put_file(page.request, project, "refs.bib", BIB).ok
-    page.reload()
+    page.goto("/")
     page.locator(".wDocTile", has_text="Paper").click()
     wait_doc_sync(page)
     return doc, project
@@ -418,7 +409,7 @@ def test_a_dropped_pdf_finds_its_entry(page):
     expect(page.locator(".srcRow").first).to_have_attribute("data-key", "green")
     expect(fresh.locator(".srcPdf")).to_be_visible()
     expect(page.locator(".srcRow")).to_have_count(3)
-    assert "@misc{green,\n  title = {Green Roofs at Work" in file_text(page.request, project, "refs.bib")
+    wait_until(page, lambda: "@misc{green,\n  title = {Green Roofs at Work" in file_text(page.request, project, "refs.bib"), "the source in the file")
 
 
 def test_sources_without_a_catalogue_come_from_bibtex_or_by_hand(page):
@@ -467,7 +458,9 @@ def test_sources_without_a_catalogue_come_from_bibtex_or_by_hand(page):
 
 
 def _edit(page, piece, text):  # one part of the entry, where it stands
+    expect(piece).to_have_attribute("contenteditable", "plaintext-only")  # a tab shows its source a moment before one may edit it
     piece.click()
+    expect(piece).to_be_focused()
     page.keyboard.press("Control+a")
     page.keyboard.type(text)
     page.keyboard.press("Enter")
@@ -528,7 +521,7 @@ def test_one_work_in_two_files_is_one_source(page):
     expect(page.locator("#menu").get_by_text("Edit details in more.bib")).to_be_visible()
     page.locator("#menu").get_by_text("Remove from refs.bib").click()
     page.locator('.srcRow[data-key="hill2019"][data-path="more.bib"] .srcPdf').wait_for()  # the other file keeps it, with the PDF
-    assert "hill2019" not in file_text(page.request, project, "refs.bib")
+    wait_until(page, lambda: "hill2019" not in file_text(page.request, project, "refs.bib"), "the removal")
     page.keyboard.press("Control+z")
     expect(row).to_have_attribute("data-path", "refs.bib")
     expect(page.locator(".srcRow")).to_have_count(2)
@@ -767,7 +760,7 @@ def test_a_source_folds_gets_a_name_and_a_pdf(page):
     page.keyboard.press("Enter")
     expect(page.locator("#tabs").get_by_text("Roofs", exact=True)).to_be_visible()
     expect(page.locator(f"{PDF_ROW} b")).to_have_text("Roofs")
-    assert "title={Roofs}" in page.request.get(f"/api/projects/{project}/files/refs.bib").text()
+    wait_until(page, lambda: "title={Roofs}" in file_text(page.request, project, "refs.bib"), "the saved name")  # the list shows it at once
     _select(page, 1, "A planted roof", "water down")
     page.get_by_role("button", name="Highlight", exact=True).click()
     expect(page.locator(".srcMarkRow")).to_have_count(1)
@@ -778,10 +771,10 @@ def test_a_source_folds_gets_a_name_and_a_pdf(page):
     row = page.locator('.srcRow[data-key="hill2019"]')
     expect(row).to_have_count(0)
     expect(page.locator("#sourceFile")).to_be_hidden()
-    assert "hill2019" not in page.request.get(f"/api/projects/{project}/files/refs.bib").text()
+    wait_until(page, lambda: "hill2019" not in page.request.get(f"/api/projects/{project}/files/refs.bib").text(), "the removal")
     page.get_by_role("button", name="Undo", exact=True).last.click()
     expect(row).to_have_attribute("aria-expanded", "false")  # its highlight is back
-    assert "hill2019" in page.request.get(f"/api/projects/{project}/files/refs.bib").text()
+    wait_until(page, lambda: "hill2019" in page.request.get(f"/api/projects/{project}/files/refs.bib").text(), "the source to come back")
     page.locator(PDF_ROW).click(button="right")
     page.locator("#menu").get_by_text("Edit details").click()
     page.locator(".srcBar").get_by_role("button", name="Source actions").click()
@@ -888,7 +881,7 @@ def test_a_source_is_edited_where_it_stands_and_goes_to_another_project(page):
     page.locator("#submenu").get_by_text("Second").click()
     page.locator("#submenu").get_by_text("two.bib").click()
     expect(page.locator("#toast")).to_contain_text("Copied to Second")
-    assert "Winter, Paul" in file_text(page.request, other, "two.bib")
+    wait_until(page, lambda: "Winter, Paul" in file_text(page.request, other, "two.bib"), "the copy")
     def held():
         return [s["key"] for s in page.request.get(f"/api/projects/{other}/source-pdfs").json()["sources"]]
     assert held() == ["hill2019"]
@@ -908,7 +901,7 @@ def test_a_pdf_without_an_entry_gets_one_with_its_details(page):
     page.locator(PDF_ROW).click()
     page.locator(".srcBar .srcDetails").click()
     expect(page.locator('.bibPiece[data-field="title"]')).to_have_text("Salt")
-    assert "title = {Salt}" in file_text(page.request, project, "refs.bib")
+    wait_until(page, lambda: "title = {Salt}" in file_text(page.request, project, "refs.bib"), "the entry in the file")
 
 
 def test_a_pdf_among_the_project_files_opens_in_the_viewer(page):

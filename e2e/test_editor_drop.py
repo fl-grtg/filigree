@@ -3,7 +3,7 @@ import re
 
 from playwright.sync_api import expect
 
-from e2e.helpers import file_paths, put_file, register
+from e2e.helpers import file_paths, put_file, register, wait_until
 
 
 def _project(page, content="First line\nSecond line"):
@@ -97,7 +97,7 @@ def test_one_uploaded_image_lands_where_it_is_dropped(page):
     pid = _project(page)
     expect(page.locator("#wsTxt")).to_have_text("Live")
     pending = []
-    page.route("**/files/shot.png", lambda route: pending.append(route), times=1)
+    page.route("**/files/shot.png", lambda route: route.continue_() if pending else pending.append(route))
     line = page.locator("#cm .cm-line").nth(1)
     _files(line, "dragover", "shot.png")
     expect(page.locator(".edAfter")).to_contain_text("Second")
@@ -132,7 +132,7 @@ def test_batch_drop_shows_the_destination_and_keeps_every_file(page):
     _files(line, "drop", *names)
     expect(page.locator(".editorDrop")).to_have_count(0)
     expect(_row(page, "second.png")).to_be_visible()
-    assert set(names) <= set(file_paths(page.request, pid))
+    wait_until(page, lambda: set(names) <= set(file_paths(page.request, pid)), "both uploads")
     assert _text(page) == before
 
 

@@ -1,19 +1,12 @@
 """Check before submitting: the list of what is still wrong, with a jump to every place."""
 import re
 
-import pytest
-from helpers import cite_server, doc_project, file_text, put_file, put_source, register_api, wait_doc_sync
+from helpers import doc_project, file_text, put_file, put_source, register_api, wait_doc_sync
 from playwright.sync_api import expect
 
 MAIN = '= Report\nAs @one says, see @lost.\n#include "parts/end.typ"\n#bibliography("refs.bib")'
 PART = "== End\nTODO: write the end"
 BIB = "@misc{one, title={First}}\n@misc{two, title={Second}}"
-
-
-@pytest.fixture(scope="module")
-def cite_url(tmp_path_factory):
-    with cite_server(tmp_path_factory.mktemp("e2e-check-data")) as url:
-        yield url
 
 
 def _project(page, user, main=MAIN, bib=BIB):
@@ -99,8 +92,8 @@ def test_phone_reaches_the_check_and_sees_the_place(browser, base_url):
         expect(page.locator("#cm .cm-line", has_text="TODO: write the end")).to_be_in_viewport()
 
 
-def test_sources_are_completed_and_rows_ignored(browser, cite_url):
-    with browser.new_context(base_url=cite_url, locale="en-US") as context:
+def test_sources_are_completed_and_rows_ignored(browser, base_url):
+    with browser.new_context(base_url=base_url, locale="en-US") as context:
         page = context.new_page()
         bib = "@article{one, title={Deep learning}, year={2016}, doi={10.1038/nature14539}}"
         _project(page, "e2e_check_sources", '#set text(font: "Libertinus Seriff")\n@one\n#include "parts/end.typ"\n#bibliography("refs.bib")', bib)
@@ -150,8 +143,8 @@ def test_sources_are_completed_and_rows_ignored(browser, cite_url):
         expect(page.locator("#checkPop .inDay")).to_have_text(["Worth a look · 1"])  # not undone by the older answer
 
 
-def test_an_old_offer_keeps_what_was_written_since_and_reopening_waits(browser, cite_url):
-    with browser.new_context(base_url=cite_url, locale="en-US") as context:
+def test_an_old_offer_keeps_what_was_written_since_and_reopening_waits(browser, base_url):
+    with browser.new_context(base_url=base_url, locale="en-US") as context:
         page = context.new_page()
         bib = "@article{one, author={LeCun, Yann}, title={Deep learning}, year={2015}, doi={10.1038/nature14539}}"
         pid = _project(page, "e2e_check_races", '@one\n#bibliography("refs.bib")', bib)

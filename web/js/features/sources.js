@@ -399,9 +399,9 @@ async function renameSource(entry, pdf, head = null) { // in its row, or in the 
         for (const e of all) { e.title = typed.replace(/[{}\\]/g, ' '); srcTitles[e.key] = typed } // at once: saving takes a moment
         tabSig = ''; paintTabs(false); paintSources(true)
         if (field?.simple && cm.state.facet(EditorView.editable)) { replaceBib(field.from, field.to, '{' + typed.replace(/[{}\\]/g, ' ').replace(/[&%$#_]/g, '\\$&') + '}'); all.splice(all.indexOf(here), 1) }
-        for (const e of all) {
-          await api('PUT', srcUrl('names'), { path: e.path, key: e.key, name: typed })
-        }
+        const url = srcUrl('names'), save = srcNaming.then(async () => { for (const e of all) await api('PUT', url, { path: e.path, key: e.key, name: typed }) })
+        srcNaming = save.catch(() => {})
+        await save
         queueSources(1000) // an open .bib gets the change a moment later
       } else await api('PATCH', srcUrl(pdf.id), { key: pdf.key, doi: pdf.doi, title: typed })
       await loadSourcePdfs()

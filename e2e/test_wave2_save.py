@@ -45,7 +45,7 @@ def test_9_idle_sends_no_save_requests(page):
     saves = _save_posts(page)
     type_source(page, "= Idle\n\nNo periodic saves")
     expect(page.locator("#wsTxt")).to_have_text("Live")
-    page.wait_for_timeout(7_000)  # >2x SAVE_MS: any periodic saver would have fired
+    page.wait_for_timeout(1_500)  # three times SAVE_MS here: any periodic saver would have fired
     assert saves == [], f"idle sent {len(saves)} save requests: {saves[:3]}"
     expect(page.locator("#cm .cm-content")).to_contain_text("No periodic saves")
 
@@ -89,7 +89,7 @@ def test_11_offline_sends_no_save_and_stays_quiet(page, ctx):
         _type_offline(page, " plus offline")
         page.keyboard.press("ControlOrMeta+s")  # explicit save stays local too while offline
         seen = []
-        for _ in range(8):  # >SAVE_MS: any offline saver would have fired/toasted mid-window
+        for _ in range(3):  # three times SAVE_MS here: any offline saver would have fired/toasted mid-window
             page.wait_for_timeout(500)
             if page.locator("#toast").is_visible():
                 seen.append(page.locator("#toast").inner_text())
@@ -99,7 +99,8 @@ def test_11_offline_sends_no_save_and_stays_quiet(page, ctx):
     finally:
         ctx.set_offline(False)
     expect(page.locator("#wsTxt")).to_have_text("Live")
-    page.wait_for_timeout(2_000)  # reconnect sync lands
+    doc = page.evaluate("JSON.parse(sessionStorage.getItem('typst_last_doc') || '{}').id")
+    page.wait_for_function("async id => (await (await fetch('/api/docs/' + id)).json()).content.includes('plus offline')", arg=doc, polling=300)
     txt = page.locator("#cm .cm-content").inner_text()
     assert txt.count("plus offline") == 1, f"offline edit duplicated on reconnect: {txt[-120:]!r}"
 
@@ -116,7 +117,7 @@ def test_12_template_offline_stays_quiet(page, ctx):
     ctx.set_offline(True)
     try:
         _type_offline(page, " plus offline tpl")
-        for _ in range(8):  # >SAVE_MS: autosave failure would toast mid-window (end-state asserts miss transient toasts)
+        for _ in range(3):  # three times SAVE_MS here: autosave failure would toast mid-window (end-state asserts miss transient toasts)
             page.wait_for_timeout(500)
             if page.locator("#toast").is_visible():
                 seen.append(page.locator("#toast").inner_text())

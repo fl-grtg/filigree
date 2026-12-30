@@ -515,6 +515,7 @@ function closeSettingsMenu() {
   if (settingsMenuOpen()) window.closeMenu(false)
 }
 let settingsMenuWait = null
+window.__setIdle = () => !sessLoading && !apiKeysLoading && !zoteroStatusLoading // test hook: every answer the dialog redraws itself for has arrived
 function renderLoadedSettings() { // data arrived in the background: never close the menu the user just opened
   if ($('setPop').querySelector('input[type="range"]:active')) { // nor replace the slider under the pointer: the drag would be lost
     for (const end of ['pointerup', 'pointercancel']) addEventListener(end, () => setTimeout(renderLoadedSettings), { once: true })

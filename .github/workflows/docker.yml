@@ -8,8 +8,6 @@ jobs:
     permissions:
       contents: read
       packages: write
-    outputs:
-      version: ${{ steps.meta.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check whether main is still current
@@ -31,13 +29,9 @@ jobs:
           test "$GITHUB_REF_NAME" = "v$version"
           newest=$(git ls-remote --tags --refs origin | cut -d/ -f3- | grep -Ex 'v[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1)
           test "$GITHUB_REF_NAME" = "$newest"
-      - name: Pull BuildKit without the runner's Docker Hub login
-        if: &publish github.ref_type == 'tag' || steps.main.outputs.current == 'true'
-        run: docker logout
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        if: *publish
+      # No setup-buildx: nothing is built here, and imagetools works without a builder.
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        if: *publish
+        if: &publish github.ref_type == 'tag' || steps.main.outputs.current == 'true'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -103,31 +97,3 @@ jobs:
             if [[ "$tag" != "$exact" ]]; then tags+=(-t "$tag"); fi
           done <<< "$TAGS"
           docker buildx imagetools create "${tags[@]}" "${sources[@]}"
-  # Informational only, never fails the build (flaky/slow): same policy as ci.yml.
-  # A job of its own, so that the scanners never run where images can be published.
-  scan:
-    needs: build
-    if: needs.build.outputs.version
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        continue-on-error: true
-        with:
-          image-ref: ghcr.io/${{ github.repository }}:${{ needs.build.outputs.version }}
-          format: table
-          exit-code: "0"
-          severity: HIGH,CRITICAL
-      - uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0
-        continue-on-error: true
-        with:
-          image: ghcr.io/${{ github.repository }}:${{ needs.build.outputs.version }}
-          format: spdx-json
-          output-file: sbom.spdx.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        continue-on-error: true
-        with:
-          name: sbom
-          path: sbom.spdx.json

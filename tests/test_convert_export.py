@@ -294,19 +294,20 @@ def test_errors_name_the_document_and_no_folder():
 
 def test_time_is_limited(monkeypatch):
     monkeypatch.setattr(convert_export, "BUDGET_S", 3.0)
-    start = time.monotonic()
+    runs, compiled = [], render._typst_compile
+    monkeypatch.setattr(render, "_typst_compile", lambda *args: runs.append(args) or compiled(*args))
     assert code("#for i in range(9999) { for j in range(9999) { let x = str(i * j) } }")["code"] == "conversion_timeout"
-    assert time.monotonic() - start < 6  # and no second try
+    assert len(runs) == 1  # no second try
 
 
 def test_marks_inside_values_cost_no_time():
     evil = b'<div data-x="' + b"<math <svg <sup " * 200_000 + b'">x</div><script>' + b"<math " * 200_000 + b"</script>"
-    start = time.monotonic()
+    start = time.process_time()
     page = convert_export.TAG_RE.sub(convert_export._plain_tag, evil).decode()
     assert convert_export._marked(page, "m").endswith("x</div>") and "<math" not in page
     convert_export._marked('<sup role="doc-noteref">' * 50_000 + '<sup role="doc-backlink">' * 50_000, "m")
     convert_export._math("<math>" + '<span id="a"></span>' * 50_000 + "</math>", "m")
-    assert time.monotonic() - start < 15
+    assert time.process_time() - start < 15
 
 
 @pytest.mark.parametrize("kind", ["docx", "tex"])

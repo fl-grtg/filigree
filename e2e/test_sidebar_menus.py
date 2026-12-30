@@ -2,7 +2,18 @@
 import io
 import zipfile
 
-from helpers import create_doc, file_paths, hover_click, modules_panel, open_project, put_file, register, trash_panel
+from helpers import (
+    create_doc,
+    file_paths,
+    hover_click,
+    modules_panel,
+    open_project,
+    put_file,
+    register,
+    register_api,
+    trash_panel,
+    wait_until,
+)
 from playwright.sync_api import expect
 
 
@@ -47,10 +58,10 @@ def test_sidebar_doc_menu_anchors_and_renames_inline(page):
 
 
 def test_personal_resource_rename_after_sidebar_refresh(page):
-    register(page, "e2e_sidebar_personal")
+    register_api(page, "e2e_sidebar_personal")
     response = page.request.post("/api/templates", data={"name": "module.typ", "content": "= Module"})
     assert response.ok, response.text()
-    page.reload()
+    page.goto("/")
 
     modules_panel(page)
     row = page.locator("#tpls .doc").filter(has=page.locator(".t", has_text="module.typ")).first
@@ -115,10 +126,10 @@ def test_sidebar_menu_keyboard_escape_returns_focus(page):
 
 
 def test_sidebar_project_menu_opens_anchored(page):
-    register(page, "e2e_sidebar_project")
+    register_api(page, "e2e_sidebar_project")
     response = page.request.post("/api/projects", data={"title": "Sidebar project"})
     assert response.ok, response.text()
-    page.reload()
+    page.goto("/")
 
     group = page.locator(".project-group").filter(has=page.locator(".fhd.project b", has_text="Sidebar project")).first
     head = group.locator(".fhd.project")
@@ -600,7 +611,7 @@ def test_a_sidebar_repaint_keeps_keyboard_focus_on_the_row(page):
 
 
 def test_trash_groups_projects_and_folders_and_deletes_or_restores_them_whole(page):
-    register(page, "e2e_trash_groups")
+    register_api(page, "e2e_trash_groups")
     api = page.request
     tree = api.post("/api/projects", data={"title": "Trash tree"}).json()["id"]
     assert api.post(f"/api/projects/{tree}/docs", data={"title": "Main"}).ok
@@ -615,7 +626,7 @@ def test_trash_groups_projects_and_folders_and_deletes_or_restores_them_whole(pa
             assert api.post(f"/api/projects/{projects[title]}/docs", data={"title": doc}).ok
         assert put_file(api, projects[title], "data.csv", "a,b").ok
         assert api.delete(f"/api/projects/{projects[title]}").ok
-    page.reload()
+    page.goto("/")
     trash_panel(page)
 
     groups = page.locator("#trash .trashGroup")
@@ -647,5 +658,5 @@ def test_trash_groups_projects_and_folders_and_deletes_or_restores_them_whole(pa
     back = groups.filter(has=page.locator(".fhd.project b", has_text="Back project")).locator(".fhd.project")
     hover_click(back, back.get_by_role("button", name="Restore all: Back project"))
     expect(page.locator("#trash")).to_contain_text("Trash is empty")
-    assert file_paths(api, projects["Back project"]) == ["data.csv"]
+    wait_until(page, lambda: file_paths(api, projects["Back project"]) == ["data.csv"], "the restored file")
     assert len(api.get(f"/api/projects/{projects['Back project']}").json()["documents"]) == 2
