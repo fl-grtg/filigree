@@ -19,5 +19,5 @@
   "ssoDefault": "SSO",
   "joinNote": "Has recibido una invitación a un proyecto. Inicia sesión o crea una cuenta para unirte.",
   "endedTitle": "Se ha cerrado tu sesión",
-  "endedText": "Inicia sesión de nuevo como {name} para continuar. Tu texto sigue aquí."
+  "endedText": "Inicia sesión de nuevo para continuar. Tu texto sigue aquí."
 }

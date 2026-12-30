@@ -1,5 +1,6 @@
 // --- The session ended while the page is open (signed out elsewhere, expired): sign in on top of the work, never reload it away ---
 let sessionLeft = false // signing out on purpose: the page reloads anyway
+const sessionBrand = $('login').querySelector('.brand').cloneNode(true), sessionEye = $('showPw').cloneNode(true) // the sign-in card leaves the page after signing in
 let sessionBox = null, sessionChecking = false, sessionLater = false
 async function sessionEnded(method, url) { // api() got a 401
   if (!user || sessionLeft || sessionBox || sessionChecking || /^\/api\/login\b/.test(url)) return
@@ -19,23 +20,29 @@ async function sessionUser() { // name, '' = signed out, null = the server did n
   } catch (e) { return null }
 }
 function openSessionBox(config) {
-  const box = sessionBox = el('dialog', 'sessionBox'), form = el('form'), title = el('b', null, t('login.endedTitle'))
+  const box = sessionBox = el('dialog', 'sessionBox'), form = el('form'), title = el('b', null, t('login.endedTitle')), info = el('p', 'vp')
   title.id = 'sessionTitle'; box.setAttribute('aria-labelledby', title.id)
   const close = icoBtn('mCloseX', ICO_X); close.type = 'button'; close.title = t('common.close'); close.setAttribute('aria-label', close.title)
   close.onclick = () => box.close()
-  form.append(title, close, el('p', null, t('login.endedText', { name: user })))
+  info.append(title, t('login.endedText'))
+  form.append(sessionBrand.cloneNode(true), close, info)
   const err = el('div', 'sessionErr'); err.setAttribute('role', 'alert')
+  const password = hasPassword && config.password_login !== false
   if (config.oidc?.enabled) { // in a new tab: this one keeps the text
-    const sso = el('a', 'btn', t('login.signInWith', { provider: config.oidc.provider_name || t('login.ssoDefault') }))
+    const sso = el('a', 'btn oidcBtn', t('login.signInWith', { provider: config.oidc.provider_name || t('login.ssoDefault') }))
     sso.href = '/api/oidc/login'; sso.target = '_blank'; sso.rel = 'noopener'
     form.append(sso)
+    if (password) { const sep = el('div', 'oidcSep'); sep.append(el('span', null, t('login.or'))); form.append(sep) }
   }
-  if (hasPassword && config.password_login !== false) {
-    const name = el('input', 'sr-only'), pw = el('input'), go = el('button', 'save primary', t('login.signIn'))
-    name.value = user; name.autocomplete = 'username'; name.readOnly = true; name.tabIndex = -1; name.setAttribute('aria-hidden', 'true') // tells password managers which account
+  if (password) {
+    const name = el('input', 'sr-only'), pw = el('input'), field = el('div', 'pwField'), eye = sessionEye.cloneNode(true), go = el('button', 'save primary', t('login.signIn'))
+    name.value = user; name.autocomplete = 'username'; name.readOnly = true; name.tabIndex = -1; name.setAttribute('aria-hidden', 'true') // unseen: tells password managers which account
     pw.type = 'password'; pw.required = true; pw.autocomplete = 'current-password'; pw.placeholder = t('shell.pwPh'); pw.setAttribute('aria-label', pw.placeholder)
     go.type = 'submit'
-    form.append(name, pw, err, go)
+    eye.removeAttribute('id'); eye.removeAttribute('aria-controls'); eye.title = t('shell.showPw'); eye.setAttribute('aria-label', eye.title)
+    bindPwToggle(eye, pw)
+    field.append(pw, eye)
+    form.append(name, field, go, err)
     form.onsubmit = async e => {
       e.preventDefault()
       go.disabled = true; err.textContent = ''
