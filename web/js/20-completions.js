@@ -308,16 +308,16 @@ function emptyTypstArgument(state, pos) {
   const parent = token.parent
   return parent?.name === 'Args' || (parent?.name === 'Named' && parent.parent?.name === 'Args')
 }
-// On navigation only resume a named option list or a missing value, not every empty call.
+// Moving the caret opens the list only where a value is missing ("size: |"), not in every empty call or after a comma.
 function completeArgument(u) {
   const { state, view } = u, { head, empty } = state.selection.main
   if (!view.hasFocus || state.readOnly || !empty || state.selection.ranges.length !== 1 || CMV.completionStatus(state)) return
   if (!u.transactions.some(tr => tr.isUserEvent('input.complete') || tr.isUserEvent('select') || tr.isUserEvent('delete'))) return
-  if (!u.docChanged && !/[,:]\s*$/.test(state.sliceDoc(Math.max(0, head - 256), head))) return
+  if (!u.docChanged && !/:\s*$/.test(state.sliceDoc(Math.max(0, head - 256), head))) return
   if (CMV.syntaxTree(state).topNode.name !== 'Typst' || !emptyTypstArgument(state, head) || afterPositionalComma(state, head)) return
   queueMicrotask(() => {
     // Presence and decoration updates can replace the state without moving the caret.
-    if (view.hasFocus && view.state.doc === state.doc && view.state.selection.eq(state.selection) && !CMV.completionStatus(view.state)) startCompletion(view)
+    if (view.hasFocus && view.state.doc === state.doc && view.state.selection.eq(state.selection) && !CMV.completionStatus(view.state)) { completionGap = state.doc; startCompletion(view) }
   })
 }
 function matchFontContext(before, pos) { // innermost unclosed text(... font: <str | tuple | (name: str)>)
@@ -1033,8 +1033,8 @@ const afterTypstGroup = CMV.indentService.of((context, pos) => {
   return context.lineIndent(token.parent.from, -1)
 })
 const [builtinComplete] = CMV.EditorState.create({ extensions: typstSupport.language }).languageDataAt('autocomplete', 0)
-const typstCompletion = CMV.autocompletion({ override: [ctx => typstComplete(ctx), ctx => typstUnshadow(ctx, builtinComplete(ctx))].map(source =>
-  ctx => !ctx.explicit && (afterPositionalComma(ctx.state, ctx.pos) || completionQuiet(ctx.state, ctx.pos)) ? null : source(ctx)
+const typstCompletion = CMV.autocompletion({ override: [ctx => typstComplete(ctx), ctx => completionFit(ctx, typstUnshadow(ctx, builtinComplete(ctx)))].map(source =>
+  ctx => !completionAsked(ctx) && (afterPositionalComma(ctx.state, ctx.pos) || completionQuiet(ctx.state, ctx.pos)) ? null : source(ctx)
 ) })
 // The bundled delayed linter replaces all compiler diagnostics, including warnings.
 const projectTypst = [typstSupport.language, typstCompletion, afterTypstGroup, replaceReference, ...typstSupport.support.filter(ext => ext !== CMV.typstLezerLinter)]

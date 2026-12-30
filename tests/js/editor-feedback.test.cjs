@@ -311,7 +311,7 @@ test('image view renders a typed blob, ignores stale loads and releases its URL'
 
 test('confirmation dialog, toast and row menu clicks do not close the history popover', () => {
   const src = read('88-share-offline.js')
-  const events = {}, box = { style: { display: '' }, contains: () => false }
+  const events = {}, box = { style: { display: '' }, dataset: {}, contains: () => false }
   const c = vm.createContext({ document: { addEventListener: (name, fn) => { events[name] = fn } },
     POP_BTN: { histPop: 'histBtn' }, popTriggers: () => [], popPinned: () => false, $: id => id === 'histPop' ? box : null })
   vm.runInContext(src.slice(src.indexOf('const POP_EXTRA_TRIGGERS')), c)
@@ -320,9 +320,11 @@ test('confirmation dialog, toast and row menu clicks do not close the history po
       events[event]({ pointerType: 'touch', target: { closest: selector => selector.split(',').includes(id) } })
       assert.equal(box.style.display, '')
     }
-    events[event]({ pointerType: 'touch', target: { closest: () => null } })
-    assert.equal(box.style.display, 'none')
-    box.style.display = ''
+    for (const id of ['', '.navigator']) { // quick search is outside too
+      events[event]({ pointerType: 'touch', target: { closest: selector => selector === id } })
+      assert.equal(box.style.display, 'none')
+      box.style.display = ''
+    }
   }
 })
 

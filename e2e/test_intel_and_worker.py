@@ -246,19 +246,34 @@ def test_signature_help_comes_while_a_call_is_written(page):
     editor, sig_help = page.locator("#cm .cm-content"), page.locator(".typ-sigHelp")
 
     type_source(page, "")
+    options = page.locator(".cm-tooltip-autocomplete li")
     page.keyboard.type("#figure(")
+    expect(options.filter(has_text="caption")).to_be_visible()  # the list below the line, the signature above
     expect(sig_help).to_contain_text("figure(")
+    box, line, below = sig_help.bounding_box(), page.locator("#cm .cm-line").last.bounding_box(), page.locator(".cm-tooltip-autocomplete").bounding_box()
+    assert box["y"] + box["height"] <= line["y"] + 4 and below["y"] >= line["y"] + line["height"] - 4
     page.keyboard.type("rect(")
     expect(sig_help).to_contain_text("rect(")
-    page.keyboard.type("), ")
+    page.evaluate("""() => { const box = document.querySelector('.typ-sigHelp'), left = box.style.left; window.__steady = true
+      new MutationObserver(() => { if (!box.isConnected || box.style.left !== left || box.style.visibility) window.__steady = false })
+        .observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] }) }""")
+    page.keyboard.type("width: 3", delay=80)  # suggestions come and go, the signature stays where it is
+    expect(sig_help.locator(".active")).to_contain_text("width")
+    expect(options).to_have_count(0)
+    assert page.evaluate("window.__steady")
+    page.keyboard.type("cm), ")
     expect(sig_help).to_contain_text("figure(")
+    expect(sig_help).to_be_visible()
     page.keyboard.type("caption: [Red, green")  # prose, not an argument
     expect(sig_help).to_have_count(0)
 
     type_source(page, '#set text(font: "Libertinus Seriff", size: 11pt)')
     page.keyboard.press("Escape")
     editor.get_by_text("size", exact=True).click()  # in a finished call
+    expect(options).to_have_count(0)
     page.keyboard.press("Control+Space")
     expect(sig_help).to_contain_text("text(")
+    expect(sig_help).to_be_visible()
+    expect(options.first).to_be_visible()
     page.keyboard.press("Escape")
     expect(sig_help).to_have_count(0)

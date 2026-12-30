@@ -5,7 +5,7 @@ function typstFormatBuiltinParam(p) {
   const accepts = (Array.isArray(p[2]) ? p[2] : []).map(s => s.replace(/^(?:type|value):/, ''))
   const named = !!(flags & 2)
   const typeStr = accepts.length ? accepts.slice(0, 4).join(' | ') + (accepts.length > 4 ? ' | …' : '') : ''
-  return { name, named, settable: !!(flags & 16), typeStr, accepts }
+  return { name, named, spread: !!(flags & 4), settable: !!(flags & 16), typeStr, accepts }
 }
 
 function typstCallAt(state, pos) { // find innermost unclosed call `#fn(...)` / `#mod.fn(...)` / `#set fn(...)` around pos
@@ -60,7 +60,7 @@ function typstResolveSignature(state, pos, fullName, math = false) { // lookup b
     }
   }
   if (!math && typeof typstBuiltinSignatures !== 'undefined' && Array.isArray(typstBuiltinSignatures[fullName])) {
-    const params = typstBuiltinSignatures[fullName].map(typstFormatBuiltinParam)
+    const all = typstBuiltinSignatures[fullName].map(typstFormatBuiltinParam), params = [...all.filter(p => !p.named), ...all.filter(p => p.named)] // what has to be given comes first
     const doc = typeof T_DOC !== 'undefined' ? (T_DOC[fullName] || T_DOC[fullName.split('.').pop()] || '') : ''
     return { name: fullName, params, doc, builtin: true }
   }
@@ -70,12 +70,13 @@ function typstResolveSignature(state, pos, fullName, math = false) { // lookup b
 // --- Floating Signature Help popup ---
 // It comes while a call is written ("(", "," or an accepted suggestion) or with Ctrl+Space, and then follows the caret inside this call.
 // Clicking or moving into a finished call, a quick fix and the prose in a [content] argument do not open it.
+// It stays in one place above the line until the call is closed or left; the suggestion list comes and goes below the line.
 let sigHelpEl = null, sigHelpTimer = 0, sigHelpAsked = false, sigHelpCall = -1 // sigHelpCall: where the call it shows opens
 let sigHelpTyped = false // an edit since the last paint: the caret may have entered or left a nested call
 function sigHelpHide() {
   clearTimeout(sigHelpTimer)
   sigHelpTimer = 0; sigHelpAsked = sigHelpTyped = false
-  if (sigHelpEl) { sigHelpEl.remove(); sigHelpEl = null }
+  if (sigHelpEl) { sigHelpEl.remove(); sigHelpEl = null; $('cmWrap').style.removeProperty('--sig-h') }
 }
 function sigHelpUpdate(u) {
   for (const tr of u.transactions) {
@@ -85,13 +86,12 @@ function sigHelpUpdate(u) {
   }
   if (sigHelpEl || sigHelpAsked) sigHelpSchedule(u.view, u.docChanged)
 }
-function sigHelpAsk(view) { sigHelpAsked = true; sigHelpSchedule(view) }
+function sigHelpAsk(view) { completionGap = null; sigHelpAsked = true; sigHelpSchedule(view) }
 function sigHelpSchedule(view, typed = false) {
-  clearTimeout(sigHelpTimer)
   sigHelpTyped ||= typed
   if (!view.hasFocus || !view.state.selection.main.empty || view.state.readOnly) { sigHelpHide(); return }
   if (window.__booted && !/\.typ$/i.test(tplName || tabName(activeFile))) { sigHelpHide(); return }
-  sigHelpTimer = setTimeout(() => sigHelpPaint(view), 90)
+  sigHelpTimer ||= setTimeout(() => { sigHelpTimer = 0; sigHelpPaint(view) }, 40) // not put off by fast typing
 }
 function sigHelpPaint(view) {
   if (!view.hasFocus || !view.state.selection.main.empty || $('cmWrap')?.hidden || $('pop')?.style.display !== 'none') { sigHelpHide(); return }
@@ -105,8 +105,9 @@ function sigHelpPaint(view) {
   if (!sig || !sig.params.length) { sigHelpHide(); return }
   // Identify active parameter
   let activeIdx = -1
+  const word = call.curArg.trim()
   if (call.activeNamed) activeIdx = sig.params.findIndex(p => p.name === call.activeNamed)
-  else {
+  else if (!/^[\p{ID_Start}_][\p{ID_Continue}_-]*$/u.test(word) || !sig.params.some(p => p.named && p.name.startsWith(word))) { // else a name is being typed
     let seenPos = 0
     for (let i = 0; i < sig.params.length; i++) {
       if (!sig.params[i].named || sig.params[i].spread) {
@@ -115,20 +116,21 @@ function sigHelpPaint(view) {
       }
     }
   }
-  const coords = view.coordsAtPos(pos)
-  if (!coords) { sigHelpHide(); return }
+  const coords = view.coordsAtPos(pos), line = view.state.doc.lineAt(pos), indent = line.from + line.text.search(/\S|$/)
+  const start = view.coordsAtPos(Math.min(pos, Math.max(indent, call.openPos - call.name.length))) // the call, not the caret: the box does not move along
+  if (!coords || !start) { sigHelpHide(); return }
   const box = sigHelpEl || (sigHelpEl = el('div', 'typ-sigHelp'))
   box.replaceChildren()
   const head = el('div', 'sigHead')
   head.append(el('span', 'sigFn', sig.name), document.createTextNode('('))
-  const shown = sig.params.slice(0, 10)
+  const shown = sig.params.slice(0, 10), brief = sig.params.length > 5 // a long call lists the names, the line below has the type of the current one
   if (activeIdx >= 10) shown.push(sig.params[activeIdx])
   shown.forEach((p, idx) => {
     if (idx) head.append(document.createTextNode(', '))
     const isAct = (idx < 10 ? idx === activeIdx : true) && activeIdx >= 0
     const span = el('span', 'sigParam')
     if (isAct) span.classList.add('active')
-    span.textContent = (p.spread ? '..' : '') + p.name + (p.named ? ':' : '') + (p.typeStr ? ' ' + p.typeStr : '')
+    span.textContent = (p.spread ? '..' : '') + p.name + (p.named ? ':' : '') + (p.typeStr && !brief ? ' ' + p.typeStr : '')
     head.append(span)
   })
   if (sig.params.length > 10) head.append(el('span', 'sigMore', ` +${sig.params.length - 10}`))
@@ -143,9 +145,12 @@ function sigHelpPaint(view) {
   }
   if (!box.isConnected) document.body.appendChild(box)
   const w = box.offsetWidth || 320, h = box.offsetHeight || 40
-  const left = Math.max(8, Math.min(coords.left, innerWidth - w - 8))
-  const above = coords.top - h - 8
-  const top = above >= 8 ? above : Math.min(innerHeight - h - 8, coords.bottom + 8)
+  const left = Math.max(8, Math.min(start.left, innerWidth - w - 8)), above = coords.top - h - 8
+  const list = view.dom.querySelector('.cm-tooltip-autocomplete')?.getBoundingClientRect()
+  const top = above >= 8 ? above : Math.min(innerHeight - h - 8, Math.max(coords.bottom, list?.bottom || 0) + 8)
+  $('cmWrap').style.setProperty('--sig-h', above >= 8 ? h + 8 + 'px' : '0px') // near the bottom of the window the list opens upwards: it goes above the box
+  const pane = view.scrollDOM.getBoundingClientRect()
+  box.style.visibility = coords.bottom < pane.top || coords.top > pane.bottom ? 'hidden' : '' // its line is scrolled away
   box.style.left = left + 'px'
   box.style.top = top + 'px'
 }

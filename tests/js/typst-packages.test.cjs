@@ -176,7 +176,7 @@ async function editor(files = {}, packages = ['shapes-1.2.0', 'base-0.1.0']) {
     typstPackage: spec => loaded.get(spec) || null, typstPkgLoads: () => null,
   })
   const cut = (a, b) => compSrc.slice(compSrc.indexOf(a), compSrc.indexOf(b))
-  vm.runInContext([bibRef, setupSrc, cut('const T_KW =', '// Continue a list of named'), cut('function matchFontContext', 'function typstHover'), cut('function emptyTypstArgument', '// On navigation only'), indexSrc, intelSrc].join('\n'), ctx)
+  vm.runInContext([bibRef, setupSrc, cut('const T_KW =', '// Continue a list of named'), cut('function matchFontContext', 'function typstHover'), cut('function emptyTypstArgument', '// Moving the caret opens'), indexSrc, intelSrc].join('\n'), ctx)
   const support = CMV.typst_lezer()
   const at = text => { // | marks the cursor
     const pos = text.indexOf('|'), state = CMV.EditorState.create({ doc: text.replace('|', ''), extensions: support })

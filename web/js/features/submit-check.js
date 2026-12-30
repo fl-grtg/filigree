@@ -242,7 +242,7 @@ function checkFind(hit, now) { // where the place is by now, -1 when it is gone:
   return words.length > 2 ? nearest(words) : -1
 }
 
-// --- The list. It stays open while the user fixes one row after the other, like the inbox and the comments. ---
+// --- The list. A click elsewhere closes it like any menu. Once a row was picked it stays while the user works in the text. ---
 let checkState = null // { doc, rows, notes, ignored, failed, complete } of the last check
 let checkBusy = 0, checkSeq = 0, checkAt = '' // checkAt: the row opened last
 let checkDoc = '', checkPost = null // the document being checked, and the request: the server does one at a time
@@ -253,7 +253,6 @@ window.openSubmitCheck = () => {
   if (!window.checkAvailable()) return
   const p = $('checkPop')
   if (p.style.display === 'none') showPop('checkPop')
-  pinPop('checkPop')
   if (checkBusy && checkDoc === docId || checkState?.seen && checkState.seen === checkSeen() && Date.now() - checkState.at < CHECK_FRESH) renderSubmitCheck()
   else runSubmitCheck()
 }
@@ -424,7 +423,7 @@ function renderSubmitCheck() {
   p.setAttribute('aria-busy', String(!!checkBusy))
   if (state.failed) { say('histEmpty', t('check.failed', { msg: state.failed })); return }
   const left = state.rows.filter(row => !state.ignored.has(checkKey(row))), ignored = state.rows.filter(row => state.ignored.has(checkKey(row))), all = checkMore.has('ignored')
-  if (left.length || (all && ignored.length)) pinPop('checkPop'); else delete p.dataset.pinned // nothing to work through any more: a click elsewhere closes it
+  if (!left.length && !(all && ignored.length)) delete p.dataset.pinned // nothing to work through any more: a click in the text closes it too
   if (!left.length) {
     const ok = navGlyph(ICO_CHECK)
     say('histEmpty', ok, el('b', null, t('check.clean')), el('span', null, ignored.length ? t(ignored.length === 1 ? 'check.restOne' : 'check.restMany', { n: ignored.length }) : state.unread ? '' : t(state.complete ? 'check.cleanAll' : 'check.cleanText')))
@@ -473,7 +472,7 @@ function checkRow(row, list, ignored = false) {
   const fix = !ignored && checkFix(row), item = checkMayEdit() && checkKey(row)
   if (fix) {
     const b = el('button', 'btn checkFix', fix.label)
-    busy(b, async () => { await fix.run(); await runSubmitCheck() }); tx.append(b)
+    busy(b, async () => { pinPop('checkPop'); await fix.run(); await runSubmitCheck() }); tx.append(b)
   }
   if (item) {
     const b = icoBtn('inDismiss', ignored ? ICO_RESET : ICO_X); b.title = t(ignored ? 'check.restore' : 'check.ignore'); b.setAttribute('aria-label', b.title)
@@ -483,7 +482,7 @@ function checkRow(row, list, ignored = false) {
   const open = () => {
     checkAt = key
     for (const other of list.children) other.classList.toggle('selected', other === node)
-    if (row.kind === 'proposal') hidePops()
+    if (row.kind === 'proposal') hidePops(); else pinPop('checkPop')
     hidePops(true) // a phone shows the text now; elsewhere the list stays
     openCheckRow(row).catch(e => toast(e.message))
   }

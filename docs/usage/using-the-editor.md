@@ -12,7 +12,7 @@ If you are signed out while you work, for example because the session was ended 
 
 ### Typst navigation
 
-Use Ctrl+Space for suggestions, including imported functions and their named arguments. Signature help appears while you write a call, and with Ctrl+Space inside an existing one. Escape dismisses the suggestions and signature help.
+Use Ctrl+Space for suggestions, including imported functions and their named arguments. While you write a call, the signature help stays above the line until the call is closed, and suggestions open below the line when there is something to pick. Ctrl+Space shows both inside an existing call. Clicking or moving through finished text opens neither. Escape dismisses the suggestions and signature help.
 
 Tab accepts a suggestion. Enter accepts it too once you have typed two letters of the word or chosen an entry with the arrow keys. If the word is already complete, or in a formula, Enter starts a new line.
 
@@ -213,7 +213,7 @@ It is not printed. With these packages, the animation steps of a slide count as 
 
 ### Check before submitting
 
-**Export → Check before submitting** (also in the **File** menu and in quick search) lists what is still wrong with the open document and the files it includes. Click a row to go to the place. On a computer the list stays open while you work, and the arrow at the top checks again. Once nothing is open any more, it says **Nothing left to do** and a click elsewhere closes it. Opened again without a change in between, it shows the last result for up to five minutes. The check changes nothing and runs only when you ask for it, so reviewers can use it too.
+**Export → Check before submitting** (also in the **File** menu and in quick search) lists what is still wrong with the open document and the files it includes. Click a row to go to the place. A click elsewhere or Escape closes the list. On a computer it stays open beside the text once you picked a row, so you can fix one after the other, and the arrow at the top checks again. Once nothing is open any more, it says **Nothing left to do**. Opened again without a change in between, it shows the last result for up to five minutes. The check changes nothing and runs only when you ask for it, so reviewers can use it too.
 
 - **Must fix:** errors, references and citations that lead nowhere, missing files, `#todo` notes (also the yellow marks of the LaTeX import), placeholder text such as "Text here …" or `#lorem`, and headings without text.
 - **Worth a look:** fonts the server does not have, pictures with less than 150 dpi at their printed size, the reason why a PDF/A export is not possible, other warnings of Typst, `TODO` or `FIXME` in the text or in comments, open comments and open proposals. Of the sources in your list of references: retracted papers, missing details (for example the publisher of a book or the access date of a web page), a year that differs from Crossref, a DOI that belongs to another work, and one work listed under two keys.

@@ -2,7 +2,7 @@
 import re
 
 import pytest
-from helpers import create_doc, doc_project, put_file, register, still, type_source
+from helpers import create_doc, doc_project, put_file, register, still, type_source, wait_doc_sync
 from playwright.sync_api import expect
 
 
@@ -150,10 +150,44 @@ def test_named_arguments_continue_after_comma(page, source, param):
     page.keyboard.type(",")
     target = page.locator(".cm-tooltip-autocomplete .cm-completionLabel").filter(has_text=re.compile(f"^{param}$"))
     expect(target).to_be_visible()
-    page.keyboard.press("Escape")
-    page.keyboard.press("ArrowRight")
-    page.keyboard.press("ArrowLeft")
-    expect(target).to_be_visible()
+
+
+def test_typing_goes_on_behind_a_new_error_mark_and_a_bracket_takes_no_function(page):
+    register(page, "typing_order")
+    create_doc(page, "Typing")
+    type_source(page, "#let f(a) = a\n")
+    line = page.locator("#cm .cm-line").last
+    mark = line.locator(".cm-lintRange .cm-errMark")
+    page.keyboard.type("#")
+    expect(mark).to_have_attribute("data-err", re.compile("expected expression"))
+    for word in ("t", "te", "tex"):  # each letter gets a new error mark, and Chrome lost the caret with it
+        page.keyboard.type(word[-1])
+        expect(mark).to_have_attribute("data-err", re.compile(f"unknown variable: {word} "))
+    expect(line).to_have_text("#tex")
+
+    type_source(page, "#let f(a) = a\n#grid(columns: ")
+    page.keyboard.press("Control+Space")
+    expect(page.locator(".cm-tooltip-autocomplete li[aria-selected] .cm-completionLabel")).to_have_text("f")
+    page.keyboard.type("(1fr")
+    expect(line).to_contain_text("#grid(columns: (1fr")
+
+
+def test_a_document_that_never_compiled_reports_no_error_per_letter(page):
+    register(page, "no_error_toasts")
+    page.request.post("/api/docs/create", data={"title": "Broken", "content": "See @missing.\n\n"})
+    page.goto("/")
+    page.locator(".wDocTile", has_text="Broken").click()
+    wait_doc_sync(page)
+    preview = page.locator("#preview .empty")
+    expect(preview).to_contain_text("<missing>", timeout=60_000)
+    page.locator("#cm .cm-content").click()
+    page.keyboard.press("Control+End")
+    page.keyboard.type("#f")
+    expect(preview).to_contain_text("unknown variable: f")
+    page.keyboard.type("i")
+    expect(preview).to_contain_text("unknown variable: fi")
+    expect(page.locator("#eBadge")).to_have_text("1 error")
+    expect(page.locator("#toast > *")).to_have_count(0)
 
 
 def test_error_tip_after_pause_on_unknown_call(page):

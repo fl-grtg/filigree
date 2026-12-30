@@ -38,6 +38,18 @@ test('positional gaps stay quiet in math and incomplete calls, but named options
   }
 })
 
+test('moving the caret opens the list only where a value is missing', async () => {
+  for (const [source, opens] of [['#text(size: |)', 1], ['#text(size: 1pt, |)', 0], ['#text(|)', 0], ['#text(size: 1|pt)', 0]]) {
+    const c = completionContext([]), { state, pos } = editor(source.replace('|', ''), source.indexOf('|'))
+    const at = state.update({ selection: { anchor: pos } }).state
+    let opened = 0
+    Object.assign(c, { queueMicrotask, startCompletion: () => opened++, completionGap: null })
+    c.completeArgument({ state: at, view: { hasFocus: true, state: at }, docChanged: false, transactions: [{ isUserEvent: e => e === 'select' }] })
+    await null
+    assert.equal(opened, opens, source)
+  }
+})
+
 test('paths rank relevant files before the limit, replace the suffix, and ignore raw text', () => {
   const c = completionContext([])
   c.fileRefs = () => [...Array.from({ length: 60 }, (_, i) => `plot-${i}.typ`), 'plots/plot.svg', 'plots/plot.svg']
@@ -204,10 +216,32 @@ test('the list stays closed after a closed group and in plain text', () => {
   for (const [source, quiet] of [
     ['#lorem(50)|', true], ['#text(red)[abc]|', true], ['#emph[some te|]', true], ['some te|', true],
     ['#rect(wid|)', false], ['#emph[#te|]', false], ['#{ let y = tru| }', false], ['$x + be|$', false], ['see @int|', false],
+    ['$ frac(a, b) |$', true], ['#grid(\n  |', true], ['#rect(width: |)', false], ['#include |', false],
   ]) {
     const { state, pos } = editor(source.replace('|', ''), source.indexOf('|'))
     assert.equal(c.completionQuiet(state, pos), quiet, source)
   }
+})
+
+test('the bundled suggestions open by themselves only with something to choose', () => {
+  const c = vm.createContext({ CMV })
+  vm.runInContext(keysSource, c)
+  const support = CMV.typst_lezer(), [builtin] = CMV.EditorState.create({ extensions: support.language }).languageDataAt('autocomplete', 0)
+  const offer = (source, explicit = false) => {
+    const { state, pos } = editor(source.replace('|', ''), source.indexOf('|')), line = state.doc.lineAt(pos)
+    const matchBefore = re => { const m = line.text.slice(0, pos - line.from).match(new RegExp(`(?:${re.source})$`, re.flags)); return m && { from: pos - m[0].length, to: pos, text: m[0] } }
+    const ctx = { state, pos, explicit, matchBefore, addEventListener() {} }
+    return c.completionFit(ctx, builtin(ctx))?.options || null
+  }
+  for (const source of ['#calc.max(|)', '#lorem(|)', '#image("|")', '#let f(a) = a\n#lorem(|)']) assert.equal(offer(source), null, source)
+  assert.ok(offer('#calc.max(|)', true).length > 100)
+  assert.ok(offer('#ref(|)').some(o => o.label === 'supplement'))
+  assert.ok(offer('#align(|)').some(o => o.label === 'center'))
+  assert.ok(offer('#text(weight: "|")').every(o => o.label.startsWith('"')))
+  const many = Array.from({ length: 120 }, (_, i) => `#let v${i} = red`).join('\n')
+  assert.ok(offer(many + '\n#rect(fill: |)').some(o => o.label === 'black')) // own names do not make it "the whole library"
+  const own = offer('#let f(a) = a\n#grid(columns: |)').find(o => o.label === 'f')
+  assert.equal(own.commitCharacters, undefined) // "(" starts an array, it does not take the function
 })
 
 test('Enter takes an entry only when it is clearly wanted', () => {
