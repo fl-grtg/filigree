@@ -140,41 +140,45 @@ def test_git_token_belongs_to_its_server(page):
     assert page.request.get("/api/me").json()["git_host"] == "git.example.org:8443"
 
 
-def test_password_change_can_revoke_the_api_keys(page):
+def test_password_change_asks_about_the_api_keys(page):
     register(page, "pw_keys")
-    pop = open_settings(page)
-    expect(pop.get_by_text("No keys yet", exact=True)).to_be_attached()
-    expect(pop.locator(".pwRevoke")).to_be_hidden()  # nothing to revoke
-    page.keyboard.press("Escape")
-    expect(pop).to_be_hidden()
-    assert page.request.post("/api/keys", data={"name": "bot"}).ok
-    open_settings(page)
+    pop, dialog = open_settings(page), page.locator("#mCard")
     pop.locator('.setNavItem[data-category="account"]').click()
-    old, new, revoke = (pop.locator(f'[data-setting-field="{f}"]') for f in ("passwordCurrentPassword", "newPassword", "pwRevokeKeys"))
-    change = pop.locator(".accountForm:has(.pwRevoke) > button")
+    old, new = (pop.locator(f'[data-setting-field="{f}"]') for f in ("passwordCurrentPassword", "newPassword"))
+    change = pop.get_by_role("button", name="Change password")
 
-    def submit(current, following):
+    def submit(current, following, answer=None):
         old.fill(current)
         new.click()
         new.fill(following)
         with page.expect_response(lambda r: r.url.endswith("/api/me/password")) as res:
             change.click()
+            if answer:
+                dialog.get_by_role("button", name=answer).click()
         assert res.value.ok
         expect(old).to_have_value("")
+        expect(change).to_be_enabled()
 
     def keys():
         return page.request.get("/api/keys").json()["keys"]
 
-    expect(revoke).not_to_be_checked()
-    submit("pass1234pass", "pass12345")
+    submit("pass1234pass", "pass12341")  # no keys, no question
+    assert page.request.post("/api/keys", data={"name": "bot"}).ok
+    page.keyboard.press("Escape")
+    expect(pop).to_be_hidden()
+    open_settings(page)
+    expect(pop.locator(".keyRevokeBtn")).to_be_attached()
+    submit("pass12341", "pass12342", "Keep keys")
     assert len(keys()) == 1
-    revoke.check()
-    page.evaluate("window.setLang('de')")
-    expect(revoke).to_be_checked()  # a re-render must not undo the choice
-    submit("pass12345", "pass123456")
+    old.fill("pass12342")
+    new.click()
+    new.fill("pass12343")
+    change.click()
+    dialog.get_by_role("button", name="Cancel").click()
+    expect(change).to_be_enabled()
+    expect(new).to_have_value("pass12343")  # nothing changed, nothing lost
+    submit("pass12342", "pass12343", "Revoke all")
     assert keys() == []
-    expect(revoke).not_to_be_checked()
-    expect(pop.locator(".pwRevoke")).to_be_hidden()
 
 
 @pytest.mark.parametrize("field", ["email", "token"])

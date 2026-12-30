@@ -891,22 +891,28 @@ function renderSettings() {
     const oldPasswordField = el('label', 'accountField'); oldPasswordField.append(el('span', null, t('settings.confirmCurrentPassword')), po)
     const newPasswordField = el('label', 'accountField'); newPasswordField.append(el('span', null, t('settings.newPw')), pn)
     const pok = el('button', null, t('settings.changePassword')); pok.type = 'button'
-    const revoke = el('label', 'pwRevoke'), rk = el('input'); rk.type = 'checkbox'
-    revoke.hidden = !apiKeys?.length // nothing to revoke
-    keepField(rk, 'pwRevokeKeys'); rk.checked = rk.value === '1'; rk.onchange = () => { rk.value = rk.checked ? '1' : '' }
-    revoke.append(rk, el('span', null, t('settings.pwRevokeKeys')))
-    pok.onclick = () => { if (pok.disabled) return; if (!po.value || !pn.value) { settingsError(t('settings.needOldNew')); return } const revokeKeys = rk.checked; pok.disabled = true; api('POST', '/api/me/password', { old: po.value, new: pn.value, revoke_keys: revokeKeys })
-      .then(() => {
-        for (const field of [pn, po, rk]) {
+    pok.onclick = async () => {
+      if (pok.disabled) return
+      if (!po.value || !pn.value) { settingsError(t('settings.needOldNew')); return }
+      pok.disabled = true
+      try {
+        const body = { old: po.value, new: pn.value }
+        if ((apiKeys || (await api('GET', '/api/keys')).keys).length) {
+          const pick = await ask(t('settings.pwKeysAsk'), { noInput: true, ok: t('settings.pwKeysKeep'), alt: t('settings.pwKeysRevoke') })
+          if (!pick) return
+          body.revoke_keys = pick === 'alt'
+        }
+        await api('POST', '/api/me/password', body)
+        for (const field of [pn, po]) {
           const current = p.querySelector(`[data-setting-field="${field.dataset.settingField}"]`)
-          if (current?.value === field.value) { current.value = ''; current.checked = false }
+          if (current?.value === field.value) current.value = ''
         }
         toast(t('settings.pwChanged'))
-        if (revokeKeys) { apiKeys = null; loadKeys() }
+        if (body.revoke_keys) { apiKeys = null; loadKeys() }
         sessList = null; loadSess() // password changes rotate the current session and revoke the others
-      })
-      .catch(e => settingsError(e.message)).finally(() => pok.disabled = false) }
-    pr.append(newPasswordField, oldPasswordField, revoke, pok); put('account', grp(t('settings.pwGroup'), sec(pr)))
+      } catch (e) { settingsError(e.message) } finally { pok.disabled = false }
+    }
+    pr.append(newPasswordField, oldPasswordField, pok); put('account', grp(t('settings.pwGroup'), sec(pr)))
   }
   const bk = el('div', 'row')
   const bb = el('button', 'btnSecondary', t('settings.backupBtn'))

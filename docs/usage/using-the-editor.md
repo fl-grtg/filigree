@@ -211,7 +211,7 @@ It is not printed. With these packages, the animation steps of a slide count as 
 
 Under **Settings > Appearance > Language**, choose Deutsch, English, Español, Français, Italiano, Nederlands or Polski. The editor starts in your browser language if supported, otherwise in English. Changes take effect immediately and are remembered in this browser. The spell-check language is a separate account setting that uses your browser's dictionaries. For grammar and commas, install the browser extension [LanguageTool](https://languagetool.org/). It works in the editor; by default it sends the text to the servers of LanguageTool. With the spell check set to **Off** the extension stays off too.
 
-In the settings you can change your password (if you forgot it, your administrator can set a new one, see [Installation](../self-hosting/installation.md#forgotten-passwords)), upload an avatar, manage API keys for agents (see [Agents and MCP](agents-and-mcp.md)) and adjust editor preferences such as the spell-check language. A new password signs out your other devices. API keys keep working unless you turn on **Also revoke all API keys**.
+In the settings you can change your password (if you forgot it, your administrator can set a new one, see [Installation](../self-hosting/installation.md#forgotten-passwords)), upload an avatar, manage API keys for agents (see [Agents and MCP](agents-and-mcp.md)) and adjust editor preferences such as the spell-check language. A new password signs out your other devices. If you have API keys, the editor asks whether to revoke them too.
 
 ## Limits
 
