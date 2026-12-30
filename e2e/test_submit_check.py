@@ -25,6 +25,7 @@ def _project(page, user, main=MAIN, bib=BIB):
     page.goto("/")
     page.locator(".wDocTile", has_text="Report").click()
     wait_doc_sync(page)
+    return pid
 
 
 def _caret_in(page, text):
@@ -58,7 +59,7 @@ def test_list_stays_open_while_the_problems_are_fixed(page):
     _caret_in(page, "@lost")
     put_source(page, MAIN.replace("@lost", "@two"))
     page.locator("#checkPop").get_by_role("button", name="Check again").click()
-    expect(page.locator("#checkPop .histEmpty")).to_contain_text("Ready to submit")
+    expect(page.locator("#checkPop .histEmpty")).to_contain_text("Nothing left to do")
     expect(page.locator("#checkPop .checkNote")).to_have_text("The PDF/A export works.")
     page.locator("#cm .cm-content").click()  # nothing left to work through: it closes like any menu
     expect(page.locator("#checkPop")).to_be_hidden()
@@ -105,20 +106,20 @@ def test_sources_are_completed_and_rows_ignored(browser, cite_url):
         row("Leftover").hover()
         row("Leftover").get_by_role("button", name="Ignore").click()
         done = page.locator("#checkPop .histEmpty")
-        expect(done).to_contain_text("Ready to submit")
+        expect(done).to_contain_text("Nothing left to do")
         checks = []
         page.on("request", lambda r: checks.append(r.url) if r.url.endswith("/submit-check") else None)
         page.locator("#checkPop").get_by_role("button", name="Close").click()
         page.click("#exportBtn")
         page.get_by_role("menuitem", name="Check before submitting").click()
-        expect(done).to_contain_text("Ready to submit")
+        expect(done).to_contain_text("Nothing left to do")
         assert not checks  # nothing changed, so opening it again shows the last result
         held = []
         page.route("**/api/cite/check", lambda route: held.append(route))  # the check goes on while the row comes back
         with page.expect_response(lambda r: r.url.endswith("/submit-check")):
             page.locator("#checkPop").get_by_role("button", name="Check again").click()
         page.locator("#checkPop").get_by_role("button", name="Show 1 ignored").click()
-        expect(done).to_contain_text("Ready to submit")  # stays above the ignored rows
+        expect(done).to_contain_text("Nothing left to do")  # stays above the ignored rows
         row("Leftover").hover()
         row("Leftover").get_by_role("button", name="Show again").click()
         expect(page.locator("#checkPop .inDay")).to_have_text(["Worth a look · 1"])
@@ -127,3 +128,32 @@ def test_sources_are_completed_and_rows_ignored(browser, cite_url):
             route.continue_()
         expect(page.locator("#checkPop[aria-busy=false]")).to_be_visible()
         expect(page.locator("#checkPop .inDay")).to_have_text(["Worth a look · 1"])  # not undone by the older answer
+
+
+def test_an_old_offer_keeps_what_was_written_since_and_reopening_waits(browser, cite_url):
+    with browser.new_context(base_url=cite_url, locale="en-US") as context:
+        page = context.new_page()
+        bib = "@article{one, author={LeCun, Yann}, title={Deep learning}, year={2015}, doi={10.1038/nature14539}}"
+        pid = _project(page, "e2e_check_races", '@one\n#bibliography("refs.bib")', bib)
+
+        held = []
+        page.route("**/submit-check", lambda route: held.append(route))
+        with page.expect_request("**/submit-check"):
+            page.evaluate("openSubmitCheck()")
+        page.keyboard.press("Escape")
+        expect(page.locator("#checkPop")).to_be_hidden()
+        page.evaluate("openSubmitCheck()")  # the first check still runs: its result is shown
+        expect(page.locator("#checkPop .spin")).to_be_visible()
+        held[0].continue_()
+        row = page.locator("#checkPop .inItem", has_text="lacks: Journal")
+        expect(row).to_be_visible()
+        assert len(held) == 1
+        page.unroute("**/submit-check")
+
+        # Somebody else fills the gap while the list still offers to do it.
+        mine = {"path": "refs.bib", "key": "one", "names": ["journaltitle"], "value": "My own journal"}
+        assert page.request.put(f"/api/projects/{pid}/source-pdfs/fields", data=mine).ok
+        row.get_by_role("button", name="Fill in").click()
+        expect(page.locator("#checkPop .histEmpty")).to_contain_text("Nothing left to do")
+        saved = file_text(page.request, pid, "refs.bib")
+        assert "My own journal" in saved and "Nature" not in saved

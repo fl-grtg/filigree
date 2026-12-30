@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 
 from backend import config, db, deps
 from backend.constants import EXPORT_MAX, UPLOAD_MAX
-from backend.services.locks import _export_lock
+from backend.services.locks import _export_lock, _named_lock
 
 log = logging.getLogger("typst.main")
 
@@ -178,16 +178,16 @@ def _project_of(doc_id: str) -> str:
 @router.post("/api/docs/{doc_id}/submit-check")
 def submit_check_doc(doc_id: str, req: Request, user: str = Depends(deps.me)) -> dict:
     """"Check before submitting": what the compiler says (services/submit_check.py), and the texts it read, so that the
-    browser looks at the same state. Read-only, for every role; shares the rate limit and the lock of the export."""
+    browser looks at the same state. Read-only, for every role; shares the rate limit of the export, one check per user at a time."""
     from backend import render
     from backend.services import project_files, submit_check
 
     deps.limited(req, "export_doc", user)
     deps.check_doc_id(doc_id)
     deps.need_access(user, doc_id)
-    lock = _export_lock(user)
+    lock = _named_lock(f"check:{user}")
     if not lock.acquire(blocking=False):
-        raise HTTPException(429, "Export already running")
+        raise HTTPException(429, "Check already running")
     try:
         main_text, files, _ = render._collect_export_source(doc_id, user)
         entry = render._entry(files)

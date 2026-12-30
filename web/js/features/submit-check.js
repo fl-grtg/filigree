@@ -135,13 +135,21 @@ function checkSources(printed, facts) { // printed: [{ file, e }] of the entries
     const own = checkValue(e, 'year'), year = own && /\d{4}/.exec(own.value)?.[0]
     if (year && found?.years.length && !other && /^(article|inproceedings)$/.test(type) && !found.years.includes(year)) {
       const date = theirs && checkValue(theirs, 'year')?.value || found.years[0]
-      add('look', 'year', { is: year, year: date.slice(0, 4), fix: { path: file.path, key: e.key, name: date.slice(0, 4), fields: [{ names: [own.name], value: own.name.toLowerCase() === 'year' ? date.slice(0, 4) : date }] } })
+      add('look', 'year', { is: year, year: date.slice(0, 4), fix: { path: file.path, key: e.key, was: own.value, name: date.slice(0, 4), fields: [{ names: [own.name], value: own.name.toLowerCase() === 'year' ? date.slice(0, 4) : date }] } })
     }
     if (found?.published_doi && !other) add('info', 'published', { doi: found.published_doi })
     const work = citeEntriesOf(file.text.slice(e.from, e.to), file.path)[0], twin = work && works.find(w => citeSameEntry(w, work))
     if (twin) add('look', 'twin', { a: twin.key, b: e.key })
     else if (work) works.push(work)
   }
+  return out
+}
+function checkFontPlaces(text, font) { // the strings that name this font, not the same words in a sentence
+  const out = []
+  typstParser.parse(text).iterate({ enter({ node }) {
+    if (node.name !== 'Str' || text.slice(node.from, node.to) !== `"${font}"`) return
+    for (let p = node.parent; p; p = p.parent) if (p.name === 'Named' && text.slice(p.firstChild.from, p.firstChild.to) === 'font') { out.push({ from: node.from, to: node.to }); break }
+  } })
   return out
 }
 const CHECK_FIXED = /^(?:error|reference|file|comment|proposal)$/ // these end by being solved, nobody can wish them away
@@ -233,6 +241,7 @@ function checkFind(hit, now) { // where the place is by now, -1 when it is gone:
 // --- The list. It stays open while the user fixes one row after the other, like the inbox and the comments. ---
 let checkState = null // { doc, rows, notes, ignored, failed, complete } of the last check
 let checkBusy = 0, checkSeq = 0, checkAt = '' // checkAt: the row opened last
+let checkDoc = '', checkPost = null // the document being checked, and the request: the server does one at a time
 const checkMore = new Set() // kinds shown in full
 const checkPicks = new Map() // rows ignored or brought back while a check runs: its answer may be older
 window.checkAvailable = () => !!docId && !tplName && !openedTrashed && !window.changeSession && !window.suggestionDraft
@@ -241,7 +250,7 @@ window.openSubmitCheck = () => {
   const p = $('checkPop')
   if (p.style.display === 'none') showPop('checkPop')
   pinPop('checkPop')
-  if (checkState?.seen && checkState.seen === checkSeen() && Date.now() - checkState.at < CHECK_FRESH) renderSubmitCheck()
+  if (checkBusy && checkDoc === docId || checkState?.seen && checkState.seen === checkSeen() && Date.now() - checkState.at < CHECK_FRESH) renderSubmitCheck()
   else runSubmitCheck()
 }
 const CHECK_FRESH = 300000 // ms. Opened again without a change in between, the list is still true; comments of others may be newer, so not for ever
@@ -315,8 +324,12 @@ async function runSubmitCheck() {
   if (!window.checkAvailable()) return hidePops() // a proposal was opened meanwhile: the check knows the accepted text only
   const doc = docId, seq = ++checkSeq, current = () => seq === checkSeq && doc === docId
   if (checkState?.doc !== doc) { checkState = null; checkAt = ''; checkMore.clear() }
-  checkBusy = seq; checkPicks.clear(); renderSubmitCheck()
+  checkBusy = seq; checkDoc = doc; checkPicks.clear(); renderSubmitCheck()
   const compare = dois => api('POST', '/api/cite/check', { dois }).catch(() => null)
+  const post = async () => {
+    await checkPost?.catch(() => {})
+    return current() ? checkPost = api('POST', `/api/docs/${doc}/submit-check`) : null
+  }
   let state
   try {
     if (!await flushTab()) throw new Error(t('downloads.saveBeforeExport'))
@@ -325,8 +338,8 @@ async function runSubmitCheck() {
     if (!synced) throw new Error(t('check.unsynced'))
     const early = checkDois(mainText(), lastFiles.map(f => ({ path: f.path, text: cachedText(f.path) || '' }))), compared = early.length ? compare(early) : null // while the server compiles
     const seen = checkSeen()
-    let result = await api('POST', `/api/docs/${doc}/submit-check`)
-    if (current() && result.text.replace(/\r\n?/g, '\n') !== mainText().replace(/\r\n?/g, '\n')) result = await api('POST', `/api/docs/${doc}/submit-check`) // typed a moment ago: the server has it by now
+    let result = await post()
+    if (current() && result.text.replace(/\r\n?/g, '\n') !== mainText().replace(/\r\n?/g, '\n')) result = await post() // typed a moment ago: the server has it by now
     if (!current()) return
     if (result.failed) result.errors = checkOwnErrors().map(d => ({ ...d, file: d.file || (d.line ? result.entry : '') }))
     const talk = await checkOpenTalk(new Set(result.files))
@@ -367,14 +380,14 @@ function checkFix(row) { // { label, run } when one click solves it
   const { fix, hit } = row
   if (fix) return srcLocked(fix) ? null : { label: fix.name ? t('editor.fixReplace', { name: fix.name }) : t('check.fill'), run: async () => {
     if (!await flushTab()) throw new Error(t('nav.stale'))
-    for (const f of fix.fields) await api('PUT', srcUrl('fields'), { path: fix.path, key: fix.key, ...f })
+    try { for (const f of fix.fields) await api('PUT', srcUrl('fields'), { path: fix.path, key: fix.key, was: fix.was || '', ...f }) }
+    catch (e) { if (e.detail?.code !== 'field_changed') throw e; toast(t('check.kept')) } // written by hand meanwhile: that stays, and the list is checked again
     filesDirty = true; queueRender(); queueSources(0)
   } }
-  const font = row.kind === 'font' && hit?.quoted && typstClosest(row.name, availableFonts().map(f => f.family), 3)
+  const font = row.kind === 'font' && hit?.quoted && typstClosest(row.name, availableFonts().map(f => f.family))
   return font ? { label: t('editor.fixReplace', { name: font }), run: async () => {
     if (!await switchTab(hit.file.path) || !hit.file.path && !await waitForDocumentText()) return
-    const changes = [], old = `"${hit.quoted}"`, now = getT()
-    for (let i = now.indexOf(old); i >= 0; i = now.indexOf(old, i + old.length)) changes.push({ from: i, to: i + old.length, insert: `"${font}"` })
+    const changes = checkFontPlaces(getT(), hit.quoted).map(at => ({ ...at, insert: `"${font}"` }))
     if (!changes.length) return toast(t('check.gone'))
     cm.dispatch({ changes, userEvent: 'input' })
   } } : null
@@ -409,7 +422,7 @@ function renderSubmitCheck() {
   if (left.length || (all && ignored.length)) pinPop('checkPop'); else delete p.dataset.pinned // nothing to work through any more: a click elsewhere closes it
   if (!left.length) {
     const ok = navGlyph(ICO_CHECK)
-    say('histEmpty', ok, el('b', null, t(state.complete ? 'check.ready' : 'check.clean')), el('span', null, t(ignored.length ? 'check.restIgnored' : state.complete ? 'check.cleanAll' : 'check.cleanText')))
+    say('histEmpty', ok, el('b', null, t('check.clean')), el('span', null, ignored.length ? t(ignored.length === 1 ? 'check.restOne' : 'check.restMany', { n: ignored.length }) : t(state.complete ? 'check.cleanAll' : 'check.cleanText')))
   }
   if (left.length || (all && ignored.length)) {
     const list = el('div', 'checkList')

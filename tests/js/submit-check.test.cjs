@@ -146,6 +146,11 @@ test('one work under two keys, only when both are printed', async () => {
   assert.deepEqual(only(bibOf(c, text, {}, '@a'), 'twin'), [])
 })
 
+test('a font is replaced where it is set, not where a sentence quotes it', async () => {
+  const c = await context(), text = '#set text(font: "Foo")\nThe typo "Foo" and #emph("Foo") stay. #text(font: ("Foo", "Bar"))[x]\n// font: "Foo"\n`font: "Foo"`'
+  assert.deepEqual(Array.from(c.checkFontPlaces(text, 'Foo'), p => p.from), [16, text.indexOf('("Foo", ') + 1])
+})
+
 test('an ignored row is known again after edits elsewhere, and problems cannot be ignored', async () => {
   const c = await context()
   const keys = text => Array.from(c.checkFindings(result(text)), r => c.checkKey(r))

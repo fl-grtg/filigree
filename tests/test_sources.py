@@ -156,6 +156,11 @@ def test_a_field_changes_in_one_bib_file(c):
     assert text.startswith("@book{a,") and "date = {2002}" in text and "Box = {{B} \\& 7}" in text and "title = {One}" in text
     assert put(names=["Box"], value="") == 200
     assert "Box" not in c.get(bib).text
+    # A fix offered a while ago must not replace what somebody wrote since; year and date are one thing.
+    assert put(names=["title"], value="Two", was="") == put(names=["year"], value="1999", was="") == put(names=["date"], value="1999", was="2001") == 409
+    assert put(names=["date"], value="2003", was="{2002}") == put(names=["publisher"], value="P", was="") == 200
+    text = c.get(bib).text
+    assert "title = {One}" in text and "date = {2003}" in text and "publisher = {P}" in text and "1999" not in text
     assert [put(names=["note"], value=v) for v in ("a}", "{a", "a\\")] == [400] * 3
     assert put(names=["no te"], value="a") in (400, 422) and put() == 422 and put(key="b", type="book") == 404
     login(c, "rev4e")

@@ -200,8 +200,9 @@ async def rename(project_id: str, user: str, path: str, key: str, name: str) -> 
     projects.notify(project_id)
 
 
-async def change(project_id: str, user: str, path: str, key: str, names: list[str], value: str, kind: str) -> None:
-    """Set a field of the entry `key` of the .bib file `path`, or its type (kind). names: what the field may be called; the entry's own word for it stays."""
+async def change(project_id: str, user: str, path: str, key: str, names: list[str], value: str, kind: str, was: str | None = None) -> None:
+    """Set a field of the entry `key` of the .bib file `path`, or its type (kind). names: what the field may be called; the entry's own word for it stays.
+    was: what the field says as far as the caller knows; 409 if somebody has changed it since."""
     if names and (len(value) != len(value.strip()) or "\n" in value or zotero_bib.unbalanced(value)):
         raise HTTPException(400, "This is not a BibTeX value")
 
@@ -216,6 +217,12 @@ async def change(project_id: str, user: str, path: str, key: str, names: list[st
     def changed(text: str) -> str:
         entry = next((e for e in zotero_bib.parse(text, allow_macros=True) if e["key"] == key), None)
         name = next((n for n in names if entry and n.lower() in entry["fields"]), names[0] if names else "")
+        if entry and names and was is not None:
+            same = {n.lower() for n in names}
+            same |= {"year", "date"} if same & {"year", "date"} else set()
+            plain = [re.sub(r"[{}\s]", "", str(entry["fields"].get(n, ""))) for n in sorted(same)]
+            if next((v for v in plain if v), "") != re.sub(r"[{}\s]", "", was):
+                raise HTTPException(409, {"code": "field_changed", "message": "This field has changed"})
         new = zotero_bib.set_type(text, key, kind) if kind else zotero_bib.set_field(text, key, name, value, raw=True)
         if entry is None or new is None:
             raise HTTPException(404, "Entry not found")

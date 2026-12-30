@@ -131,3 +131,16 @@ def test_ignored_rows_belong_to_the_document_and_its_authors(c, monkeypatch):
     assert c.post(f"/api/docs/{other}/submit-check").json()["ignored"] == []
     assert c.put(url + "/ignored", json={"item": "note||TODO", "on": False}).status_code == 200
     assert c.post(url).json()["ignored"] == []
+
+
+def test_an_export_and_a_check_do_not_wait_for_each_other(c, monkeypatch):
+    from backend.services import locks
+
+    register_user(c, "alice")
+    did = make_doc(c, "Report", content="= Hi")
+    monkeypatch.setattr(submit_check, "run", lambda *a: {"errors": [], "warnings": [], "pdfa": [], "pictures": []})
+    with locks._export_lock("alice"):
+        assert c.post(f"/api/docs/{did}/submit-check").status_code == 200
+    with locks._named_lock("check:alice"):
+        assert c.post(f"/api/docs/{did}/submit-check").status_code == 429
+        assert c.post(f"/api/docs/{did}/export", params={"format": "zip"}).status_code == 200

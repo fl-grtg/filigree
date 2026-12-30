@@ -38,6 +38,7 @@ class Change(BaseModel):  # one field of an entry (names: its possible names), o
     names: list[Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")]] = Field([], max_length=5)
     value: str = Field("", max_length=100_000)
     type: str = Field("", pattern=r"^[A-Za-z]{0,40}$")
+    was: str | None = Field(None, max_length=100_000)  # change it only if the field still says this ("" = empty)
 
 
 class NewKey(BaseModel):
@@ -154,7 +155,7 @@ async def change(project_id: str, b: Change, req: Request, user: str = Depends(d
     deps.limited(req, "files")
     if bool(b.names) == bool(b.type):
         raise HTTPException(422, "names or type is needed")
-    await sources.change(project_id, user, b.path, b.key, b.names, b.value, b.type)
+    await sources.change(project_id, user, b.path, b.key, b.names, b.value, b.type, b.was)
     return {"ok": True}
 
 

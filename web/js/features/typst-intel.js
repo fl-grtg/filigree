@@ -495,7 +495,7 @@ function typstQuickFixes(doc, diag, from, to) { // return [{ name, apply(view) }
   // 4. "unknown font family: Foo" -> closest available font
   const unkFont = msg.match(/unknown font family:\s*([^\n]+)/i)
   if (unkFont && typeof availableFonts === 'function' && to > from) {
-    const closest = typstClosest(unkFont[1].trim(), availableFonts().map(f => f.family), 3)
+    const closest = typstClosest(unkFont[1].trim(), availableFonts().map(f => f.family))
     if (closest) {
       const span = doc.sliceString(from, to)
       const quoted = /^["']/.test(span) ? `"${closest}"` : closest
