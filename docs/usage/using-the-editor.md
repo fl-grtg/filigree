@@ -184,7 +184,7 @@ The play button at the preview starts the presentation: one page at a time, in f
 - **All slides** (O or G) is an overview to jump to a slide.
 - **Laser pointer** (L) and **pen** (P): hold L, or press on the slide, to point only that long. U undoes a stroke, E clears the slide. Drawings belong to their slide, stay until you close or reload the tab and never go into the document.
 - **Black screen** (B) or white (W): the same key or the next slide ends it.
-- **Phone as remote**: scan the code on your phone and sign in with the same account. The phone shows your notes, the next slide and the timer, with large buttons to go on and back. The link itself gives access to nothing: only the account that presents can see and control the presentation, and only while it can read the document.
+- **Phone as remote**: scan the code on your phone and sign in with the same account. The phone shows your notes, the next slide and the timer, with large buttons to go on and back. The link itself gives access to nothing: only the account that presents can see and control the presentation, and only while it can read the document. If you end the presentation and start it again in the same tab, the phone goes on by itself. It also tells you when your computer stops responding.
 
 When the document changes during the talk, the page stays. In the presenter view, Esc ends the talk only when pressed twice. Start again within a minute and slide and timer go on where they stopped.
 

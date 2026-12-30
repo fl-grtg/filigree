@@ -286,7 +286,7 @@ async function deckAsk() { // slide marks and notes of the document as it is on 
     const hint = document.createElement('button'); hint.id = 'presentHint'; hint.type = 'button'; hint.textContent = t('presentation.audienceHint')
     hint.onclick = () => full(hint.ownerDocument)
     $('rightCol').append(stage.box, cover, hint)
-    buildBar(); show(idx); readDeck(); stayAwake(true)
+    buildBar(); show(idx); readDeck(); stayAwake(true); remoteResume()
     const fsEl = document.fullscreenElement || document.webkitFullscreenElement
     const reqFs = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen
     if (!fsEl && reqFs) {

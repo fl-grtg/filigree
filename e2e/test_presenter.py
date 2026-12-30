@@ -363,3 +363,38 @@ def test_remote_works_again_after_the_connection_broke(page):
         page.unroute("**/api/events")
     assert page.request.post("/api/talk/command", data={"id": talk, "command": "next"}).ok
     page.wait_for_function(SHOWN, arg=2)
+
+
+def test_phone_goes_on_after_a_restart_and_says_what_is_wrong(page, browser, base_url):
+    _deck(page, "e2e_talk12", DECK.replace("Greet *everyone*", "Greet everyone in the room. " * 20))
+    page.locator("#presentRemote").focus()
+    page.keyboard.press("Enter")
+    with browser.new_context(base_url=base_url, storage_state=page.context.storage_state(), viewport={"width": 844, "height": 390}, has_touch=True, is_mobile=True) as ctx:
+        phone = ctx.new_page()
+        phone.goto("/?remote")
+        notes, wait, place = phone.locator("#remote .rpNotes"), phone.locator("#remote .rpWait"), phone.locator("#remote .rpPlace")
+        expect(notes).to_contain_text("Greet everyone")
+        expect(phone.locator("#remote .rpPic")).to_be_visible()
+        side, foot = notes.bounding_box(), phone.locator("#remote .rpFoot").bounding_box()
+        assert side["height"] > 150 and side["y"] + side["height"] <= foot["y"] and foot["y"] + foot["height"] <= 390
+        expect(page.locator("#presentLink")).to_have_count(0)  # connected
+
+        page.evaluate("() => { Present.exit(); Present.isOn() && Present.exit() }")
+        expect(wait).to_contain_text("No presentation")
+        page.click("#presentBtn")
+        expect(place).to_contain_text("1 / 3")  # nobody opened the card again
+        phone.tap("#remoteNext")
+        page.wait_for_function(SHOWN, arg=2)
+        expect(place).to_contain_text("Step 2")
+
+        page.route("**/api/talk", lambda route: route.abort())  # the computer is gone
+        phone.tap("#remoteNext")
+        expect(wait).to_contain_text("not responding")
+        page.unroute("**/api/talk")
+        expect(place).to_have_text("2 / 3")
+        expect(wait).to_be_empty()
+
+        ctx.set_offline(True)
+        phone.tap("#remoteNext")
+        expect(wait).to_contain_text("No connection")
+        expect(phone.locator("#toast .toast")).to_have_count(0)
