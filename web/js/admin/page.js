@@ -84,9 +84,9 @@ function ask({ title, body = [], ok, bad, ready = () => true, run }) {
   } }, body, err, h('div', { className: 'buttons' }, button(t('common.cancel'), () => $('ask').close()), go)))
   check()
 }
-function showLink(title, text, url) {
-  const box = h('input', { type: 'text', readOnly: true, value: url, 'aria-label': title, onfocus: () => box.select() })
-  const copy = button(t('admin.copy'), async () => {
+function showLink(title, text, url) { // one line, or several to pass on together
+  const lines = url.split('\n').length, box = h(lines > 1 ? 'textarea' : 'input', { readOnly: true, value: url, rows: lines > 1 ? lines : null, 'aria-label': title, onfocus: () => box.select() })
+  const copy = button(t(lines > 1 ? 'admin.copyAll' : 'admin.copy'), async () => {
     try { await navigator.clipboard.writeText(url) } catch (e) { box.select(); document.execCommand('copy') } // no clipboard API on plain http
     copy.textContent = t('admin.copied')
   })
@@ -193,10 +193,23 @@ const inviteState = i => i.used_at ? 'used' : new Date(i.expires_at) < new Date(
 function newInvite() {
   const note = h('input', { type: 'text', maxLength: 60, placeholder: t('admin.invitePh') })
   const days = h('select', {}, [1, 7, 30].map(n => h('option', { value: String(n), selected: n === 7 }, n === 1 ? t('admin.day') : t('admin.days', { n }))))
-  ask({ title: t('admin.invite'), body: [field(t('admin.inviteFor'), note), field(t('admin.valid'), days)], ok: t('admin.makeLink'),
+  const people = h('input', { type: 'number', min: 1, max: 200, value: 1, required: true })
+  ask({ title: t('admin.invite'), body: [field(t('admin.inviteFor'), note), field(t('admin.people'), people), field(t('admin.valid'), days)], ok: t('admin.makeLink'),
     run: async () => {
-      const r = await api('POST', '/api/admin/invites', { note: note.value, days: +days.value })
-      showLink(t('admin.inviteDone'), t('admin.inviteDoneT', { date: moment(r.expires) }), `${location.origin}/?invite=${r.token}`)
+      const r = await api('POST', '/api/admin/invites', { note: note.value, days: +days.value, people: +people.value })
+      showLink(t('admin.inviteDone'), t(+people.value > 1 ? 'admin.inviteDoneN' : 'admin.inviteDoneT', { date: moment(r.expires), n: people.value }), `${location.origin}/?invite=${r.token}`)
+      load()
+    } })
+}
+function newAccount() {
+  const name = h('input', { type: 'text', required: true, pattern: '[A-Za-z0-9_\\-]{2,20}', title: t('admin.nameRule'), autocomplete: 'off', spellcheck: false })
+  const draw = 'abcdefghjkmnpqrstuvwxyz23456789' // no letters that look alike
+  const word = Array.from({ length: 12 }, () => { let n; do n = crypto.getRandomValues(new Uint8Array(1))[0]; while (n >= 248); return draw[n % 31] }).join('')
+  const pw = h('input', { type: 'text', required: true, minLength: 8, maxLength: 200, value: word, autocomplete: 'off', spellcheck: false })
+  ask({ title: t('admin.create'), body: [field(t('shell.userPh'), name), field(t('shell.pwPh'), pw)], ok: t('admin.create'),
+    run: async () => {
+      await api('POST', '/api/admin/users', { username: name.value, password: pw.value }).catch(e => { throw e.status === 409 ? new Error(t('admin.nameTaken')) : e })
+      showLink(t('admin.createDone', { name: name.value }), t('admin.createDoneT'), `${location.origin}\n${t('shell.userPh')}: ${name.value}\n${t('shell.pwPh')}: ${pw.value}`)
       load()
     } })
 }
@@ -204,7 +217,8 @@ function inviteList() {
   if (!data.invites.length) return none('mail', t('admin.noInvites'))
   return h('ul', { className: 'adRows' }, data.invites.map(i => {
     const state = inviteState(i), live = state === 'open'
-    const text = state === 'used' ? t('admin.usedBy', { name: i.used_by }) : t(live ? 'admin.openTill' : 'admin.expired', { date: day(i.expires_at) })
+    const places = i.max_uses > 1 ? ` (${t('admin.of', { a: i.uses, b: i.max_uses })})` : ''
+    const text = (state !== 'used' ? t(live ? 'admin.openTill' : 'admin.expired', { date: day(i.expires_at) }) : places ? t('admin.used') : t('admin.usedBy', { name: i.used_by })) + places
     return h('li', {}, h('div', { className: 'main' }, h('b', {}, i.note || t('admin.noNote')), h('small', {}, t('admin.by', { name: i.created_by, date: day(i.created_at) }))),
       h('span', { className: 'state' }, text),
       button(t(live ? 'admin.revoke' : 'admin.remove'), async e => {
@@ -215,7 +229,7 @@ function inviteList() {
 }
 const LOG = {
   admin_on: 'admin.logAdminOn', admin_off: 'admin.logAdminOff', block: 'admin.logBlock', unblock: 'admin.logUnblock', sign_out: 'admin.logOut', reset_link: 'admin.logReset', reset_used: 'admin.logResetUsed',
-  invite: 'admin.logInvite', invite_off: 'admin.logInviteOff', delete: 'admin.logDelete', handover: 'admin.logHandover', rename: 'admin.logRename',
+  create: 'admin.logCreate', invite: 'admin.logInvite', joined: 'admin.logJoined', invite_off: 'admin.logInviteOff', delete: 'admin.logDelete', handover: 'admin.logHandover', rename: 'admin.logRename',
 }
 function logList() {
   if (!data.log.length) return none('log', t('admin.noLog'))
@@ -249,7 +263,7 @@ function paint() {
         h('div', { className: 'adMe' }, face(data.me, userOf(data.me)?.avatar), h('span', {}, data.me), h('button', { type: 'button', className: 'ibtn', id: 'theme', title: t('shell.railTheme'), 'aria-label': t('shell.railTheme'), onclick: flipTheme }, icon('theme'))))),
     h('main', { className: 'adMain' }, h('div', { className: 'adInner' },
       h('div', { className: 'adHead' }, h('div', {}, h('h1', {}, heads[view]), view === 'invites' && !data.can_invite && h('p', {}, t('admin.inviteOff'))),
-        h('div', { className: 'adTools' }, search, data.can_invite && (view === 'all' || view === 'invites') && h('button', { type: 'button', className: 'save primary', id: 'invite', onclick: newInvite }, icon('plus'), t('admin.invite')))), list)),
+        h('div', { className: 'adTools' }, search, data.password_login && view === 'all' && h('button', { type: 'button', className: 'btn', id: 'create', onclick: newAccount }, t('admin.create')), data.can_invite && (view === 'all' || view === 'invites') && h('button', { type: 'button', className: 'save primary', id: 'invite', onclick: newInvite }, icon('plus'), t('admin.invite')))), list)),
     u && info(u)))
   document.querySelector('.adMain').scrollTop = scroll
   const nav = document.querySelector('.adNav'), on = $('nav-' + view) // a phone shows them in one row that scrolls

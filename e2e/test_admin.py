@@ -67,14 +67,20 @@ def test_a_password_link_works_once(boss, other):
 def test_invite_block_and_delete_somebody(boss, other):
     boss.goto("/admin")
     boss.locator("#invite").click()
-    boss.locator("#ask input").fill("Cleo")
+    boss.locator("#ask input[type=text]").fill("Team Cleo")
+    boss.locator("#ask input[type=number]").fill("2")
     boss.locator("#ask .primary").click()
     link = boss.locator("#ask input[readonly]").input_value()
     other.goto(link)
+    expect(other.locator("#go")).to_have_text("Sign up")
+    expect(other.locator("#inv")).to_be_hidden()  # the link brought the code along
     other.fill("#u", "ad_cleo")
     other.fill("#p", "pass1234pass")
     other.click("#go")
     expect(other.locator("#app")).to_be_visible()
+    boss.goto("/admin")
+    boss.locator("#nav-invites").click()
+    expect(boss.get_by_role("listitem").filter(has_text="Team Cleo")).to_contain_text("(1 of 2)")
 
     _open(boss, "ad_cleo")
     boss.locator("#act-block").click()
@@ -92,6 +98,19 @@ def test_invite_block_and_delete_somebody(boss, other):
     boss.locator("#ask input").fill("ad_cleo")
     delete.click()
     expect(boss.locator("[data-user=ad_cleo]")).to_have_count(0)
+
+
+def test_create_an_account_and_pass_it_on(boss, other):
+    boss.goto("/admin")
+    boss.locator("#create").click()
+    name = boss.locator("#ask input").first
+    name.fill("AD_BEA")
+    boss.locator("#ask .primary").click()
+    expect(boss.get_by_role("alert")).to_have_text("This name is taken.")
+    name.fill("ad_mate")
+    boss.locator("#ask .primary").click()
+    given = boss.locator("#ask textarea").input_value()
+    login(other, "ad_mate", given.rsplit(": ", 1)[1])
 
 
 def test_other_people_are_turned_away(other):

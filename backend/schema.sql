@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS users (
     git_host TEXT NOT NULL DEFAULT '' -- the only server git_token is sent to (host or host:port)
 );
 
--- signup_invites: one link, one new account. Only the hash is stored.
+-- signup_invites: one link, max_uses new accounts. Only the hash is stored. used_at: when the last place was taken.
 CREATE TABLE IF NOT EXISTS signup_invites (
     id TEXT PRIMARY KEY,
     token_hash TEXT NOT NULL UNIQUE,
@@ -26,7 +26,9 @@ CREATE TABLE IF NOT EXISTS signup_invites (
     created_at TEXT NOT NULL,
     expires_at TEXT NOT NULL,
     used_by TEXT NOT NULL DEFAULT '',
-    used_at TEXT NOT NULL DEFAULT ''
+    used_at TEXT NOT NULL DEFAULT '',
+    max_uses INTEGER NOT NULL DEFAULT 1,
+    uses INTEGER NOT NULL DEFAULT 0
 );
 
 -- password_resets: one-time link to choose a new password, one per account.

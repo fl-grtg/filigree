@@ -29,9 +29,15 @@ class AdminDelete(BaseModel):
     confirm: str = Field(max_length=20)
 
 
+class AccountCreate(BaseModel):
+    username: str = Field(max_length=100)
+    password: str = Field(max_length=1000)
+
+
 class InviteCreate(BaseModel):
     note: str = Field(default="", max_length=60)
     days: int = Field(default=7, ge=1, le=30)
+    people: int = Field(default=1, ge=1, le=200)
 
 
 class PasswordReset(BaseModel):

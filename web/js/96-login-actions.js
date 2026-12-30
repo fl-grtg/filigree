@@ -50,7 +50,7 @@ function bindPwToggle(btn, input) { // the eye: show or hide the password
 bindPwToggle($('showPw'), $('p'))
 let linkSignup = false
 function paintRegFields() { // the join link itself admits the new account when the server says so (auth config)
-  const code = regMode && !(joinToken() && linkSignup)
+  const code = regMode && !(joinToken() && linkSignup) && !$('inv').dataset.link // an invitation link brought its code along
   $('inv').style.display = code ? '' : 'none'
   $('regHint').style.display = code ? '' : 'none'
 }
@@ -88,7 +88,10 @@ async function login(u, p) {
     }
   } finally { go.disabled = false; mode.disabled = false; go.textContent = regMode ? t('login.signUp') : t('login.signIn') }
 }
-$('login').onsubmit = e => { e.preventDefault(); login($('u').value, $('p').value).catch(err => $('err').textContent = /account is blocked/.test(err.message) ? t('login.blocked') : err.message) }
+$('login').onsubmit = e => { e.preventDefault(); login($('u').value, $('p').value).catch(err => {
+  $('err').textContent = /account is blocked/.test(err.message) ? t('login.blocked') : err.message
+  if (/invite/i.test(err.message)) { delete $('inv').dataset.link; paintRegFields() } // used up or expired: room for another code
+}) }
 $('out').onclick = () => api('POST', '/api/logout').then(() => { // a failed logout keeps the session: say so, never reload into it as if signed out
   sessionLeft = true
   try { clearTimeout(sideESTimer); sideES?.close(); sideES = null } catch (e) {}

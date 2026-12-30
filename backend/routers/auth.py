@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
-from backend import auth, config, db, deps, pandoc, sync
+from backend import auth, config, db, deps, pandoc, ratelimit, sync
 from backend.constants import MAX_PW, MIN_PW, NAME_RE
 from backend.routers import share
 from backend.schemas import (
@@ -118,7 +118,12 @@ def clear_cookie(res: Response, req: Request) -> None:
 @router.post("/api/register")
 def register(b: Register, res: Response, req: Request) -> dict:
     name = b.username.strip()
-    deps.limited(req, "register", name.lower())
+    code = b.invite.strip()
+    if places := accounts.invite_places(code):  # a team often shares one address: its link has a limit of its own
+        if not ratelimit.allow(f"register:invite:{auth.sha(code)}", 20 + 5 * places, 3600):
+            raise HTTPException(429, "Too many requests - try again shortly")
+    else:
+        deps.limited(req, "register", name.lower())
     cfg = config.load()
     if cfg.DISABLE_PASSWORD_LOGIN or cfg.REGISTRATION not in ("open", "invite-only", "closed"):
         log.warning("register blocked (bad mode)")
@@ -129,7 +134,7 @@ def register(b: Register, res: Response, req: Request) -> dict:
         raise HTTPException(400, "Password: 8-200 chars")
     pw_hash = auth.hash_password(b.password)
     # Opt-in: a doc/project invite link admits its holder; the account exists only if the link redeems.
-    link = (cfg.REGISTRATION == "invite-only" and cfg.REGISTRATION_INVITE_LINKS and bool(b.invite.strip())
+    link = (cfg.REGISTRATION == "invite-only" and cfg.REGISTRATION_INVITE_LINKS and bool(code)
             and not _invite_ok(b.invite, cfg.REGISTRATION_INVITE_TOKEN))
     joined = None
     with _named_lock("register"):
@@ -140,7 +145,8 @@ def register(b: Register, res: Response, req: Request) -> dict:
                 if cfg.REGISTRATION == "closed":
                     log.warning("register blocked (closed)%s", ctx)
                     raise HTTPException(403, "Registration disabled")
-                if accounts.take_invite(con, b.invite.strip(), name):  # a personal invitation admits in every mode but closed
+                setup = empty and _invite_ok(code, accounts.setup_code())
+                if setup or accounts.take_invite(con, code, name):  # an invitation admits in every mode but closed
                     link = False
                 elif cfg.REGISTRATION == "invite-only" and not link and not _invite_ok(b.invite, cfg.REGISTRATION_INVITE_TOKEN):
                     if not cfg.REGISTRATION_INVITE_TOKEN:
@@ -153,13 +159,13 @@ def register(b: Register, res: Response, req: Request) -> dict:
                 auth.provision_user(con, name, pw_hash)
                 if link:
                     try:
-                        joined = share.redeem(con, b.invite.strip(), name)
+                        joined = share.redeem(con, code, name)
                     except HTTPException as e:
                         log.warning("register blocked (invite link)%s", ctx)
                         raise HTTPException(403, "Invalid invite code") from e
                 if empty:
                     log.warning("first user created")
-                    if cfg.REGISTRATION == "invite-only" and _invite_ok(b.invite, cfg.REGISTRATION_INVITE_TOKEN):
+                    if setup or cfg.REGISTRATION == "invite-only" and _invite_ok(b.invite, cfg.REGISTRATION_INVITE_TOKEN):
                         # Knowing the server's own code on an empty server means having set it up.
                         con.execute("UPDATE users SET is_admin=1 WHERE name=?", (name,))
                         accounts.note(con, "", "admin_on", name)
@@ -167,6 +173,8 @@ def register(b: Register, res: Response, req: Request) -> dict:
             raise HTTPException(400, "Registration failed") from e
         except sqlite3.OperationalError as e:
             raise deps.busy_503("register", e) from e
+    if setup:
+        accounts.setup_done()
     token = auth.mint(name, auth.detect_os(req.headers))
     set_cookie(res, req, token)
     return {"user": name, **share.joined(joined, name)} if joined else {"user": name}
