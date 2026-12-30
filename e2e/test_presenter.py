@@ -398,3 +398,24 @@ def test_phone_goes_on_after_a_restart_and_says_what_is_wrong(page, browser, bas
         phone.tap("#remoteNext")
         expect(wait).to_contain_text("No connection")
         expect(phone.locator("#toast .toast")).to_have_count(0)
+
+
+def test_a_restart_during_a_slow_update_keeps_the_phone(page):
+    _deck(page, "e2e_talk13")
+    with page.expect_response(lambda r: r.request.method == "PUT" and r.url.endswith("/api/talk")) as put:
+        page.locator("#presentRemote").focus()
+        page.keyboard.press("Enter")
+    first = put.value.request.post_data_json["id"]
+    assert page.request.post("/api/talk/command", data={"id": first, "command": "hello"}).ok
+    expect(page.locator("#presentLink")).to_have_count(0)
+    held = []
+    page.route("**/api/talk", lambda route: held.append(route) if not held else route.continue_())
+    with page.expect_request(lambda r: r.method == "PUT"):
+        page.keyboard.press("ArrowRight")
+    page.route("**/api/talk/*", lambda route: route.abort() if route.request.method == "DELETE" else route.continue_())  # the old talk is still there
+    page.evaluate("() => { Present.exit(); Present.isOn() && Present.exit() }")
+    expect(page.locator("#presentBar")).to_have_count(0)
+    page.click("#presentBtn")
+    with page.expect_response(lambda r: r.request.method == "PUT" and r.ok and r.request.post_data_json["id"] != first) as put:
+        held[0].continue_()
+    assert put.value.request.post_data_json["start"] is True

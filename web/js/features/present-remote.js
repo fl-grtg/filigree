@@ -4,8 +4,8 @@
 const REMOTE_MARK = 'typst_remote' // keeps the wish through a sign-in at another site
 const REMOTE_BEAT = 30_000, REMOTE_POLL = 5000 // the presenter's sign of life; the phone's look in case an event got lost
 const REMOTE_MUTE = 4000, REMOTE_STALE = 90_000 // the presenter's browser answers a press at once, and sends its sign of life every minute even when hidden
-let remoteId = '', remoteFor = '', // remoteFor: the account whose phone was connected in this tab, its next talk goes there by itself
-  remoteOn = false, remoteBusy = false, remoteAgain = false, remoteT = 0, remoteBeatT = 0
+const REMOTE_FOR = 'typst_remote_for' // the account whose phone was connected in this tab: its next talk goes there by itself, also after a reload
+let remoteId = '', remoteNew = false, remoteOn = false, remoteBusy = false, remoteAgain = false, remoteT = 0, remoteBeatT = 0
 let remotePicOf = null, remotePic = '' // [pdf, page] of the picture
 let remoteCardBox = null
 let phone = null // { box, parts, state, got, asked, late, tick, poll } on the phone
@@ -42,11 +42,13 @@ function remoteCard() {
 function remoteStart() {
   if (remoteId) return
   remoteId = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('')
+  remoteNew = true // until the server knows this talk: it takes over from an earlier one
   remoteBeatT = setInterval(remotePush, REMOTE_BEAT)
-  remoteSend(true)
+  remoteSend()
   if (!sideES) watchSidebar() // its commands come over this stream
 }
-const remoteResume = () => { if (docId && user && remoteFor === user) remoteStart() } // a talk started again: the phone goes on
+function remoteKeep(name) { try { sessionStorage.setItem(REMOTE_FOR, name) } catch (e) {} }
+function remoteResume() { try { if (docId && user && sessionStorage.getItem(REMOTE_FOR) === user) remoteStart() } catch (e) {} } // a talk started again: the phone goes on
 function remotePaint() {
   const state = remoteCardBox?.querySelector('.rmState')
   if (!state) return
@@ -82,7 +84,7 @@ async function remotePicture(k) {
   remotePicOf = [pdf, k]
   return remotePic
 }
-async function remoteSend(start) {
+async function remoteSend() {
   if (!remoteId) return
   if (remoteBusy) { remoteAgain = true; return }
   remoteBusy = true
@@ -92,12 +94,13 @@ async function remoteSend(start) {
     if (picture === undefined) drawing.then(remotePush, () => {})
     if (id !== remoteId || !P.isOn()) return
     const at = P.where()
-    await api('PUT', '/api/talk', { id, doc_id: docId, start: start === true, title: docTitle.slice(0, 100), slide: at.slide, slides: at.slides, step: at.step, steps: at.steps,
+    await api('PUT', '/api/talk', { id, doc_id: docId, start: remoteNew, title: docTitle.slice(0, 100), slide: at.slide, slides: at.slides, step: at.step, steps: at.steps,
       notes: P.notes().slice(0, 20_000), next: picture || '', next_step: at.step < at.steps, screen: P.blank(), clock_ms: Math.round(P.clock()), running: P.running() })
-    if (id !== remoteId) remoteDrop(id) // ended while this was on its way: it must not come back on the phone
+    if (id === remoteId) remoteNew = false
+    else remoteDrop(id) // ended while this was on its way: it must not come back on the phone
   } catch (e) {
-    if (id === remoteId && e.status === 409) { remoteStop(); remoteFor = ''; toast(t('presentation.remoteTaken')) }
-    else if (start === true) { remoteStop(); P.closeLayer(); toast(e.message) }
+    if (id === remoteId && e.status === 409) { remoteStop(); remoteKeep(''); toast(t('presentation.remoteTaken')) }
+    else if (id === remoteId && remoteNew && P.layer() === remoteCardBox) { remoteStop(); P.closeLayer(); toast(e.message) }
     else if (id === remoteId) { clearTimeout(remoteT); remoteT = setTimeout(remoteSend, 2000) }
   } finally {
     remoteBusy = false
@@ -110,7 +113,8 @@ function remoteCommand(data) { // from the event stream: <talk>.<command>
   if (command === 'next' || command === 'prev') P.go(P.page() - 1 + (command === 'next' ? 1 : -1))
   else if (command === 'black') P.blank('black')
   else if (command === 'hello' && !remoteOn) {
-    remoteOn = true; remoteFor = user
+    remoteOn = true
+    remoteKeep(user)
     remotePaint()
     if (P.layer() === remoteCardBox) { P.closeLayer(); toast({ message: t('presentation.remoteOn'), replaceGroup: 'talk' }) }
   }
