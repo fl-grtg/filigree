@@ -603,7 +603,7 @@ const pinPop = id => { if (!mobileLayout.matches) $(id).dataset.pinned = '1' }
 const popPinned = p => !!p.dataset.pinned && p.style.display !== 'none' && !mobileLayout.matches
 function closeHeaderPops(inside = null, keep = false) { // inside: keep the popover holding this element (a row menu opened from it); keep: a pinned list stays (true = any, else its id)
   if (!inside && typeof cancelHistOpen === 'function') cancelHistOpen()
-  for (const p of ['sharePop', 'tplPop', 'histPop', 'symPop', 'setPop', 'inboxPop', 'exportPop', 'commentsPop']) { const b = $(p); if (b && b.style.display !== 'none' && !(inside && b.contains(inside)) && !(popPinned(b) && (keep === true || keep === p))) { b.style.display = 'none'; delete b.dataset.pinned; popTriggers(p).forEach(t => t.setAttribute('aria-expanded', 'false')); const btn = $(POP_BTN[p]); if (btn && b.contains(document.activeElement)) try { btn.focus() } catch (e) {} } }
+  for (const p of ['sharePop', 'tplPop', 'histPop', 'symPop', 'setPop', 'inboxPop', 'exportPop', 'commentsPop', 'checkPop']) { const b = $(p); if (b && b.style.display !== 'none' && !(inside && b.contains(inside)) && !(popPinned(b) && (keep === true || keep === p))) { b.style.display = 'none'; delete b.dataset.pinned; popTriggers(p).forEach(t => t.setAttribute('aria-expanded', 'false')); const btn = $(POP_BTN[p]); if (btn && b.contains(document.activeElement)) try { btn.focus() } catch (e) {} } }
 }
 function hidePops(keep = false) { // close all header popups (share/tpl/history/symbols/settings + export menu)
   if (window.closeMenu) window.closeMenu(false)
@@ -618,7 +618,7 @@ window.closeFloatPanels = function (keep, inside) { // one floating panel at a t
   closePickPop()
   closeHeaderPops(inside, true)
 }
-const POP_BTN = { sharePop: 'shareBtn', tplPop: 'insertMore', histPop: 'histBtn', symPop: 'insertMore', setPop: 'userMain', inboxPop: 'inboxBtn', exportPop: 'exportBtn', commentsPop: 'cBadge' }
+const POP_BTN = { sharePop: 'shareBtn', tplPop: 'insertMore', histPop: 'histBtn', symPop: 'insertMore', setPop: 'userMain', inboxPop: 'inboxBtn', exportPop: 'exportBtn', commentsPop: 'cBadge', checkPop: 'exportBtn' }
 function showPop(id) { // toggle one popup, close rest (one helper not 5 blocks)
   const p = $(id), open = p.style.display === 'none'
   hidePops(); closePop(true) // only one popover at a time (header or comment card)
@@ -628,8 +628,8 @@ function showPop(id) { // toggle one popup, close rest (one helper not 5 blocks)
   popTriggers(id).forEach(t => t.setAttribute('aria-expanded', String(open)))
   if (open) {
     p.setAttribute('role', 'dialog')
-    if (!p.getAttribute('aria-label')) p.setAttribute('aria-label', { sharePop: t('share.title'), tplPop: t('templates.title'), histPop: t('history.title'), symPop: t('symbols.title'), setPop: t('settings.title'), inboxPop: t('inbox.title'), exportPop: t('downloads.expTitle'), commentsPop: t('comments.listTitle') }[id] || id)
-    anchorPop(p, id === 'setPop' ? $('who') : btn, id === 'commentsPop' ? -50 : ['histPop', 'sharePop', 'exportPop'].includes(id) ? 'right' : 'left') // version history, share and export open leftwards from their buttons; commentsPop shifts slightly left of the badge
+    if (!p.getAttribute('aria-label')) p.setAttribute('aria-label', { sharePop: t('share.title'), tplPop: t('templates.title'), histPop: t('history.title'), symPop: t('symbols.title'), setPop: t('settings.title'), inboxPop: t('inbox.title'), exportPop: t('downloads.expTitle'), commentsPop: t('comments.listTitle'), checkPop: t('check.title') }[id] || id)
+    anchorPop(p, id === 'setPop' ? $('who') : btn, id === 'commentsPop' ? -50 : ['histPop', 'sharePop', 'exportPop', 'checkPop'].includes(id) ? 'right' : 'left') // version history, share and export open leftwards from their buttons; commentsPop shifts slightly left of the badge
     const f = mobileLayout.matches ? p.querySelector('button') : p.querySelector('input,select,textarea') || p.querySelector('button')
     if (f) setTimeout(() => { try { f.focus() } catch (e) {} }, 30)
   }
@@ -705,7 +705,7 @@ function movePop() {
   pop.style.top = (up ? top - r.top - height - 10 : bottom - r.top + 10) + 'px'
   if (nodes.length && !boxes.length && pop.style.left) return // its mark is gone: the card stays where it was opened
   const left = boxes.length ? boxes[0].left : first ? first.left : r.left + 56 // the card's first mark wins over the line start
-  const lists = ['inboxPop', 'commentsPop'].map($).filter(popPinned).map(p => p.getBoundingClientRect().left - r.left)
+  const lists = ['inboxPop', 'commentsPop', 'checkPop'].map($).filter(popPinned).map(p => p.getBoundingClientRect().left - r.left)
   const right = Math.min(r.width, ...lists.filter(x => x >= pop.offsetWidth + 16)) // the card stays clear of an open list
   pop.style.left = Math.max(8, Math.min(left - r.left, right - pop.offsetWidth - 8)) + 'px'
 }

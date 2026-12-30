@@ -9,6 +9,7 @@ import tempfile
 import time
 import zipfile
 from datetime import UTC, datetime
+from typing import Any
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
@@ -160,6 +161,47 @@ def _export_zip(req: Request, background: BackgroundTasks, user: str) -> Respons
         except OSError:
             pass
         raise
+
+
+def _project_of(doc_id: str) -> str:
+    con = db.connect()
+    try:
+        row = con.execute("SELECT project_id FROM docs WHERE id=?", (doc_id,)).fetchone()
+    finally:
+        con.close()
+    return row["project_id"] if row else ""
+
+
+@router.post("/api/docs/{doc_id}/submit-check")
+def submit_check_doc(doc_id: str, req: Request, user: str = Depends(deps.me)) -> dict:
+    """"Check before submitting": what the compiler says (services/submit_check.py), and the texts it read, so that the
+    browser looks at the same state. Read-only, for every role; shares the rate limit and the lock of the export."""
+    from backend import render
+    from backend.services import project_files, submit_check
+
+    deps.limited(req, "export_doc", user)
+    deps.check_doc_id(doc_id)
+    deps.need_access(user, doc_id)
+    lock = _export_lock(user)
+    if not lock.acquire(blocking=False):
+        raise HTTPException(429, "Export already running")
+    try:
+        main_text, files, _ = render._collect_export_source(doc_id, user)
+        entry = render._entry(files)
+        project_id = _project_of(doc_id)
+        # A fix made in a .typ file a second ago counts, also before its live room has saved it.
+        files = [(name, project_files.read(project_id, name) if name != entry and name.lower().endswith((".typ", ".bib")) else data) for name, data in files]
+        result: dict[str, Any]
+        try:
+            result = {**submit_check.run(main_text, files), "failed": ""}
+        except HTTPException as e:  # no compiler, busy or out of time: the texts can still be read
+            log.warning("submit check without compiler: %s", e.detail)
+            result = {"errors": [], "warnings": [], "pdfa": None, "pictures": None, "failed": str(e.detail)}
+    finally:
+        lock.release()
+    texts = [{"path": name, "text": data.decode("utf-8", "replace")} for name, data in files
+             if name != entry and name.lower().endswith((".typ", ".bib"))]
+    return {**result, "entry": entry, "text": main_text, "texts": texts, "files": [name for name, _ in files if name != entry]}
 
 
 @router.post("/api/docs/{doc_id}/export")

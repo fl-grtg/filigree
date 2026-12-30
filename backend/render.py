@@ -874,9 +874,8 @@ def _collect_export_source(doc_id: str, user: str, max_bytes: int | None = None,
     return main_text, files, skipped
 
 
-def _typst_compile(args: list[str], tmp: str, end: float | None = None) -> str:
-    """Run `typst <args>` in tmp and return its stderr (warnings). Compile errors -> 422 with diagnostics.
-    end: a time.monotonic() at which it has to be done, waiting included."""
+def _typst_run(args: list[str], tmp: str, end: float | None = None) -> tuple[int, str]:
+    """Run `typst <args>` in tmp: (exit code, stderr). end: a time.monotonic() at which it has to be done, waiting included."""
     with _compile_slot():
         typst = shutil.which("typst")
         if not typst:
@@ -890,13 +889,18 @@ def _typst_compile(args: list[str], tmp: str, end: float | None = None) -> str:
             raise _bad("compile timed out (30s)", 500) from e
         except OSError as e:
             raise _bad(f"compile failed: {e}", 500) from e
-        if proc.returncode != 0:
-            raw = (proc.stderr or b"").decode("utf-8", "replace").strip()
-            diags = _parse_typst_diagnostics(raw)
-            short = raw.strip()[-500:] or "unknown"
-            raise HTTPException(422, {"message": f"compile error: {short}",
-                                      "diagnostics": diags})
-        return (proc.stderr or b"").decode("utf-8", "replace")
+        return proc.returncode, (proc.stderr or b"").decode("utf-8", "replace")
+
+
+def _typst_compile(args: list[str], tmp: str, end: float | None = None) -> str:
+    """_typst_run that returns the stderr (warnings). Compile errors -> 422 with diagnostics."""
+    code, stderr = _typst_run(args, tmp, end)
+    if code != 0:
+        raw = stderr.strip()
+        short = raw[-500:] or "unknown"
+        raise HTTPException(422, {"message": f"compile error: {short}",
+                                  "diagnostics": _parse_typst_diagnostics(raw)})
+    return stderr
 
 
 def _compile_export_doc(main_text: str, files: list[tuple[str, bytes]], fmt: str,

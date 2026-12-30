@@ -117,6 +117,7 @@ const SC_ACTIONS = [
   { id: 'history', cat: 'document', label: 'shortcuts.history', def: '', when: () => scAppOn() && scShown('histBtn'), run: () => scClick('histBtn') },
   { id: 'share', cat: 'document', label: 'shortcuts.share', def: '', when: () => scAppOn() && scShown('shareBtn'), run: () => scClick('shareBtn') },
   { id: 'exportPdf', cat: 'document', label: 'shortcuts.exportPdf', def: '', when: () => scAppOn() && scShown('dlPdf'), run: () => scClick('dlPdf') },
+  { id: 'submitCheck', cat: 'document', label: 'check.title', def: '', when: () => scAppOn() && window.checkAvailable(), run: () => { window.openSubmitCheck(); return true } },
   // Edit: find and formatting
   { id: 'find', cat: 'edit', label: 'shortcuts.find', def: 'mod+f', run: () => { if (!scAppOn()) return false; openFind(); return true } },
   { id: 'findNext', cat: 'edit', label: 'shortcuts.findNext', def: 'mod+g', typing: true, when: () => findOpen, run: () => { stepFind(1); return true } },
@@ -640,7 +641,7 @@ function scCloseLayer() {
   }
   if (findOpen) { closeFind(); return true }
   if (document.getElementById('watchBox')) { closeWatchBox(true); return true } // watch menu: same, focus the bell
-  if ($('pop').style.display !== 'none' && ['inboxPop', 'commentsPop'].some(id => popPinned($(id)))) { closePop(true); return true } // first the card, then the list it came from
+  if ($('pop').style.display !== 'none' && ['inboxPop', 'commentsPop', 'checkPop'].some(id => popPinned($(id)))) { closePop(true); return true } // first the card, then the list it came from
   closePop(); hidePops()
   if (document.getElementById('searchFilters')) { closeSearchFilters(); $(sfFor).focus(); return true }
   if (findQ && $('side').contains(document.activeElement)) { clearSearch(document.activeElement === $('q')); return true } // only with focus in the search/sidebar: Esc in the editor must not wipe it

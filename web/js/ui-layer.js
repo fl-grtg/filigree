@@ -37,6 +37,8 @@
       it(t('menu.dlZip'), function () { click('dlZip') }, { on: shown('dlZip') })
     ]
   }
+  function checkItem() { return it(t('check.title'), function () { window.openSubmitCheck() }, { kbd: scKey('submitCheck'), on: window.checkAvailable() }) }
+  function exportAndCheck() { return exportItems().concat(SEP, checkItem()) }
   function formatItems() {
     return [
       it(t('menu.bold'), function () { fmt('bold') }, { kbd: scKey('bold', M + 'B'), on: fmtOn('bold') }),
@@ -137,6 +139,7 @@
         it(t('menu.saveNow'), function () { scRun('save') }, { kbd: scKey('save', M + 'S'), on: window.canSaveNow() }),
         SEP,
         it(t('menu.export'), null, { submenu: exportItems, on: shown('dlTyp') }),
+        checkItem(),
         ...(window.importNotes?.() ? [it(t('import.summary'), function () { window.showImportNotes() })] : []),
         SEP,
         it(t('menu.moveTrash'), function () { click('del') }, { on: shown('del'), danger: true })
@@ -177,7 +180,7 @@
       ]
     },
     font: fontItems, // toolbar font button: one slider in place of the old size steps
-    export: function () { return [head(t($('dlTyp').dataset.kind === 'file' ? 'menu.dlFileHead' : 'menu.dlHead'))].concat(exportItems()) },
+    export: function () { return [head(t($('dlTyp').dataset.kind === 'file' ? 'menu.dlFileHead' : 'menu.dlHead'))].concat(exportAndCheck()) },
     all: function () {
       return [head(t('menu.fileH'))].concat(DEF.file(), [head(t('menu.editH'))], DEF.edit(), [head(t('menu.viewH'))], DEF.view(), [head(t('menu.helpH'))], DEF.help())
     }
@@ -213,7 +216,7 @@
     if (!body.classList.contains('welcome')) {
       if (shown('shareBtn')) list.push(it(t('menu.share'), function () { click('shareBtn') }, { icon: $('shareBtn').querySelector('svg').outerHTML }))
       if (shown('histBtn')) list.push(it(t('shell.versionControl'), function () { click('histBtn') }, { icon: $('histBtn').querySelector('svg').outerHTML }))
-      if (shown('dlTyp')) list.push(it(t('menu.export'), null, { submenu: exportItems, icon: $('exportBtn').querySelector('svg').outerHTML }))
+      if (shown('dlTyp')) list.push(it(t('menu.export'), null, { submenu: exportAndCheck, icon: $('exportBtn').querySelector('svg').outerHTML }))
       if (list.length) list = [{ quick: list }, SEP]
       list.push(quickItem({ icon: document.querySelector('.qIco').outerHTML }))
       list.push(it(t('menu.find'), function () { scRun('find') }, { icon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h12l-3-3M14 11H2l3 3"/></svg>' }))
@@ -620,7 +623,7 @@
     openFor = anchor; openAlign = align; openW = window.innerWidth
     if (sheet) { menu.scrollTop = 0; focusItem(0) }
   }
-  var PHONE = { all: phoneMenu, export: exportItems, tools: phoneTools }
+  var PHONE = { all: phoneMenu, export: exportAndCheck, tools: phoneTools }
   function open(anchor, name) {
     var items = (window.mobileLayout.matches && PHONE[name]) || DEF[name]
     var list = items ? items() : []

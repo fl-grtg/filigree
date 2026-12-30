@@ -211,6 +211,16 @@ It is not printed. With these packages, the animation steps of a slide count as 
   - Compile LaTeX with XeLaTeX or LuaLaTeX, and with Biber when the ZIP contains a `references.bib`. In Word, right-click the table of contents and choose **Update Field** to get its page numbers.
 - A whole project as ZIP. With Git turned on, the ZIP contains the project's `.git` (history, remote and branch, never the token), and so does the backup under Settings → Backup and storage.
 
+### Check before submitting
+
+**Export → Check before submitting** (also in the **File** menu and in quick search) lists what is still wrong with the open document and the files it includes. Click a row to go to the place. On a computer the list stays open while you work, and the arrow at the top checks again. The check changes nothing and runs only when you ask for it, so reviewers can use it too.
+
+- **Must fix:** errors, references and citations that lead nowhere, missing files, `#todo` notes (also the yellow marks of the LaTeX import), placeholder text such as "Text here …" or `#lorem`, and headings without text.
+- **Worth a look:** fonts the server does not have, pictures with less than 150 dpi at their printed size, the reason why a PDF/A export is not possible, other warnings of Typst, `TODO` or `FIXME` in the text or in comments, open comments and open proposals.
+- **For your information:** sources in your `.bib` files that are never cited, figures without a caption when others have one, and labelled figures and tables the text never refers to.
+
+Pictures and PDF/A can only be checked once the document has no errors. Vector pictures (SVG, PDF) are always sharp and not listed. While a proposal is open, the check is not available, because it looks at the accepted text.
+
 ## Account settings
 
 Under **Settings > Appearance > Language**, choose Deutsch, English, Español, Français, Italiano, Nederlands or Polski. The editor starts in your browser language if supported, otherwise in English. Changes take effect immediately and are remembered in this browser. The spell-check language is a separate account setting that uses your browser's dictionaries. For grammar and commas, install the browser extension [LanguageTool](https://languagetool.org/). It works in the editor; by default it sends the text to the servers of LanguageTool. With the spell check set to **Off** the extension stays off too.
