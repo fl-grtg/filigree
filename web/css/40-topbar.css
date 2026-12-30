@@ -73,6 +73,7 @@ body:has(:is(#cBadge, #inboxBtn, #histBtn, #shareBtn, #exportBtn, #menubar butto
 #eBadge { background: var(--danger-soft); color: var(--danger); font-weight: 600; }
 #eBadge:hover { background: var(--danger-soft); color: var(--danger); filter: brightness(.95); }
 #eBadge:active { filter: brightness(.9); }
+#eBadge.warn, #eBadge.warn:hover { background: color-mix(in srgb, var(--warning) 14%, transparent); color: var(--warning); }
 #shareBtn { height: 30px; padding: 0 12px 0 10px; border-radius: var(--r-sm); background: var(--ink); color: var(--on-ink); font-weight: 600; }
 #shareBtn:hover { background: var(--ink); color: var(--on-ink); filter: opacity(.86); }
 #shareBtn:active { background: var(--ink); color: var(--on-ink); filter: opacity(.78); }

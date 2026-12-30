@@ -44,5 +44,8 @@
   "perfCopy": "Kopiuj JSON",
   "perfCopied": "Skopiowano profil do schowka.",
   "perfReset": "Resetuj",
-  "perfResetDone": "Wyczyszczono profil renderowania."
+  "perfResetDone": "Wyczyszczono profil renderowania.",
+  "warnOne": "{n} ostrzeżenie",
+  "warnMany": "Ostrzeżenia: {n}",
+  "showWarnings": "Pokaż ostrzeżenia: {list}"
 }

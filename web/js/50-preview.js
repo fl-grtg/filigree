@@ -145,7 +145,7 @@ onmessage = function (e) {
       compileMs = nowMs() - tc
       var pdf = r.result
       var td = nowMs()
-      try { diags = fix(r.diagnostics || [], 0) } catch (e2) {}
+      try { diags = fix(r.diagnostics || (pdf && w.compile(0, 3).diagnostics) || [], 0) } catch (e2) {} // a finished PDF comes without its warnings: ask for them, the pages are not compiled again
       diagMs = nowMs() - td
       var perf = { fontsMs: fontsMs, shadowMs: shadowMs, resetMs: resetMs, compileMs: compileMs, diagMs: diagMs,
         pdfBytes: pdf ? pdf.length : 0, full: !!j.full, deltaFiles: delta ? j.deltaFiles.length : 0, totalMs: nowMs() - t0 }
@@ -898,7 +898,7 @@ async function renderNow(id) {
         if (firstMsg) { if (navigator.onLine !== false && id !== pkgAuto) toast(t('preview.typstError', { msg: firstMsg.slice(0, 140) })) } // offline: inline message suffices, no toast spam (worker path)
         else if (navigator.onLine !== false) toast(t('preview.loadFailed'), () => render())
       } else if (errLines.length && !lined && errKey !== lastErrToast && navigator.onLine !== false) { lastErrToast = errKey; toast(t('preview.typstError', { msg: firstMsg.slice(0, 140) })) } // line errors: red marks + badge suffice, no toast per keystroke
-      lastInfra = !e?.hung && !errLines.length && !$('preview').querySelector('.pvPage[data-done]') // infra (not content): watchdog retries
+      lastInfra = !e?.hung && errLines.every(e => e.warn) && !$('preview').querySelector('.pvPage[data-done]') // infra (not content): watchdog retries
     }
   }
 }
@@ -1877,7 +1877,7 @@ async function renderDirect(id, preview) { // fallback: no worker (exotic browse
         if (firstMsg) { if (navigator.onLine !== false && id !== pkgAuto) toast(t('preview.typstError', { msg: firstMsg.slice(0, 140) })) } // offline: inline message suffices, no toast spam
         else if (navigator.onLine !== false) toast(t('preview.loadFailed'), () => render())
       } else if (errLines.length && !lined && errKey !== lastErrToast && navigator.onLine !== false) { lastErrToast = errKey; toast(t('preview.typstError', { msg: firstMsg.slice(0, 140) })) } // line errors: red marks + badge suffice, no toast per keystroke
-      lastInfra = !errLines.length && !$('preview').querySelector('canvas') // infra (not content): watchdog retries
+      lastInfra = errLines.every(e => e.warn) && !$('preview').querySelector('canvas') // infra (not content): watchdog retries
     }
   }
 }
@@ -1893,7 +1893,7 @@ function publishDiagnostics(diagnostics) {
   // Filter before grouping by tab, so switching files cannot resurrect secondary errors.
   const sources = new Map([[tabPath(activeFile), cm.state]])
   cmpDiags = (diagnostics || []).filter(d => {
-    if (d?.severity !== 'error') return d?.severity === 'warning'
+    if (d?.severity !== 'error') return d?.severity === 'warning' && !d.package // nobody here can change a package
     if (d.package || !/\.typ$/i.test(d.path)) return true
     if (!sources.has(d.path)) {
       const key = keyForPath(d.path)
@@ -2015,23 +2015,21 @@ function paintErr() {
   const hints = d => [...new Set(d?.hints || [])].map(h => '\n→ ' + h).join('')
   for (const d of diagnostics) {
     const r = d.path === path ? diagRange(d, doc) : null
-    if (d.severity === 'warning') {
-      if (r) diags.push({ from: r.from, to: r.to, severity: 'warning', message: (d.message || '') + hints(d), source: 'typst' })
-      continue
-    }
+    const warn = d.severity === 'warning'
     const msg = diagText(d, r ? doc.sliceString(r.from, r.to) : '')
     if (r) {
       const advice = hints(d), raw = msg + advice
       const detail = msg + t('preview.lineSuffix', { line: r.line, col: r.explicit ? ':' + r.col : '' }) + advice
       const row = byLine.get(r.line)
       if (row?.messages.has(detail)) continue
+      if (row && !warn) row.warn = false // an error and a warning in one line: it counts as an error
       const fixes = typeof typstQuickFixes === 'function' ? typstQuickFixes(doc, d, r.from, r.to) : []
-      diags.push({ from: r.from, to: r.to, severity: 'error', message: raw, source: 'typst', ...(fixes.length ? { actions: fixes } : {}) })
+      diags.push({ from: r.from, to: r.to, severity: warn ? 'warning' : 'error', message: raw, source: 'typst', ...(fixes.length ? { actions: fixes } : {}) })
       if (row) {
         row.messages.add(detail)
         row.to = Math.max(row.to, r.to)
         if (fixes.length) row.fixes = (row.fixes || []).concat(fixes).slice(0, 3)
-      } else byLine.set(r.line, { path: d.path, line: r.line, col: r.explicit ? r.col : 0, from: r.from, to: r.to, raw, messages: new Set([detail]), fixes })
+      } else byLine.set(r.line, { path: d.path, line: r.line, col: r.explicit ? r.col : 0, from: r.from, to: r.to, raw, messages: new Set([detail]), fixes, warn })
     } else { // foreign file (package) or no position: no mark possible, but never drop it
       let where = (d && d.package ? d.package + ' ' : '') + (d && d.path && !/(^|\/)__doc__\.typ$/.test(d.path) ? d.path : '')
       const range = d?.range ?? d?.span ?? d?.location
@@ -2040,16 +2038,18 @@ function paintErr() {
       if (where && jl) where += ':' + jl
       const full = (where ? where + ' · ' : '') + msg + hints(d)
       const key = jl ? JSON.stringify([d?.package, d?.path, jl]) : full
-      if (!general.has(key)) general.set(key, { path: d?.path, line: 0, col: 0, from: -1, raw: msg, messages: new Set(), tab: keyForPath(d?.path), jl })
-      general.get(key).messages.add(full)
+      if (!general.has(key)) general.set(key, { path: d?.path, line: 0, col: 0, from: -1, raw: msg, messages: new Set(), tab: keyForPath(d?.path), jl, warn })
+      const row = general.get(key)
+      row.messages.add(full)
+      if (!warn) row.warn = false
     }
   }
-  errLines = [...byLine.values()].sort((a, b) => a.line - b.line).concat([...general.values()])
+  errLines = [...byLine.values()].sort((a, b) => a.line - b.line).concat([...general.values()]).sort((a, b) => a.warn - b.warn) // errors first
   for (const e of errLines) e.msg = [...e.messages].join('\n')
   const lineDeco = []
   for (const [, e] of byLine) { try {
     const ln = doc.line(e.line)
-    lineDeco.push(Decoration.line({ class: 'cm-errLine' }).range(ln.from))
+    lineDeco.push(Decoration.line({ class: 'cm-errLine' + (e.warn ? ' cm-warnLine' : '') }).range(ln.from))
     if (ln.to > ln.from) lineDeco.push(Decoration.mark({ class: 'cm-errMark', attributes: { 'data-err': e.msg, 'data-line': String(e.line) } }).range(ln.from, Math.max(e.to || ln.from, ln.from + 1))) // trigger carrier: line start through error end (hover fires anywhere on the line)
     else if (ln.from < doc.length) lineDeco.push(Decoration.mark({ class: 'cm-errMark', attributes: { 'data-err': e.msg, 'data-line': String(e.line) } }).range(ln.from, ln.from + 1)) // empty line: carry the hover text on the newline
   } catch (_) {} }
@@ -2063,14 +2063,20 @@ function errLivePos(e) { // lint maps ranges across edits: jump to the live spot
   try { forEachDiagnostic(cm.state, (d, from) => { if (d.message !== e.raw) return; const dd = Math.abs(from - e.from); if (dd < bestD) { bestD = dd; best = from } }) } catch (_) {}
   return best
 }
+function errCount() { // "2 errors", "1 warning" or both
+  const warnings = errLines.filter(e => e.warn).length, errors = errLines.length - warnings
+  const part = (n, one, many) => n ? [t(n === 1 ? one : many, { n })] : []
+  return [...part(errors, 'preview.badgeOne', 'preview.badgeMany'), ...part(warnings, 'preview.warnOne', 'preview.warnMany')]
+}
 function updErrBadge() { // error counter in header: touch-friendly, hover not needed
   paintTabs() // update both badges in the same frame
   const b = $('eBadge')
   if (!b) return
   if (!errLines.length) { b.style.display = 'none'; if ($('pop').classList.contains('errs')) closePop(true); return }
   b.style.display = ''
-  b.textContent = errLines.length === 1 ? t('preview.badgeOne', { n: errLines.length }) : t('preview.badgeMany', { n: errLines.length })
-  b.title = t('preview.showErrors', { list: errLines.map(e => e.line ? t('preview.lineRef', { line: e.line, col: e.col ? ':' + e.col : '' }) : e.msg.split('\n')[0].slice(0, 60)).join(', ') })
+  b.textContent = errCount()[0] // the list behind it names both
+  b.classList.toggle('warn', errLines.every(e => e.warn))
+  b.title = t(errLines.every(e => e.warn) ? 'preview.showWarnings' : 'preview.showErrors', { list: errLines.map(e => e.line ? t('preview.lineRef', { line: e.line, col: e.col ? ':' + e.col : '' }) : e.msg.split('\n')[0].slice(0, 60)).join(', ') })
   b.setAttribute('aria-label', b.title)
   const ep = $('pop'); if (ep.classList.contains('errs') && ep.style.display !== 'none') showErrList() // live: list follows the compiler
 }
@@ -2081,11 +2087,12 @@ function showErrList() { // click badge: list errors, click row jumps to the exa
   const eb = $('eBadge'); if (eb) { eb.setAttribute('aria-expanded', 'true'); if (!eb.getAttribute('aria-controls')) eb.setAttribute('aria-controls', 'pop') }
   const box = $('pop')
   box.replaceChildren()
-  const hd = el('div', 'eh'); hd.appendChild(el('b', null, errLines.length === 1 ? t('preview.badgeOne', { n: errLines.length }) : t('preview.badgeMany', { n: errLines.length })))
+  const hd = el('div', 'eh'); hd.appendChild(el('b', null, errCount().join(', ')))
   const cx = icoBtn('ib', ICO_X); cx.title = t('common.close'); cx.setAttribute('aria-label', t('common.close')); cx.onclick = () => closePop(true); hd.appendChild(cx)
   box.appendChild(hd)
   errLines.forEach(e => { // no line (package error): text row, nowhere to jump
     const r = el(e.line || e.tab != null ? 'button' : 'div', 'er')
+    r.classList.toggle('warn', !!e.warn)
     if (e.line) r.appendChild(el('span', 'ln', t('preview.errRow', { line: e.line, col: e.col ? ':' + e.col : '' })))
     r.title = e.msg
     const body = el('span', 'em')

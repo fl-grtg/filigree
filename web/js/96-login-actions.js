@@ -87,6 +87,7 @@ async function login(u, p) {
 }
 $('login').onsubmit = e => { e.preventDefault(); login($('u').value, $('p').value).catch(err => $('err').textContent = err.message) }
 $('out').onclick = () => api('POST', '/api/logout').then(() => { // a failed logout keeps the session: say so, never reload into it as if signed out
+  sessionLeft = true
   try { clearTimeout(sideESTimer); sideES?.close(); sideES = null } catch (e) {}
   try { sessionStorage.setItem('typst_logged_out', '1') } catch (e) {}
   try { // an explicit logout drops #token (or the legacy ?token) from this tab; a bookmark still has it

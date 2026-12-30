@@ -44,5 +44,8 @@
   "perfCopy": "JSON kopiëren",
   "perfCopied": "Profiel naar het klembord gekopieerd.",
   "perfReset": "Profiel wissen",
-  "perfResetDone": "Weergaveprofiel gewist."
+  "perfResetDone": "Weergaveprofiel gewist.",
+  "warnOne": "{n} waarschuwing",
+  "warnMany": "{n} waarschuwingen",
+  "showWarnings": "Waarschuwingen tonen: {list}"
 }

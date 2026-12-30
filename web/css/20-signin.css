@@ -33,3 +33,14 @@
 #login #err { min-height: 18px; font-size: 12.5px; color: var(--danger); }
 #booterr { display: none; margin: 8px; padding: 10px 14px; background: var(--danger-soft); color: var(--danger); border-radius: var(--r-md); font-size: 13px; }
 #offline { display: none; margin: 8px; padding: 8px 14px; background: var(--hover); color: var(--sub); border-radius: var(--r-md); font-size: 12.5px; text-align: center; }
+/* Signed out while working: sign in again on top of the page (js/features/session-end.js) */
+.sessionBox { width: min(380px, calc(100vw - 32px)); padding: 0; border: 0; border-radius: var(--r-xl); background: var(--card); color: var(--text); box-shadow: var(--sh-modal); }
+.sessionBox::backdrop { background: rgba(10, 12, 16, .32); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+.sessionBox form { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 22px; }
+.sessionBox b { padding-right: 36px; font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
+.sessionBox p { margin: 0 0 4px; color: var(--sub); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.sessionBox input[type=password] { min-height: 40px; padding: 9px 12px; border-radius: var(--r-md); font-size: 14px; }
+.sessionBox :is(.btn, .primary) { min-height: 40px; font-size: 14px; border-radius: var(--r-md); }
+.sessionBox a.btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+.sessionErr { color: var(--danger); font-size: 13px; }
+.sessionErr:empty { display: none; }

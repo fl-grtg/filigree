@@ -44,5 +44,8 @@
   "perfCopy": "Copiar JSON",
   "perfCopied": "Perfil copiado al portapapeles.",
   "perfReset": "Restablecer",
-  "perfResetDone": "Se ha borrado el perfil de renderizado."
+  "perfResetDone": "Se ha borrado el perfil de renderizado.",
+  "warnOne": "{n} advertencia",
+  "warnMany": "{n} advertencias",
+  "showWarnings": "Mostrar advertencias: {list}"
 }

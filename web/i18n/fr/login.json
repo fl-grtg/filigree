@@ -17,5 +17,7 @@
   "signingIn": "Connexion…",
   "signingUp": "Inscription…",
   "ssoDefault": "SSO",
-  "joinNote": "Vous avez reçu une invitation à un projet. Connectez-vous ou créez un compte pour le rejoindre."
+  "joinNote": "Vous avez reçu une invitation à un projet. Connectez-vous ou créez un compte pour le rejoindre.",
+  "endedTitle": "Vous avez été déconnecté",
+  "endedText": "Reconnectez-vous en tant que {name} pour continuer. Votre texte est toujours là."
 }
