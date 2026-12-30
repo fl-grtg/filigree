@@ -12,10 +12,10 @@ const RULES = {
   'no-unsafe-finally': 'error', 'no-unsafe-negation': 'error', 'use-isnan': 'error', 'valid-typeof': 'error', 'no-compare-neg-zero': 'error',
 }
 
-function scripts() { // [{ files: [path], module }] in the order web/index.shell.html includes them
+function scripts() { // [{ files: [path], module }] in the order the pages include them
   const out = []
   let cur = null
-  for (const line of fs.readFileSync(path.join(WEB, 'index.shell.html'), 'utf8').split(/\r?\n/)) {
+  for (const line of ['index.shell.html', 'admin.shell.html'].flatMap(f => fs.readFileSync(path.join(WEB, f), 'utf8').split(/\r?\n/))) {
     if (/^<script[^>]*>$/.test(line) && !/src=/.test(line)) cur = { files: [], module: /type="module"/.test(line) }
     else if (line === '</script>' && cur) { if (cur.files.length) out.push(cur); cur = null }
     else if (cur && line.startsWith('@@include js/')) cur.files.push(line.slice('@@include '.length, -2))
