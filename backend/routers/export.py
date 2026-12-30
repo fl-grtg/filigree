@@ -9,18 +9,22 @@ import tempfile
 import time
 import zipfile
 from datetime import UTC, datetime
+from typing import Any
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
 
 from backend import config, db, deps
 from backend.constants import EXPORT_MAX, UPLOAD_MAX
-from backend.services.locks import _export_lock
+from backend.services.locks import _export_lock, _named_lock
 
 log = logging.getLogger("typst.main")
 
 router = APIRouter()
+
+MAX_IGNORED = 1000  # rows of the check before submitting, per document
 
 
 def zip_name(s: str) -> str:
@@ -160,6 +164,75 @@ def _export_zip(req: Request, background: BackgroundTasks, user: str) -> Respons
         except OSError:
             pass
         raise
+
+
+def _project_of(doc_id: str) -> str:
+    con = db.connect()
+    try:
+        row = con.execute("SELECT project_id FROM docs WHERE id=?", (doc_id,)).fetchone()
+    finally:
+        con.close()
+    return row["project_id"] if row else ""
+
+
+@router.post("/api/docs/{doc_id}/submit-check")
+def submit_check_doc(doc_id: str, req: Request, user: str = Depends(deps.me)) -> dict:
+    """"Check before submitting": what the compiler says (services/submit_check.py), and the texts it read, so that the
+    browser looks at the same state. Read-only, for every role; shares the rate limit of the export, one check per user at a time."""
+    from backend import render
+    from backend.services import project_files, submit_check
+
+    deps.limited(req, "export_doc", user)
+    deps.check_doc_id(doc_id)
+    deps.need_access(user, doc_id)
+    lock = _named_lock(f"check:{user}")
+    if not lock.acquire(blocking=False):
+        raise HTTPException(429, "Check already running")
+    try:
+        main_text, files, _ = render._collect_export_source(doc_id, user)
+        entry = render._entry(files)
+        project_id = _project_of(doc_id)
+        # A fix made in a .typ file a second ago counts, also before its live room has saved it.
+        files = [(name, project_files.read(project_id, name) if name != entry and name.lower().endswith((".typ", ".bib")) else data) for name, data in files]
+        result: dict[str, Any]
+        try:
+            result = {**submit_check.run(main_text, files), "failed": ""}
+        except HTTPException as e:  # no compiler, busy or out of time: the texts can still be read
+            log.warning("submit check without compiler: %s", e.detail)
+            result = {"errors": [], "warnings": [], "pdfa": None, "pictures": None, "failed": str(e.detail)}
+    finally:
+        lock.release()
+    con = db.connect()
+    try:
+        ignored = [r["item"] for r in con.execute("SELECT item FROM check_ignored WHERE doc_id=?", (doc_id,))]
+    finally:
+        con.close()
+    texts = [{"path": name, "text": data.decode("utf-8", "replace")} for name, data in files
+             if name != entry and name.lower().endswith((".typ", ".bib"))]
+    return {**result, "entry": entry, "text": main_text, "texts": texts, "files": [name for name, _ in files if name != entry], "ignored": ignored}
+
+
+class Ignored(BaseModel):
+    item: str = Field(min_length=1, max_length=600)
+    on: bool
+
+
+@router.put("/api/docs/{doc_id}/submit-check/ignored")
+def ignore_check_row(doc_id: str, b: Ignored, req: Request, user: str = Depends(deps.me)) -> dict:
+    """Leave a row out of the check, or show it again. For everybody who opens the document, so only its authors decide."""
+    deps.limited(req, "comments")
+    deps.check_doc_id(doc_id)
+    deps.need_edit(user, doc_id)
+    with db.tx() as con:
+        if deps._tx_role(con, user, doc_id) not in ("owner", "editor"):
+            raise HTTPException(403, "Reviewer can only comment")
+        if not b.on:
+            con.execute("DELETE FROM check_ignored WHERE doc_id=? AND item=?", (doc_id, b.item))
+        elif con.execute("SELECT COUNT(*) FROM check_ignored WHERE doc_id=?", (doc_id,)).fetchone()[0] >= MAX_IGNORED:
+            raise HTTPException(409, "Too many ignored rows")
+        else:
+            con.execute("INSERT OR IGNORE INTO check_ignored(doc_id, item) VALUES(?,?)", (doc_id, b.item))
+    return {"ok": True}
 
 
 @router.post("/api/docs/{doc_id}/export")

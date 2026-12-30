@@ -227,11 +227,11 @@ def test_open_card_stands_alone(page):
     expect(page.locator("#pop")).to_be_hidden()
     page.keyboard.type("My ")
     expect(page.locator("#cm .cm-content")).to_contain_text("== My Heading")
-    # A held click paints the signature help before the release opens the card.
+    # A click opens the card alone, without the signature help of the call.
     box = page.locator("#cm .cm-hl", has_text="a.png").last.bounding_box()
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.mouse.down()
-    expect(page.locator(".typ-sigHelp")).to_be_visible()
+    expect(page.locator("#cm .cm-focused")).to_be_visible()
     # The first compile error redraws the pressed words. The click still counts.
     for route in compiler:
         route.continue_()

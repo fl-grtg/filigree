@@ -7,6 +7,7 @@ import msgpack
 from fastapi import Body, FastAPI, HTTPException, Response
 
 from backend import convert, convert_export, convert_tex, render
+from backend.services import submit_check
 
 app = FastAPI(openapi_url=None)
 OPERATIONS: dict[str, Callable[..., object]] = {
@@ -15,6 +16,7 @@ OPERATIONS: dict[str, Callable[..., object]] = {
     "pages": render._compile_pdf_pages,
     "export": render._compile_export_doc,
     "check": render._check_source,
+    "submit_check": submit_check.check,
     "import": convert.convert,
     "import_tex": convert_tex.convert,
     "convert": convert_export.convert,

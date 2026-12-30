@@ -41,6 +41,11 @@ function typstCallAt(state, pos) { // find innermost unclosed call `#fn(...)` / 
   return null
 }
 
+function typstInProse(state, pos, openPos) { // inside a [content] argument of the call that opens at openPos
+  for (let n = CMV.syntaxTree(state).resolveInner(pos, -1); n && n.from > openPos; n = n.parent) if (n.name === 'ContentBlock' && n.from < pos && (pos < n.to || !n.getChild('RightBracket'))) return true
+  return false
+}
+
 function typstResolveSignature(state, pos, fullName, math = false) { // lookup builtin or user/imported function signature
   const scope = typstScope(state, pos)
   if (scope?.has(fullName.split('.')[0])) { // a definition or import wins over a built-in of the same name
@@ -63,14 +68,27 @@ function typstResolveSignature(state, pos, fullName, math = false) { // lookup b
 }
 
 // --- Floating Signature Help popup ---
-let sigHelpEl = null, sigHelpTimer = 0
+// It comes while a call is written ("(", "," or an accepted suggestion) or with Ctrl+Space, and then follows the caret inside this call.
+// Clicking or moving into a finished call, a quick fix and the prose in a [content] argument do not open it.
+let sigHelpEl = null, sigHelpTimer = 0, sigHelpAsked = false, sigHelpCall = -1 // sigHelpCall: where the call it shows opens
+let sigHelpTyped = false // an edit since the last paint: the caret may have entered or left a nested call
 function sigHelpHide() {
   clearTimeout(sigHelpTimer)
-  sigHelpTimer = 0
+  sigHelpTimer = 0; sigHelpAsked = sigHelpTyped = false
   if (sigHelpEl) { sigHelpEl.remove(); sigHelpEl = null }
 }
-function sigHelpSchedule(view) {
+function sigHelpUpdate(u) {
+  for (const tr of u.transactions) {
+    if (sigHelpEl && tr.docChanged) sigHelpCall = tr.changes.mapPos(sigHelpCall)
+    if (tr.isUserEvent('input.complete')) sigHelpAsked = true
+    else if (tr.isUserEvent('input.type')) tr.changes.iterChanges((a, b, c, d, text) => { if (/^[(,]/.test(text.sliceString(0))) sigHelpAsked = true })
+  }
+  if (sigHelpEl || sigHelpAsked) sigHelpSchedule(u.view, u.docChanged)
+}
+function sigHelpAsk(view) { sigHelpAsked = true; sigHelpSchedule(view) }
+function sigHelpSchedule(view, typed = false) {
   clearTimeout(sigHelpTimer)
+  sigHelpTyped ||= typed
   if (!view.hasFocus || !view.state.selection.main.empty || view.state.readOnly) { sigHelpHide(); return }
   if (window.__booted && !/\.typ$/i.test(tplName || tabName(activeFile))) { sigHelpHide(); return }
   sigHelpTimer = setTimeout(() => sigHelpPaint(view), 90)
@@ -79,8 +97,10 @@ function sigHelpPaint(view) {
   if (!view.hasFocus || !view.state.selection.main.empty || $('cmWrap')?.hidden || $('pop')?.style.display !== 'none') { sigHelpHide(); return }
   typstPkgWarm(view.state.doc)
   const pos = view.state.selection.main.head
-  const call = typstCallAt(view.state, pos)
-  if (!call) { sigHelpHide(); return }
+  const call = typstCallAt(view.state, pos), stays = sigHelpAsked || sigHelpTyped || call?.openPos === sigHelpCall
+  sigHelpAsked = sigHelpTyped = false
+  if (!call || !stays || typstInProse(view.state, pos, call.openPos)) { sigHelpHide(); return }
+  sigHelpCall = call.openPos
   const sig = typstResolveSignature(view.state, pos, call.name, call.math)
   if (!sig || !sig.params.length) { sigHelpHide(); return }
   // Identify active parameter
@@ -456,7 +476,9 @@ function typstQuickFixes(doc, diag, from, to) { // return [{ name, apply(view) }
       }
     }
     if (!fixes.length && typeof typstGlobalCompletions !== 'undefined' && to > from) {
-      const closest = typstClosest(name, typstGlobalCompletions.map(c => c.label))
+      const letters = s => [...s.toLowerCase()].sort().join(''), names = typstGlobalCompletions.map(c => c.label)
+      // Swapped letters first (tabel is table, not label). Two of four letters changed is another word (todo, toml)
+      const closest = typstClosest(name, names.filter(n => letters(n) === letters(name))) || typstClosest(name, names, name.length > 4 ? 2 : 1)
       if (closest) fixes.push(replaceFix(t('editor.fixReplace', { name: closest }), closest))
     }
   }
@@ -493,7 +515,7 @@ function typstQuickFixes(doc, diag, from, to) { // return [{ name, apply(view) }
   // 4. "unknown font family: Foo" -> closest available font
   const unkFont = msg.match(/unknown font family:\s*([^\n]+)/i)
   if (unkFont && typeof availableFonts === 'function' && to > from) {
-    const closest = typstClosest(unkFont[1].trim(), availableFonts().map(f => f.family), 3)
+    const closest = typstClosest(unkFont[1].trim(), availableFonts().map(f => f.family))
     if (closest) {
       const span = doc.sliceString(from, to)
       const quoted = /^["']/.test(span) ? `"${closest}"` : closest

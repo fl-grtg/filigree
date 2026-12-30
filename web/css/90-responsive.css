@@ -322,7 +322,7 @@ html.touch-input aside .has-proposal .fhd.project:not(.menu-open) > .mini:not(.p
   #menu.sheet .lb { white-space: normal; overflow-wrap: anywhere; }
   #menu.sheet .mRange { min-height: 56px; }
   #menu.sheet .mRange input { width: 44%; }
-  #sharePop, #histPop, #inboxPop, #commentsPop, #symPop, #tplPop, #exportPop, body:not(.pvwin) :is(#pop, #pvCard, #srcCard):not(.errs) {
+  #sharePop, #histPop, #inboxPop, #commentsPop, #checkPop, #symPop, #tplPop, #exportPop, body:not(.pvwin) :is(#pop, #pvCard, #srcCard):not(.errs) {
     position: fixed; inset: auto 0 calc(100dvh - var(--visible-height, 100dvh)) !important; margin: auto;
     width: min(100%, 480px); max-width: none; padding-bottom: calc(12px + env(safe-area-inset-bottom));
     max-height: calc(var(--visible-height, 100dvh) - var(--bar) - env(safe-area-inset-top) - 10px) !important;
@@ -520,7 +520,7 @@ html.touch-input aside .has-proposal .fhd.project:not(.menu-open) > .mini:not(.p
   body.keyboard #galGrid .wSheet { display: none; }
   .mRow { flex-wrap: wrap; }
   #mCard .mRow button, #mInp, #mCard #mExtra input:not([type="checkbox"]), .navRow { min-height: 44px; }
-  :is(#setPop, #histPop, #sharePop, #exportPop, #commentsPop, #inboxPop, #symPop, #tplPop) .sTop button,
+  :is(#setPop, #histPop, #sharePop, #exportPop, #commentsPop, #inboxPop, #checkPop, #symPop, #tplPop) .sTop button,
   :is(#pop, #pvCard, #srcCard) .rr .ib, :is(#pop, #pvCard, #srcCard) .bar .ib { min-width: 40px; min-height: 40px; }
   #exportPop :is(select, input[type=text]), #exportPop .expAct button, #sharePop > .row > * { min-height: 42px; }
   #sharePop .shareGo { width: 42px; }

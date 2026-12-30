@@ -2026,10 +2026,10 @@ function paintErr() {
       const fixes = typeof typstQuickFixes === 'function' ? typstQuickFixes(doc, d, r.from, r.to) : []
       diags.push({ from: r.from, to: r.to, severity: warn ? 'warning' : 'error', message: raw, source: 'typst', ...(fixes.length ? { actions: fixes } : {}) })
       if (row) {
-        row.messages.add(detail)
+        row.messages.add(detail); row.plain.add(raw)
         row.to = Math.max(row.to, r.to)
         if (fixes.length) row.fixes = (row.fixes || []).concat(fixes).slice(0, 3)
-      } else byLine.set(r.line, { path: d.path, line: r.line, col: r.explicit ? r.col : 0, from: r.from, to: r.to, raw, messages: new Set([detail]), fixes, warn })
+      } else byLine.set(r.line, { path: d.path, line: r.line, col: r.explicit ? r.col : 0, from: r.from, to: r.to, raw, messages: new Set([detail]), plain: new Set([raw]), fixes, warn })
     } else { // foreign file (package) or no position: no mark possible, but never drop it
       let where = (d && d.package ? d.package + ' ' : '') + (d && d.path && !/(^|\/)__doc__\.typ$/.test(d.path) ? d.path : '')
       const range = d?.range ?? d?.span ?? d?.location

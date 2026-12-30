@@ -274,6 +274,13 @@ test('typst-intel provides signature help, import/show/param completions, and di
   assert.equal(callAtEnd('#set text(\n /* note */\n  ').name, 'text')
   assert.equal(callAtEnd('#set text(size: rgb(1,2,3), /* , */ fill: ').activeNamed, 'fill')
 
+  // Signature help comes with "(", "," and an accepted suggestion, not with a click, a quick fix or other letters
+  const asked = vm.runInContext(`(u => { let n = 0; const real = sigHelpSchedule; sigHelpSchedule = () => n++; sigHelpUpdate(u); sigHelpSchedule = real; sigHelpAsked = false; return n })`, ctx)
+  const call = CMV.EditorState.create({ doc: '#text(size: 1pt)' }), after = spec => asked({ docChanged: !!spec.changes, transactions: [call.update(spec)] })
+  const put = (insert, userEvent) => after({ changes: { from: 15, insert }, userEvent })
+  assert.deepEqual([put('(', 'input.type'), put('()', 'input.type'), put(', ', 'input.type'), put('fill: ', 'input.complete')], [1, 1, 1, 1])
+  assert.deepEqual([put('x', 'input.type'), put('(a, b)', 'input.paste'), put('"Libertinus Serif"'), after({ selection: { anchor: 8 }, userEvent: 'select.pointer' })], [0, 0, 0, 0])
+
   // 1. Signature help inside builtin `#text(size: 12pt, fill: `
   const s1 = CMV.EditorState.create({ doc: '#text(size: 12pt, fill: ', extensions: CMV.typst_lezer() })
   const call1 = ctx.typstCallAt(s1, s1.doc.length)
@@ -333,6 +340,10 @@ test('typst-intel provides signature help, import/show/param completions, and di
   assert.ok(!hiddenFixes.some(f => f.name.includes('fixImport')))
   const hintFixes = ctx.typstQuickFixes(doc6, { message: 'unknown variable: txt', hints: ['did you mean `text`?'] }, 40, 43)
   assert.ok(hintFixes.some(f => f.name.includes('text')))
+  const typo = name => ctx.typstQuickFixes(CMV.EditorState.create({ doc: '#' + name }).doc, { message: 'unknown variable: ' + name }, 1, 1 + name.length)
+  assert.equal(typo('todo').length, 0) // not "toml"
+  assert.ok(typo('gird')[0].name.includes('grid'))
+  assert.ok(typo('tabel')[0].name.includes('table')) // not "label"
   const view = {
     state: CMV.EditorState.create({ doc: 'line\n#txet' }), focus() {},
     dispatch(tr) { this.state = this.state.update(tr).state },

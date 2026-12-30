@@ -109,10 +109,16 @@ body:has(#split.drag, #sideSplit.drag, #wsSplit.drag, #vsplit.drag) :is(:is(#pop
 .typ-hover.full > div + div { margin-top: 6px; }
 .typ-hover b { font-weight: 650; }
 .typ-hover.err {
-  position: fixed; z-index: 90; width: max-content; max-width: min(380px, calc(100vw - 16px));
+  position: fixed; z-index: 90; width: max-content; max-width: min(480px, calc(100vw - 16px));
   max-height: 35vh; overflow: auto; overflow-wrap: anywhere; background: var(--card);
-  border: 1px solid var(--line-2); border-left: 3px solid var(--danger); border-radius: var(--r-sm); box-shadow: var(--sh-pop);
+  display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; line-height: 20px;
+  border-radius: var(--r-sm); box-shadow: var(--sh-pop);
 }
+.errTipIcon { display: flex; flex: none; align-items: center; height: 20px; color: var(--danger); }
+.errTipIcon svg { width: 15px; height: 15px; }
+.typ-hover.err.warn .errTipIcon { color: var(--warning); }
+.errTipBody { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 14px; min-width: 0; } /* the fix stands beside a short message, below a long one */
+.errTipText { min-width: 0; }
 #cmWrap .cm-errLine:not(.cm-quietError) {
   background: color-mix(in srgb, var(--danger) 5%, transparent);
   box-shadow: inset 2px 0 var(--danger);
@@ -121,7 +127,6 @@ body:has(#split.drag, #sideSplit.drag, #wsSplit.drag, #vsplit.drag) :is(:is(#pop
   background: color-mix(in srgb, var(--warning) 6%, transparent);
   box-shadow: inset 2px 0 var(--warning);
 }
-.typ-hover.err.warn { border-left-color: var(--warning); }
 #cmWrap .cm-quietError .cm-lintRange-error { background-image: none; }
 #cmWrap .cm-quietError .cm-lintPoint-error::after { visibility: hidden; }
 #cmWrap .cm-scroller { overflow-x: clip; }
@@ -455,8 +460,8 @@ aside .doc .package-accept-action { visibility: visible; }
 .typ-builtinHover .bhSig code { font-family: var(--mono); font-size: 12px; color: var(--tok-func); }
 .typ-builtinHover .bhDoc { margin-top: 4px; color: var(--sub); font-size: 12px; line-height: 1.45; }
 .navSymbol .symbolDoc { margin-top: 4px; color: var(--sub); font-size: 12px; line-height: 1.4; white-space: pre-wrap; max-width: 340px; }
-.errFixes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
-.errFixes .ibtn { font-size: 11.5px; padding: 3px 8px; min-height: 24px; border: 1px solid var(--line-2); background: var(--panel); border-radius: var(--r-xs); }
-.errFixes .ibtn:hover { background: var(--acc-soft); border-color: var(--acc); color: var(--acc); }
+.errFixes { display: flex; flex-wrap: wrap; gap: 6px; margin: -3px -4px -3px 0; }
+.errFixes .btn { border-radius: 4px; }
+.errFixes .btn, #checkPop .checkFix { min-height: 26px; padding: 3px 9px; font: 500 12px var(--ui); }
 @keyframes dropIn { from { opacity: 0; } }
 @keyframes dropGlow { from { background: var(--acc-soft); } to { background: transparent; } }

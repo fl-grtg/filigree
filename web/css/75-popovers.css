@@ -262,8 +262,8 @@
 :is(#pop, #pvCard, #srcCard) .bar .ib { border-radius: var(--r-xs); width: 24px; height: 24px; min-width: 24px; min-height: 24px; padding: 0; color: var(--faint); }
 #cBadge.done { opacity: .72; }
 #commentsPop { width: 356px; padding: 10px; font-size: 12.5px; }
-:is(#commentsPop, #inboxPop) { display: flex; flex-direction: column; overflow: hidden; } /* only the list scrolls, the title row stays */
-:is(#commentsPop, #inboxPop) .sTop { flex: none; }
+:is(#commentsPop, #inboxPop, #checkPop) { display: flex; flex-direction: column; overflow: hidden; } /* only the list scrolls, the title row stays */
+:is(#commentsPop, #inboxPop, #checkPop) .sTop { flex: none; }
 .scrollFade { flex: 0 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; }
 #commentsPop .sTop { margin: 0 0 4px; padding: 0; border: 0; gap: 2px; }
 #commentsPop .sTop b { padding-left: 8px; }
@@ -911,10 +911,10 @@ body:has(:is(.chgOverlay, .paperFind)) #menu { z-index: calc(var(--z-modal) + 1)
 }
 
 /* Inbox: bell with count, list popover under it */
-#inboxPop { position: absolute; top: calc(100% + 6px); right: 8px; z-index: var(--z-pop); width: 360px; max-width: calc(100vw - 24px); max-height: min(80vh, calc(var(--visible-height, 100dvh) - 64px)); padding: 8px; font-size: 12.5px; background: var(--card); border-radius: var(--r-pop); box-shadow: var(--sh-pop); color: var(--text); }
+:is(#inboxPop, #checkPop) { position: absolute; top: calc(100% + 6px); right: 8px; z-index: var(--z-pop); width: 360px; max-width: calc(100vw - 24px); max-height: min(80vh, calc(var(--visible-height, 100dvh) - 64px)); padding: 8px; font-size: 12.5px; background: var(--card); border-radius: var(--r-pop); box-shadow: var(--sh-pop); color: var(--text); }
 #inboxPop .sTop button { min-height: 26px; padding: 2px 8px; font-size: 12px; }
 #inboxPop .sTop button:last-child { padding: 0; }
-#inboxPop .histEmpty { padding: 8px; font-size: 12.5px; color: var(--sub); }
+:is(#inboxPop, #checkPop) .histEmpty { padding: 8px; font-size: 12.5px; color: var(--sub); }
 .inDay { padding: 8px 8px 2px; font-size: 11px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--sub); }
 .inItem { height: auto; display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: start; gap: 0 8px; width: 100%; padding: 8px; text-align: left; background: none; border: 0; border-radius: var(--r-sm); color: var(--text); font: inherit; cursor: pointer; }
 .inItem:hover, .inItem:focus-visible { background: var(--hover); }
@@ -940,3 +940,24 @@ body:has(:is(.chgOverlay, .paperFind)) #menu { z-index: calc(var(--z-modal) + 1)
 @media (hover: hover) { .inItem:is(:hover, :focus-within) .tm { visibility: hidden; } }
 .inDismiss:hover { background: var(--press); color: var(--text); }
 @media (hover: none) { .inDismiss { visibility: visible; grid-row: 2; } }
+
+/* Check before submitting: the rows of the inbox. The icon says what it is, its colour how urgent. */
+#checkPop .sTop .spin { margin: 0; vertical-align: 0; }
+#checkPop .inItem .av { border-radius: 0; color: var(--sub); }
+#checkPop .inItem.must .av { color: var(--danger); }
+#checkPop .inItem.look .av { color: var(--warning); }
+#checkPop .inItem .av svg { width: 15px; height: 15px; }
+#checkPop .inItem .ln { -webkit-line-clamp: 3; }
+#checkPop .inItem.still { cursor: default; }
+#checkPop .inItem.still:hover { background: none; }
+#checkPop .checkMore { padding: 6px 8px 6px 32px; color: var(--sub); font-size: 12px; }
+#checkPop .checkNote { flex: none; margin-top: 6px; padding: 8px 8px 2px; border-top: 1px solid var(--line); color: var(--sub); line-height: 1.45; }
+#checkPop .histEmpty:has(b) { display: grid; justify-items: center; gap: 4px; flex: none; padding: 20px 20px 18px; text-align: center; line-height: 1.45; }
+#checkPop .histEmpty:has(b) b { color: var(--text); font-size: 14px; }
+#checkPop .histEmpty:has(b) .navIcon { display: grid; place-items: center; width: 36px; height: 36px; margin-bottom: 6px; border-radius: 50%; background: color-mix(in srgb, var(--addition) 14%, transparent); color: var(--addition); }
+#checkPop .histEmpty:has(b) .navIcon svg { width: 20px; height: 20px; }
+#checkPop .checkFix { align-self: flex-start; margin-top: 4px; }
+#checkPop .checkToggle { display: block; padding: 0; border: 0; background: none; color: var(--sub); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+#checkPop .checkToggle:hover { color: var(--text); }
+#checkPop .inItem.ignored :is(.ln, .av) { color: var(--sub); }
+@media (hover: none) { #checkPop .inDismiss { grid-row: 1; } } /* no time beside it, as in the inbox */

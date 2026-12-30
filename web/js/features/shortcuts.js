@@ -117,6 +117,7 @@ const SC_ACTIONS = [
   { id: 'history', cat: 'document', label: 'shortcuts.history', def: '', when: () => scAppOn() && scShown('histBtn'), run: () => scClick('histBtn') },
   { id: 'share', cat: 'document', label: 'shortcuts.share', def: '', when: () => scAppOn() && scShown('shareBtn'), run: () => scClick('shareBtn') },
   { id: 'exportPdf', cat: 'document', label: 'shortcuts.exportPdf', def: '', when: () => scAppOn() && scShown('dlPdf'), run: () => scClick('dlPdf') },
+  { id: 'submitCheck', cat: 'document', label: 'check.title', def: '', when: () => scAppOn() && window.checkAvailable(), run: () => { window.openSubmitCheck(); return true } },
   // Edit: find and formatting
   { id: 'find', cat: 'edit', label: 'shortcuts.find', def: 'mod+f', run: () => { if (!scAppOn()) return false; openFind(); return true } },
   { id: 'findNext', cat: 'edit', label: 'shortcuts.findNext', def: 'mod+g', typing: true, when: () => findOpen, run: () => { stepFind(1); return true } },
@@ -126,7 +127,7 @@ const SC_ACTIONS = [
   { id: 'underline', cat: 'edit', label: 'shortcuts.underline', def: 'mod+u', typing: true, when: () => cm.hasFocus, run: () => { fmtApply('underline'); return true } },
   { id: 'format', cat: 'edit', label: 'shortcuts.format', def: 'alt+shift+f', when: () => scAppOn() && !scInField(), run: () => { if (!fmtEditable()) return false; formatDoc(false); return true } },
   // Editor: CodeMirror commands the registry owns
-  { id: 'complete', cat: 'editor', label: 'shortcuts.complete', def: 'ctrl+space', typing: true, when: () => cm.hasFocus && !cm.state.readOnly, run: () => startCompletion(cm) },
+  { id: 'complete', cat: 'editor', label: 'shortcuts.complete', def: 'ctrl+space', typing: true, when: () => cm.hasFocus && !cm.state.readOnly, run: () => { sigHelpAsk(cm); return startCompletion(cm) } },
   { id: 'toggleComment', cat: 'editor', label: 'shortcuts.toggleComment', def: 'mod+/', typing: true, when: () => cm.hasFocus && !cm.state.readOnly, run: () => toggleComment(cm) },
   { id: 'moveLineUp', cat: 'editor', label: 'shortcuts.moveLineUp', def: 'alt+arrowup', typing: true, when: () => cm.hasFocus && !cm.state.readOnly, run: () => moveLineUp(cm) },
   { id: 'moveLineDown', cat: 'editor', label: 'shortcuts.moveLineDown', def: 'alt+arrowdown', typing: true, when: () => cm.hasFocus && !cm.state.readOnly, run: () => moveLineDown(cm) },
@@ -640,7 +641,7 @@ function scCloseLayer() {
   }
   if (findOpen) { closeFind(); return true }
   if (document.getElementById('watchBox')) { closeWatchBox(true); return true } // watch menu: same, focus the bell
-  if ($('pop').style.display !== 'none' && ['inboxPop', 'commentsPop'].some(id => popPinned($(id)))) { closePop(true); return true } // first the card, then the list it came from
+  if ($('pop').style.display !== 'none' && ['inboxPop', 'commentsPop', 'checkPop'].some(id => popPinned($(id)))) { closePop(true); return true } // first the card, then the list it came from
   closePop(); hidePops()
   if (document.getElementById('searchFilters')) { closeSearchFilters(); $(sfFor).focus(); return true }
   if (findQ && $('side').contains(document.activeElement)) { clearSearch(document.activeElement === $('q')); return true } // only with focus in the search/sidebar: Esc in the editor must not wipe it

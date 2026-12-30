@@ -237,3 +237,28 @@ def test_without_workers_the_page_compiles_and_exports_svg(page):
         page.locator("#exportPop button.primary").click()
     svg = download.value.path().read_text("utf-8")
     assert svg.startswith("<svg") and "typst-text" in svg
+
+
+def test_signature_help_comes_while_a_call_is_written(page):
+    register(page, "intel_when")
+    create_doc(page, "When")
+    wait_doc_sync(page)
+    editor, sig_help = page.locator("#cm .cm-content"), page.locator(".typ-sigHelp")
+
+    type_source(page, "")
+    page.keyboard.type("#figure(")
+    expect(sig_help).to_contain_text("figure(")
+    page.keyboard.type("rect(")
+    expect(sig_help).to_contain_text("rect(")
+    page.keyboard.type("), ")
+    expect(sig_help).to_contain_text("figure(")
+    page.keyboard.type("caption: [Red, green")  # prose, not an argument
+    expect(sig_help).to_have_count(0)
+
+    type_source(page, '#set text(font: "Libertinus Seriff", size: 11pt)')
+    page.keyboard.press("Escape")
+    editor.get_by_text("size", exact=True).click()  # in a finished call
+    page.keyboard.press("Control+Space")
+    expect(sig_help).to_contain_text("text(")
+    page.keyboard.press("Escape")
+    expect(sig_help).to_have_count(0)

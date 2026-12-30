@@ -171,7 +171,7 @@ def test_11_shortcut_settings_conflict_reset(page):
         "search": "Navigation", "lastTab": "Navigation", "nextTab": "Navigation", "prevTab": "Navigation", "settings": "Navigation", "openHelp": "Navigation", "closeLayer": "Navigation",
         "toggleSidebar": "View", "toggleTheme": "View", "cycleView": "View", "viewEditor": "View", "viewSplit": "View", "viewPreview": "View", "viewWindow": "View",
         "presentation": "View", "toggleWrap": "View",
-        "save": "Document", "newProject": "Document", "comment": "Document", "history": "Document", "share": "Document", "exportPdf": "Document",
+        "save": "Document", "newProject": "Document", "comment": "Document", "history": "Document", "share": "Document", "exportPdf": "Document", "submitCheck": "Document",
         "find": "Edit", "findNext": "Edit", "findPrev": "Edit", "bold": "Edit", "italic": "Edit", "underline": "Edit", "format": "Edit",
         "findEnterNext": "Edit", "findEnterPrev": "Edit",
         "complete": "Editor", "toggleComment": "Editor", "moveLineUp": "Editor", "moveLineDown": "Editor", "copyLineUp": "Editor", "copyLineDown": "Editor",

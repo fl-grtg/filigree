@@ -390,3 +390,10 @@ CREATE TABLE IF NOT EXISTS source_texts (
  labels TEXT NOT NULL,              -- JSON: the page numbers a reader would cite
  text TEXT NOT NULL                 -- pages separated by form feeds, '' = nothing to read
 );
+
+-- check_ignored: rows of "Check before submitting" that stay as they are, for everybody who opens the document.
+CREATE TABLE IF NOT EXISTS check_ignored (
+ doc_id TEXT NOT NULL REFERENCES docs(id) ON DELETE CASCADE,
+ item TEXT NOT NULL,                -- what it is about, made by the browser: kind, place and words
+ PRIMARY KEY(doc_id, item)
+);

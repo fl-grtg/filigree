@@ -12,7 +12,7 @@ If you are signed out while you work, for example because the session was ended 
 
 ### Typst navigation
 
-Use Ctrl+Space for suggestions, including imported functions and their named arguments. Signature help appears inside a call. Escape dismisses the suggestions and signature help.
+Use Ctrl+Space for suggestions, including imported functions and their named arguments. Signature help appears while you write a call, and with Ctrl+Space inside an existing one. Escape dismisses the suggestions and signature help.
 
 Tab accepts a suggestion. Enter accepts it too once you have typed two letters of the word or chosen an entry with the arrow keys. If the word is already complete, or in a formula, Enter starts a new line.
 
@@ -210,6 +210,20 @@ It is not printed. With these packages, the animation steps of a slide count as 
   - Numbers that Word or LaTeX cannot count themselves, for example "Step 1" or a list that counts down, are plain text. A note inside a note follows the text of the outer note. Page numbers in the text and your own citation style (`.csl`, LaTeX only) are not carried over.
   - Compile LaTeX with XeLaTeX or LuaLaTeX, and with Biber when the ZIP contains a `references.bib`. In Word, right-click the table of contents and choose **Update Field** to get its page numbers.
 - A whole project as ZIP. With Git turned on, the ZIP contains the project's `.git` (history, remote and branch, never the token), and so does the backup under Settings → Backup and storage.
+
+### Check before submitting
+
+**Export → Check before submitting** (also in the **File** menu and in quick search) lists what is still wrong with the open document and the files it includes. Click a row to go to the place. On a computer the list stays open while you work, and the arrow at the top checks again. Once nothing is open any more, it says **Nothing left to do** and a click elsewhere closes it. Opened again without a change in between, it shows the last result for up to five minutes. The check changes nothing and runs only when you ask for it, so reviewers can use it too.
+
+- **Must fix:** errors, references and citations that lead nowhere, missing files, `#todo` notes (also the yellow marks of the LaTeX import), placeholder text such as "Text here …" or `#lorem`, and headings without text.
+- **Worth a look:** fonts the server does not have, pictures with less than 150 dpi at their printed size, the reason why a PDF/A export is not possible, other warnings of Typst, `TODO` or `FIXME` in the text or in comments, open comments and open proposals. Of the sources in your list of references: retracted papers, missing details (for example the publisher of a book or the access date of a web page), a year that differs from Crossref, a DOI that belongs to another work, and one work listed under two keys.
+- **For your information:** sources in your `.bib` files that are never cited, figures without a caption when others have one, labelled figures and tables the text never refers to, and preprints that have been published since.
+
+Some rows have a button that solves them: it replaces a font by the closest one available, or fills in missing details of a source. **×** leaves a row out of the list for everybody who opens the document, and **Show ignored** at the bottom brings it back. Errors, broken references, missing files, comments and proposals cannot be ignored. Reviewers can run the check but not ignore or fix rows.
+
+To compare your sources, the server sends their DOIs, and nothing else, to Crossref. Sources without a DOI are only checked for missing details, in `.bib` files.
+
+Pictures and PDF/A can only be checked once the document has no errors. Vector pictures (SVG, PDF) are always sharp and not listed. While a proposal is open, the check is not available, because it looks at the accepted text.
 
 ## Account settings
 
