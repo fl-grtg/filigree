@@ -3,10 +3,12 @@
 // (backend/routers/talks.py). News travels over the event stream every signed-in page already has.
 const REMOTE_MARK = 'typst_remote' // keeps the wish through a sign-in at another site
 const REMOTE_BEAT = 30_000, REMOTE_POLL = 5000 // the presenter's sign of life; the phone's look in case an event got lost
-let remoteId = '', remoteOn = false, remoteBusy = false, remoteAgain = false, remoteT = 0, remoteBeatT = 0
+const REMOTE_MUTE = 4000, REMOTE_STALE = 90_000 // the presenter's browser answers a press at once, and sends its sign of life every minute even when hidden
+const REMOTE_FOR = 'typst_remote_for' // the account whose phone was connected in this tab: its next talk goes there by itself, also after a reload
+let remoteId = '', remoteNew = false, remoteOn = false, remoteBusy = false, remoteAgain = false, remoteT = 0, remoteBeatT = 0
 let remotePicOf = null, remotePic = '' // [pdf, page] of the picture
 let remoteCardBox = null
-let phone = null // { box, parts, state, got, tick, poll } on the phone
+let phone = null // { box, parts, state, got, asked, late, tick, poll } on the phone
 if (new URLSearchParams(location.search).has('remote')) try { sessionStorage.setItem(REMOTE_MARK, '1') } catch (e) {}
 
 let wakeLock = null
@@ -33,15 +35,20 @@ function remoteCard() {
   state.setAttribute('role', 'status')
   card.append(el('p', '', t('presentation.remoteHow', { user })), link, state)
   remoteCardBox = card
-  if (!remoteId) {
-    remoteId = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('')
-    remoteBeatT = setInterval(remotePush, REMOTE_BEAT)
-    remoteSend(true)
-    if (!sideES) watchSidebar() // its commands come over this stream
-  }
+  remoteStart()
   remotePaint()
   return card
 }
+function remoteStart() {
+  if (remoteId) return
+  remoteId = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('')
+  remoteNew = true // until the server knows this talk: it takes over from an earlier one
+  remoteBeatT = setInterval(remotePush, REMOTE_BEAT)
+  remoteSend()
+  if (!sideES) watchSidebar() // its commands come over this stream
+}
+function remoteKeep(name) { try { sessionStorage.setItem(REMOTE_FOR, name) } catch (e) {} }
+function remoteResume() { try { if (docId && user && sessionStorage.getItem(REMOTE_FOR) === user) remoteStart() } catch (e) {} } // a talk started again: the phone goes on
 function remotePaint() {
   const state = remoteCardBox?.querySelector('.rmState')
   if (!state) return
@@ -77,7 +84,7 @@ async function remotePicture(k) {
   remotePicOf = [pdf, k]
   return remotePic
 }
-async function remoteSend(start) {
+async function remoteSend() {
   if (!remoteId) return
   if (remoteBusy) { remoteAgain = true; return }
   remoteBusy = true
@@ -87,12 +94,13 @@ async function remoteSend(start) {
     if (picture === undefined) drawing.then(remotePush, () => {})
     if (id !== remoteId || !P.isOn()) return
     const at = P.where()
-    await api('PUT', '/api/talk', { id, doc_id: docId, start: start === true, title: docTitle.slice(0, 100), slide: at.slide, slides: at.slides, step: at.step, steps: at.steps,
+    await api('PUT', '/api/talk', { id, doc_id: docId, start: remoteNew, title: docTitle.slice(0, 100), slide: at.slide, slides: at.slides, step: at.step, steps: at.steps,
       notes: P.notes().slice(0, 20_000), next: picture || '', next_step: at.step < at.steps, screen: P.blank(), clock_ms: Math.round(P.clock()), running: P.running() })
-    if (id !== remoteId) remoteDrop(id) // ended while this was on its way: it must not come back on the phone
+    if (id === remoteId) remoteNew = false
+    else remoteDrop(id) // ended while this was on its way: it must not come back on the phone
   } catch (e) {
-    if (id === remoteId && e.status === 409) { remoteStop(); toast(t('presentation.remoteTaken')) }
-    else if (start === true) { remoteStop(); P.closeLayer(); toast(e.message) }
+    if (id === remoteId && e.status === 409) { remoteStop(); remoteKeep(''); toast(t('presentation.remoteTaken')) }
+    else if (id === remoteId && remoteNew && P.layer() === remoteCardBox) { remoteStop(); P.closeLayer(); toast(e.message) }
     else if (id === remoteId) { clearTimeout(remoteT); remoteT = setTimeout(remoteSend, 2000) }
   } finally {
     remoteBusy = false
@@ -106,8 +114,9 @@ function remoteCommand(data) { // from the event stream: <talk>.<command>
   else if (command === 'black') P.blank('black')
   else if (command === 'hello' && !remoteOn) {
     remoteOn = true
+    remoteKeep(user)
     remotePaint()
-    if (P.layer() === remoteCardBox) { P.closeLayer(); toast(t('presentation.remoteOn')) }
+    if (P.layer() === remoteCardBox) { P.closeLayer(); toast({ message: t('presentation.remoteOn'), replaceGroup: 'talk' }) }
   }
 }
 
@@ -141,7 +150,7 @@ function phoneOpen() {
   box.append(top, wait, head, pic, notes, foot)
   document.body.append(box)
   document.title = t('presentation.remote')
-  phone = { box, parts: { place, day, run, head, pic, notes, wait, black }, state: null, got: 0 }
+  phone = { box, parts: { place, day, run, head, pic, notes, wait, black }, state: null, got: 0, asked: 0, late: 0 } // asked: the first press without an answer yet
   phone.tick = setInterval(phoneClock, 500)
   phone.poll = setInterval(phoneLoad, REMOTE_POLL)
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { phoneLoad(); stayAwake(true) } })
@@ -160,13 +169,22 @@ async function phoneLoad() {
   }
   if (n !== phoneSeq) return // a newer answer is on its way
   delete phone.box.dataset.lost
-  phone.state = state; phone.got = Date.now() - (state?.age_ms || 0)
+  const now = Date.now()
+  phone.state = state; phone.got = now - (state?.age_ms || 0)
+  if (!state || phone.got >= phone.asked) { phone.asked = 0; clearTimeout(phone.late) }
+  phone.box.classList.toggle('mute', !!state && (state.age_ms > REMOTE_STALE || (phone.asked > 0 && now - phone.asked >= REMOTE_MUTE)))
   phonePaint()
   if (state && state.id !== before) phoneSend('hello')
 }
 async function phoneSend(command) {
   if (!phone.state) return
-  try { await api('POST', '/api/talk/command', { id: phone.state.id, command }) } catch (e) { phoneLoad(); if (command !== 'hello') toast(e.message) }
+  const at = Date.now(), press = command !== 'hello'
+  if (press && !phone.asked) { phone.asked = at; phone.late = setTimeout(phoneLoad, REMOTE_MUTE + 50) }
+  try { await api('POST', '/api/talk/command', { id: phone.state.id, command }) } catch (e) {
+    if (phone.asked === at) { phone.asked = 0; clearTimeout(phone.late) } // never reached the presenter
+    phoneLoad() // says so when the connection or the talk is gone
+    if (press && e.status && e.status !== 404 && e.status !== 409) toast(e.message)
+  }
 }
 function phoneClock() {
   const s = phone.state, { day, run } = phone.parts
@@ -176,7 +194,7 @@ function phoneClock() {
 function phonePaint() {
   const s = phone.state, { place, head, pic, notes, wait, black } = phone.parts
   phone.box.classList.toggle('idle', !s)
-  wait.textContent = phone.box.dataset.lost ? t('presentation.remoteLost') : s ? '' : t('presentation.remoteNone', { user })
+  wait.textContent = phone.box.dataset.lost ? t('presentation.remoteLost') : phone.box.classList.contains('mute') ? t('presentation.remoteMute') : s ? '' : t('presentation.remoteNone', { user })
   phoneClock()
   if (!s) { place.textContent = ''; return }
   place.textContent = s.slide + ' / ' + s.slides + (s.steps > 1 ? ' · ' + t('presentation.step', { n: s.step, all: s.steps }) : '')
