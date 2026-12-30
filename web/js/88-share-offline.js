@@ -208,11 +208,12 @@ $('shareBtn').onclick = async e => {
 }
 const POP_EXTRA_TRIGGERS = { tplPop: ['tplBtn'], symPop: ['symBtn'], setPop: ['railAv'] }
 function closePopsOnOutside(e) {
-  if (e.target.closest('#modal,#toast,#menu,#submenu,[role^=menuitem],.navigator')) return // quick search has opened its command's list already
+  if (e.target.closest('#modal,#toast,#menu,#submenu,[role^=menuitem]')) return
   const inText = !e.target.isConnected || !!e.target.closest('#cmWrap,#pop,.typ-hover') // a button of the comment card may have drawn it anew already
+  const opened = e.target.closest('.navigator') ? 'checkPop' : '' // this click in quick search may just have opened it
   for (const p of Object.keys(POP_BTN)) { // click outside closes (one loop not 5 blocks)
     const box = $(p)
-    if (!box || box.style.display === 'none' || popPinned(box) && (p !== 'checkPop' || inText)) continue
+    if (!box || box.style.display === 'none' || p === opened || popPinned(box) && (p !== 'checkPop' || inText)) continue
     const triggers = new Set(popTriggers(p))
     const primary = $(POP_BTN[p])
     if (primary) triggers.add(primary)

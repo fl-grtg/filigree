@@ -320,9 +320,11 @@ test('confirmation dialog, toast and row menu clicks do not close the history po
       events[event]({ pointerType: 'touch', target: { closest: selector => selector.split(',').includes(id) } })
       assert.equal(box.style.display, '')
     }
-    events[event]({ pointerType: 'touch', target: { closest: () => null } })
-    assert.equal(box.style.display, 'none')
-    box.style.display = ''
+    for (const id of ['', '.navigator']) { // quick search is outside too
+      events[event]({ pointerType: 'touch', target: { closest: selector => selector === id } })
+      assert.equal(box.style.display, 'none')
+      box.style.display = ''
+    }
   }
 })
 
