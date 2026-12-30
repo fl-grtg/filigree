@@ -5,10 +5,8 @@ import base64
 import hmac
 import logging
 import re
-import shutil
 import sqlite3
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
@@ -30,7 +28,7 @@ from backend.schemas import (
     Register,
     SpellPreference,
 )
-from backend.services import agents, project_git
+from backend.services import accounts, agents, project_git
 from backend.services import quota as quota_svc
 from backend.services.apikeys import KEY_ROLES, mint_api_key
 from backend.services.locks import _drop_user_locks, _named_lock
@@ -56,7 +54,10 @@ def login(b: Login, res: Response, req: Request) -> dict:
     deps.limited(req, "login", name.lower())
     if config.load().DISABLE_PASSWORD_LOGIN:
         raise HTTPException(403, "Password login disabled")
-    token = auth.create_session(name, b.password, auth.detect_os(req.headers))
+    try:
+        token = auth.create_session(name, b.password, auth.detect_os(req.headers))
+    except auth.Blocked:
+        raise HTTPException(403, "This account is blocked. Ask your administrator.") from None
     if not token:
         log.warning("login failed")
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid login")
@@ -139,6 +140,8 @@ def register(b: Register, res: Response, req: Request) -> dict:
                 if cfg.REGISTRATION == "closed":
                     log.warning("register blocked (closed)%s", ctx)
                     raise HTTPException(403, "Registration disabled")
+                if accounts.take_invite(con, b.invite.strip(), name):  # a personal invitation admits in every mode but closed
+                    link = False
                 elif cfg.REGISTRATION == "invite-only" and not link and not _invite_ok(b.invite, cfg.REGISTRATION_INVITE_TOKEN):
                     if not cfg.REGISTRATION_INVITE_TOKEN:
                         log.warning("register blocked (invite-only, no token configured)%s", ctx)
@@ -156,6 +159,10 @@ def register(b: Register, res: Response, req: Request) -> dict:
                         raise HTTPException(403, "Invalid invite code") from e
                 if empty:
                     log.warning("first user created")
+                    if cfg.REGISTRATION == "invite-only" and _invite_ok(b.invite, cfg.REGISTRATION_INVITE_TOKEN):
+                        # Knowing the server's own code on an empty server means having set it up.
+                        con.execute("UPDATE users SET is_admin=1 WHERE name=?", (name,))
+                        accounts.note(con, "", "admin_on", name)
         except sqlite3.IntegrityError as e:
             raise HTTPException(400, "Registration failed") from e
         except sqlite3.OperationalError as e:
@@ -299,8 +306,8 @@ def get_me(req: Request, user: str = Depends(deps.me)) -> dict:
     pw_enabled = not config.load().DISABLE_PASSWORD_LOGIN
     con = db.connect()
     try:
-        r = con.execute("SELECT hash, avatar, spell_language, git_email, git_token, git_host FROM users WHERE name=?", (user,)).fetchone()
-        return {"user": user, "hasAvatar": bool(r and r["avatar"]),
+        r = con.execute("SELECT hash, avatar, spell_language, git_email, git_token, git_host, is_admin FROM users WHERE name=?", (user,)).fetchone()
+        return {"user": user, "is_admin": bool(r and r["is_admin"]), "hasAvatar": bool(r and r["avatar"]),
                 "has_password": bool(pw_enabled and (auth.has_password(r["hash"]) if r else True)),
                 "import_files": pandoc.available(),
                 "spell_language": r["spell_language"] if r else "auto",
@@ -545,9 +552,11 @@ async def change_password(b: PwChange, req: Request, res: Response, user: str = 
     new_tok = auth.mint(user, auth.detect_os(req.headers), inherit_device_from=auth.sha(deps.session_token(req)))
     con = db.connect()
     try:
-        con.execute("UPDATE users SET hash=? WHERE name=?", (auth.hash_password(b.new), user))
+        if not con.execute("UPDATE users SET hash=? WHERE name=? AND blocked_at=''", (auth.hash_password(b.new), user)).rowcount:
+            raise HTTPException(403, "This account is blocked")  # blocked while this was under way
         con.execute("DELETE FROM sessions WHERE username=? AND token_hash!=?", (user, auth.sha(new_tok)))
         con.execute("DELETE FROM login_tokens WHERE username=?", (user,))  # permanent login links are sessions in waiting
+        con.execute("DELETE FROM password_resets WHERE username=?", (user,))
         if b.revoke_keys:
             con.execute("UPDATE api_keys SET revoked=1 WHERE username=?", (user,))
         con.commit()
@@ -573,20 +582,23 @@ async def rename_me(b: NameChange, req: Request, user: str = Depends(deps.me)) -
     try:
         with db.tx() as con:
             row = con.execute(
-                "SELECT hash, avatar, oidc_issuer, oidc_sub, migration_bytes, spell_language, git_email, git_token, git_host FROM users WHERE name=?",
+                "SELECT hash, avatar, oidc_issuer, oidc_sub, migration_bytes, spell_language, git_email, git_token, git_host, is_admin, created_at, last_seen, blocked_at FROM users WHERE name=?",
                 (user,),
             ).fetchone()
             if not row:
                 raise HTTPException(404, "User gone")
+            if row["blocked_at"]:  # blocked since the request started: the new name must not be free of it
+                raise HTTPException(403, "This account is blocked. Ask your administrator.")
             _dup = con.execute("SELECT name FROM users WHERE name=? COLLATE NOCASE", (new,)).fetchone()
             if _dup and _dup["name"].lower() != user.lower():
                 raise HTTPException(400, "Rename failed")
             con.execute("UPDATE users SET oidc_issuer='', oidc_sub='' WHERE name=?", (user,))
             con.execute(
-                "INSERT INTO users (name, hash, avatar, oidc_issuer, oidc_sub, migration_bytes, spell_language, git_email, git_token, git_host) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO users (name, hash, avatar, oidc_issuer, oidc_sub, migration_bytes, spell_language, git_email, git_token, git_host, "
+                "is_admin, created_at, last_seen) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (new, row["hash"], row["avatar"], row["oidc_issuer"], row["oidc_sub"],
-                 row["migration_bytes"], row["spell_language"], row["git_email"], row["git_token"], row["git_host"]),
+                 row["migration_bytes"], row["spell_language"], row["git_email"], row["git_token"], row["git_host"],
+                 row["is_admin"], row["created_at"], row["last_seen"]),
             )
             con.execute("UPDATE sessions SET username=? WHERE username=?", (new, user))
             con.execute("UPDATE docs SET owner=? WHERE owner=?", (new, user))
@@ -596,6 +608,12 @@ async def rename_me(b: NameChange, req: Request, user: str = Depends(deps.me)) -
             con.execute("UPDATE folders SET owner=? WHERE owner=?", (new, user))
             con.execute("UPDATE api_keys SET username=? WHERE username=?", (new, user))
             con.execute("UPDATE login_tokens SET username=? WHERE username=?", (new, user))
+            con.execute("UPDATE password_resets SET username=? WHERE username=?", (new, user))
+            con.execute("UPDATE password_resets SET created_by=? WHERE created_by=?", (new, user))
+            con.execute("UPDATE signup_invites SET used_by=? WHERE used_by=?", (new, user))
+            con.execute("UPDATE signup_invites SET created_by=? WHERE created_by=?", (new, user))
+            if row["is_admin"]:
+                accounts.note(con, new, "rename", user)
             con.execute("UPDATE projects SET owner=? WHERE owner=?", (new, user))
             con.execute("UPDATE project_members SET username=? WHERE username=?", (new, user))
             con.execute("UPDATE project_watch SET username=? WHERE username=?", (new, user))
@@ -692,7 +710,7 @@ def get_avatar(username: str, req: Request, user: str = Depends(deps.me)) -> Res
     deps.limited(req, "files_list")
     con = db.connect()
     try:
-        if username != user:
+        if username != user and not accounts.is_admin(user):  # administrators see the faces in the list of accounts
             ok = con.execute(
                 "SELECT 1 FROM docs d WHERE d.trashed=0 "
                 "AND (d.owner=? OR EXISTS (SELECT 1 FROM shares WHERE doc_id=d.id AND username=?) "
@@ -725,54 +743,7 @@ def get_avatar(username: str, req: Request, user: str = Depends(deps.me)) -> Res
 async def delete_me(b: PwOnly, req: Request, res: Response, user: str = Depends(deps.me)) -> dict:
     deps.limited(req, "pw")
     check_pw(user, b.password, allow_passwordless=True, require_delete_confirm=True, confirm=b.confirm)
-    con = db.connect()
-    try:
-        owned = [r["id"] for r in con.execute("SELECT id FROM docs WHERE owner=?", (user,)).fetchall()]
-        trees = [r["id"] for r in con.execute("SELECT id FROM projects WHERE owner=?", (user,)).fetchall()]
-    finally:
-        con.close()
-    # Files first: trash-rename aside so a crash between FS and DB never loses
-    # data (DB still points at the doc, files restorable from .trash-<id>).
-    trashed_dirs: list[tuple[Path, Path]] = []
-    for did in owned + trees:
-        src = deps.get_files_dir() / did
-        if src.is_dir():
-            dst = deps.get_files_dir() / f".trash-{did}"
-            try:
-                if dst.exists():
-                    shutil.rmtree(dst, ignore_errors=True)
-                src.rename(dst)
-                trashed_dirs.append((src, dst))
-            except OSError as e:
-                log.warning("delete_me %s: trash-rename failed: %s", did, e)
-    try:
-        from backend.services import zotero as zotero_svc
-        with zotero_svc._cred_lock(user):
-            with db.tx() as con:
-                con.execute("DELETE FROM comments WHERE username=? AND parent_id IS NOT NULL", (user,))
-                con.execute("UPDATE comments SET username='[deleted]', author='' WHERE username=?", (user,))
-                con.execute("UPDATE sources SET added_by='[deleted]' WHERE added_by=?", (user,))
-                con.execute("UPDATE source_marks SET username='[deleted]' WHERE username=?", (user,))
-                con.execute("DELETE FROM source_reading WHERE username=?", (user,))
-                con.execute("DELETE FROM users WHERE name=?", (user,))
-            zotero_svc.abort_writes(user=user)
-    except sqlite3.OperationalError as e:
-        # DB delete failed: move files back, account still intact.
-        for src, dst in trashed_dirs:
-            try:
-                dst.rename(src)
-            except OSError as re:
-                log.warning("delete_me %s: restore-rename failed: %s", dst.name, re)
-        raise deps.busy_503("delete_me", e) from e
-    for did in owned:
-        await sync.drop(did)
-    for _src, dst in trashed_dirs:
-        try:
-            shutil.rmtree(dst, ignore_errors=True)
-        except OSError:
-            log.warning("delete_me %s: rmtree failed", dst.name)
-    await sync.kick_all(user)
-    _drop_user_locks(user)
+    await accounts.delete(user)
     tok = deps.session_token(req)
     if tok:
         auth.delete_session(tok)

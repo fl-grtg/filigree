@@ -19,5 +19,6 @@
   "ssoDefault": "SSO",
   "joinNote": "Masz zaproszenie do projektu. Zaloguj się lub utwórz konto, aby dołączyć.",
   "endedTitle": "Sesja została zakończona",
-  "endedText": "Zaloguj się ponownie, aby kontynuować. Twój tekst nadal tu jest."
+  "endedText": "Zaloguj się ponownie, aby kontynuować. Twój tekst nadal tu jest.",
+  "blocked": "To konto jest zablokowane. Skontaktuj się z administratorem."
 }

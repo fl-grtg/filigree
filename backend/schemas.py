@@ -17,6 +17,28 @@ class Register(BaseModel):
     invite: str = Field(default="", max_length=200)
 
 
+class AdminSwitch(BaseModel):
+    on: bool
+
+
+class AdminSignOut(BaseModel):
+    keys: bool = False  # also revoke the API keys
+
+
+class AdminDelete(BaseModel):
+    confirm: str = Field(max_length=20)
+
+
+class InviteCreate(BaseModel):
+    note: str = Field(default="", max_length=60)
+    days: int = Field(default=7, ge=1, le=30)
+
+
+class PasswordReset(BaseModel):
+    token: str = Field(max_length=200)
+    password: str = Field(max_length=200)
+
+
 class LoginToken(BaseModel):
     token: str = Field(max_length=200)
 

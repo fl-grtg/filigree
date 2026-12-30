@@ -829,8 +829,9 @@
       show(av, [
         head(uname), SEP,
         it(t('shell.railSet'), function () { click('userMain') }, { kbd: scKey('settings'), icon: SETTINGS_ICON }),
+        window.isAdmin && it(t('shell.admin'), function () { location.href = '/admin' }, { icon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8l5 1.9v3.8c0 3.2-2 5.5-5 6.7-3-1.2-5-3.5-5-6.7V3.7z"/><path d="M5.8 8l1.6 1.6 2.9-3.1"/></svg>' }),
         it(t('shell.signOut'), function () { click('out') }, { icon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2H3a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3m4-9 3 3-3 3m3-3H6"/></svg>' })
-      ], 'rail-account', 'left')
+      ].filter(Boolean), 'rail-account', 'left')
       var me = $('meDot')
       if (me) {
         var avatar = me.cloneNode(true)

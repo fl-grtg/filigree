@@ -20,5 +20,6 @@
   "title": "Posta in arrivo",
   "watchBtn": "Notifiche: {level}",
   "watchMenu": "Notifiche",
-  "joined": "{actor} ha aderito a {project} tramite il tuo link di invito"
+  "joined": "{actor} ha aderito a {project} tramite il tuo link di invito",
+  "owner": "{project} ora è tuo, l'account di {actor} è stato eliminato"
 }

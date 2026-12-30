@@ -40,8 +40,8 @@ def verify_api_key(key: str) -> dict | None:
         return None
     con = db.connect()
     try:
-        r = con.execute("SELECT id, username, COALESCE(a.display_name,k.name) AS name, role, mode, expires_at, revoked, scope_project, scope_folder, created_at "
-                        "FROM api_keys k LEFT JOIN agent_profiles a ON k.id=a.key_id WHERE key_hash=?",
+        r = con.execute("SELECT id, username, COALESCE(a.display_name,k.name) AS name, role, mode, expires_at, revoked, scope_project, scope_folder, k.created_at "
+                        "FROM api_keys k LEFT JOIN agent_profiles a ON k.id=a.key_id JOIN users u ON u.name=k.username WHERE key_hash=? AND u.blocked_at=''",
                         (auth.sha(key),)).fetchone()
         if not r or r["revoked"]:
             return None

@@ -161,7 +161,8 @@ def _wake(kid: str, sealed: str) -> None:
         with db.tx() as con:
             row = con.execute(
                 "SELECT COALESCE(a.display_name, k.name) FROM api_keys k JOIN agent_profiles a ON a.key_id=k.id "
-                "WHERE k.id=? AND revoked=0 AND a.webhook=? AND (expires_at='' OR expires_at>?)",
+                "WHERE k.id=? AND revoked=0 AND a.webhook=? AND (expires_at='' OR expires_at>?) "
+                "AND k.username NOT IN (SELECT name FROM users WHERE blocked_at<>'')",
                 (kid, sealed, db.now_iso()),
             ).fetchone()
             if not row:

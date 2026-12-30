@@ -69,8 +69,9 @@ async function login(u, p) {
     const d = await api('POST', regMode ? '/api/register' : '/api/login', body)
     user = d.user // session via cookie only (HttpOnly)
     $('p').value = ''; $('inv').value = ''; if ($('u')) $('u').value = ''
-    try { const who = user, me = await api('GET', '/api/me'); avatarV = me.hasAvatar ? 1 : 0; hasPassword = me.has_password !== false; importReady = !!me.import_files; loadSpell(me.spell_language, who) } catch (e) {} // avatar must show without reload
+    try { const who = user, me = await api('GET', '/api/me'); avatarV = me.hasAvatar ? 1 : 0; hasPassword = me.has_password !== false; isAdmin = window.isAdmin = !!me.is_admin; importReady = !!me.import_files; loadSpell(me.spell_language, who) } catch (e) {} // avatar must show without reload
     const loginEl = $('login'); if (loginEl) { loginEl.style.display = 'none'; loginEl.remove?.() }
+    try { localStorage.setItem('typst_in', '1') } catch (e) {} // see .resume
     $('app').classList.add('on')
     for (const id of ['q', 'wsQ', 'modQ', 'reviewQ', 'srcQ', 'fQ', 'fR', 'mInp']) { const n = $(id); if (n) { n.disabled = false; n.value = '' } }
     cm.measure() // built hidden (login): remeasure sync now, else cursor/clicks off
@@ -87,11 +88,11 @@ async function login(u, p) {
     }
   } finally { go.disabled = false; mode.disabled = false; go.textContent = regMode ? t('login.signUp') : t('login.signIn') }
 }
-$('login').onsubmit = e => { e.preventDefault(); login($('u').value, $('p').value).catch(err => $('err').textContent = err.message) }
+$('login').onsubmit = e => { e.preventDefault(); login($('u').value, $('p').value).catch(err => $('err').textContent = /account is blocked/.test(err.message) ? t('login.blocked') : err.message) }
 $('out').onclick = () => api('POST', '/api/logout').then(() => { // a failed logout keeps the session: say so, never reload into it as if signed out
   sessionLeft = true
   try { clearTimeout(sideESTimer); sideES?.close(); sideES = null } catch (e) {}
-  try { sessionStorage.setItem('typst_logged_out', '1') } catch (e) {}
+  try { sessionStorage.setItem('typst_logged_out', '1'); localStorage.removeItem('typst_in') } catch (e) {}
   try { // an explicit logout drops #token (or the legacy ?token) from this tab; a bookmark still has it
     const q = new URLSearchParams(location.search), h = new URLSearchParams((location.hash || '').replace(/^#/, ''))
     const hadQ = q.has('token'), hadH = h.has('token')
@@ -362,6 +363,7 @@ addEventListener('pagehide', () => { // stash latest edits, 2s save may still be
 function oidcErrMsg(code) {
   if (code === 'access_denied') return t('login.oidcAccessDenied')
   if (code === 'registration_disabled') return t('login.oidcRegDisabled')
+  if (code === 'blocked') return t('login.blocked')
   if (code === 'state_invalid') return t('login.oidcStateInvalid')
   if (code === 'rate_limited') return t('login.oidcRateLimited')
   return t('login.oidcFailed')
@@ -423,6 +425,7 @@ if (readTok) {
 } else {
   $('joinNote').hidden = !joinToken()
   checkInvite() // ?invite=CODE: registration view + prefilled code (join handled separately by checkJoin)
+  const showLogin = () => { document.documentElement.classList.remove('resume'); try { localStorage.removeItem('typst_in') } catch (e) {} }
   let tokenInvalid = false, bootOpen = null // bootOpen: the document of the last visit, opened again
   function bootSession() { // #token= stays in the URL: exchange it for a cookie, then use the normal session path
     let token = ''
@@ -438,8 +441,9 @@ if (readTok) {
       .then(() => api('GET', '/api/me'))
   }
   bootSession().then(async d => { // session via cookie only (HttpOnly)
-    user = d.user; avatarV = d.hasAvatar ? 1 : 0; hasPassword = d.has_password !== false; importReady = !!d.import_files; loadSpell(d.spell_language) // persist avatar across reloads
+    user = d.user; avatarV = d.hasAvatar ? 1 : 0; hasPassword = d.has_password !== false; isAdmin = window.isAdmin = !!d.is_admin; importReady = !!d.import_files; loadSpell(d.spell_language) // persist avatar across reloads
     const loginEl = $('login'); if (loginEl) { loginEl.style.display = 'none'; loginEl.remove?.() }
+    try { localStorage.setItem('typst_in', '1') } catch (e) {} // see .resume
     $('app').classList.add('on')
     for (const id of ['q', 'wsQ', 'modQ', 'reviewQ', 'srcQ', 'fQ', 'fR', 'mInp']) { const n = $(id); if (n) { n.disabled = false; n.value = '' } }
     cm.measure() // see above: built hidden -> remeasure sync
@@ -454,7 +458,7 @@ if (readTok) {
       history.replaceState(null, '', location.pathname + location.search)
       $('inboxBtn').click()
     } else if (!docId && !openingDoc && !tplName && !hadJoin && !joined && bootDoc?.user === user && [...lastOwn, ...lastShared].some(x => x.id === bootDoc.id)) bootOpen = openDoc(bootDoc.id, { keepMenu: true })
-  }).catch(e => { console.warn('session restore failed', e); return loadAuthConfig(hadOidcErr, hadInvite, undefined, tokenInvalid).then(() => { if (tokenInvalid) $('err').textContent = t('login.linkInvalid') }) })
+  }).catch(e => { console.warn('session restore failed', e); showLogin(); return loadAuthConfig(hadOidcErr, hadInvite, undefined, tokenInvalid).then(() => { if (tokenInvalid) $('err').textContent = t('login.linkInvalid') }) })
     .finally(async () => { try { await bootOpen } finally { window.__ready = true } }) // test hook: login form usable, or sidebar painted and the last document open again
   try { (window.requestIdleCallback || (fn => setTimeout(fn, 1500)))(() => { if (!window.__noWarm && (typeof matchMedia !== 'function' || matchMedia('(pointer:fine)').matches)) ensureTypst().catch(() => {}) }) } catch (e) {} // warm compiler when idle on desktop: iPad avoids a second 30 MB compiler alongside the worker; browser tests skip it with __noWarm
 }

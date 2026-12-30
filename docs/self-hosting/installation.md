@@ -85,9 +85,9 @@ docker compose logs app | grep "invite code"          # Compose
 docker logs typst-editor 2>&1 | grep "invite code"    # docker run
 ```
 
-Sign up with that code.
+Sign up with that code. The first account created this way becomes the administrator, see [Managing accounts](#managing-accounts).
 
-The generated code is only applied on the start that creates the database. After the container restarts, sign-up with a server-wide invite code is disabled until you set `REGISTRATION_INVITE_TOKEN` yourself. To keep a permanent code, and for any server reachable from the internet, choose it before the first start:
+The generated code is only applied on the start that creates the database. After a restart, invite people personally from the administration page. If you prefer one code for everybody, set `REGISTRATION_INVITE_TOKEN` yourself. Do this before the first start for any server reachable from the internet, so that nobody else can become the administrator:
 
 ```bash
 echo "REGISTRATION_INVITE_TOKEN=$(openssl rand -hex 32)" >> .env
@@ -95,9 +95,32 @@ echo "REGISTRATION_INVITE_TOKEN=$(openssl rand -hex 32)" >> .env
 
 The token must have at least 16 characters, otherwise the server refuses to start. Restart with `docker compose up -d` after changing it.
 
+## Managing accounts
+
+Administrators open **Administration** from their avatar menu, or go to `/admin`. There they can:
+
+- see all accounts with their storage, number of projects and when they were last active,
+- invite people with a personal link that creates one account,
+- send a link for a new password, sign somebody out everywhere, block or delete an account,
+- make other people administrators and see who changed what.
+
+Administrators do not see the titles or contents of other people's projects there. Someone who can create a password link could use it to sign in as that user, so the log records every link. API keys and agents cannot manage accounts.
+
+**Blocking** keeps everything and can be undone. The user is signed out and API keys stop working. Public read links to their documents keep working. **Deleting** cannot be undone. A project with other editors goes to one of them, everything else is deleted, including projects of which only single documents are shared. The page shows what will happen first.
+
+On a server without an administrator, for example after an upgrade or with single sign-on, choose one on the command line:
+
+```bash
+docker compose exec app python scripts/admin.py add alice
+```
+
+`remove alice` takes the role away and `list` shows all administrators. Without Docker, run `python scripts/admin.py add alice` with the same `DATA_DIR` as the app.
+
 ## Forgotten passwords
 
-There is no self-service reset. As the administrator, set a new password for the user; the script asks for it twice, signs the user out everywhere and deletes their login links. API keys keep working; add `--revoke-keys` to revoke them too, for example after a break-in:
+Open the account under **Administration** and choose **New password**. You get a link to pass on; it works once, for 24 hours. Setting the password signs the user out everywhere.
+
+If you cannot sign in yourself, set a password on the command line. The script asks for it twice, signs the user out everywhere and deletes their login links. API keys keep working; add `--revoke-keys` to revoke them too, for example after a break-in:
 
 ```bash
 docker compose exec app python scripts/reset_password.py alice
@@ -144,7 +167,7 @@ Notes:
 - Install the Typst CLI (the version pinned as `TYPST_VERSION` in the [`Dockerfile`](../../Dockerfile)) and put it on `PATH`. Without it, server-side export and rendering for agents are unavailable. Editing and the in-browser preview still work.
 - Install [Pandoc](https://github.com/jgm/pandoc/releases) 3.15 or newer and put it on `PATH` to import Word, LaTeX and Markdown files and to export Word and LaTeX. Without it, the editor does not offer these formats and everything else works.
 - Install `git` if projects should be able to save their versions as Git commits. Without it, that setting is unavailable.
-- Without Docker, the invite code is not generated for you. Set `REGISTRATION_INVITE_TOKEN` in `config.toml` or the environment before creating accounts.
+- Without Docker, the invite code is not generated for you. Set `REGISTRATION_INVITE_TOKEN` in `config.toml` or the environment before creating the first account.
 - For development with auto-reload, see [Development](../development/development.md).
 
 ## Next steps

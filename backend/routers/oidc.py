@@ -9,7 +9,8 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
 from backend import auth, config, deps, sync
-from backend.routers.auth import _cookie_secure, set_cookie
+from backend.routers.auth import _cookie_secure, clear_cookie, set_cookie
+from backend.services import accounts
 from backend.services import oidc as oidc_svc
 
 log = logging.getLogger("typst.main")
@@ -89,6 +90,11 @@ async def oidc_callback(req: Request) -> RedirectResponse:
     if old_tok:
         sync.drop_sess_token(old_tok)
         await asyncio.to_thread(auth.delete_session, old_tok)
+    if await asyncio.to_thread(accounts.is_blocked, username):
+        res = RedirectResponse("/?oidc_error=blocked", status_code=302)
+        clear_cookie(res, req)
+        res.delete_cookie(oidc_svc.STATE_COOKIE, path=oidc_svc.STATE_COOKIE_PATH, samesite="lax", secure=secure, httponly=True)
+        return res
     token = await asyncio.to_thread(auth.mint, username, auth.detect_os(req.headers))
     dest = f"/?join={quote(join_tok, safe='')}" if join_tok else "/"
     res = RedirectResponse(dest, status_code=302)

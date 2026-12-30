@@ -24,6 +24,7 @@ the interface size (Settings > Appearance) only has to set the root font size.
 | `index.shell.html` | Head, markup (`<body>`), script tags and the include markers |
 | `css/NN-*.css` | Stylesheet sections in cascade order (tokens, base, shell, editor, preview, menus, popovers, modal, responsive) |
 | `js/00-imports.js` … `js/98-format-toolbar.js` | The main `<script type="module">`, split at its existing section boundaries; files are concatenated in filename order into **one module scope** |
+| `admin.shell.html`, `css/admin.css`, `js/admin/page.js` | The administration and password page, built into `../admin.html`. Shares the tokens and texts with the editor, but none of its code |
 | `js/ui-layer.js` | The second, classic `<script>` (menubar, export menu, rail) |
 
 ## Rules

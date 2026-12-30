@@ -20,6 +20,7 @@ from backend.constants import EXPORT_MAX, MAX_REQUEST_BYTES, PROJECT_ZIP_MAX  # 
 from backend.deps import check_quota, get_files_dir, user_bytes  # noqa: F401
 from backend.mcp_server import mcp_http_app as _mcp_app
 from backend.routers import (
+    admin,
     auth,
     change_packages,
     cite_lookup,
@@ -112,7 +113,7 @@ async def _app_lifespan(app: FastAPI):
     try:
         _cfg = config.load()
         if _cfg.REGISTRATION == "invite-only" and not _cfg.REGISTRATION_INVITE_TOKEN:
-            log.warning("invite-only without REGISTRATION_INVITE_TOKEN: registration blocked until token is set")
+            log.warning("invite-only without REGISTRATION_INVITE_TOKEN: only personal invitations from /admin admit new accounts")
         # Short-token warning already logged by config.load(); enforce the gate here
         # so startup logs always show it (config.load() may serve a cached Config).
         # Fail-closed (B12): refuse to start with a brute-forceable invite token.
@@ -206,7 +207,7 @@ async def no_cache_html(req: Request, call: Any):
     elif res.status_code == 200 and (req.url.path.startswith("/api/fonts/") or (
             req.url.path.startswith("/api/packages/") and req.url.path.endswith((".tar.gz", ".webp")))):
         res.headers["Cache-Control"] = "private, max-age=31536000, immutable"
-    elif req.url.path == "/" or req.url.path.endswith((".html", ".js")) or req.url.path.startswith("/api/"):
+    elif req.url.path in ("/", "/admin", "/set-password") or req.url.path.endswith((".html", ".js")) or req.url.path.startswith("/api/"):
         res.headers["Cache-Control"] = "no-store"
     res.headers["X-Content-Type-Options"] = "nosniff"
     res.headers["X-Frame-Options"] = "DENY"
@@ -247,6 +248,7 @@ async def sqlite_busy_handler(req: Request, exc: sqlite3.OperationalError) -> JS
 # (in `system`) must come after every /api route and the static frontend last.
 app.include_router(ws.router)
 app.include_router(auth.router)
+app.include_router(admin.router)
 app.include_router(oidc.router)
 app.include_router(docs.router)
 app.include_router(templates.router)

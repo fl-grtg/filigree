@@ -49,6 +49,12 @@ def _sweep() -> None:
         _links.pop(t)
 
 
+def drop(user: str) -> None:
+    """Forget the links of a user whose keys stopped working."""
+    for t in [t for t, lk in _links.items() if lk.ctx.user == user]:
+        _links.pop(t, None)
+
+
 def _add(link: Link) -> str:
     _sweep()
     if len(_links) >= MAX_LINKS or sum(len(lk.data) for lk in _links.values()) + len(link.data) > MAX_BYTES:

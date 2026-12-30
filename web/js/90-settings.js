@@ -707,7 +707,12 @@ function renderSettings() {
   outBtn.innerHTML = signOutIcon
   outBtn.appendChild(el('span', null, t('shell.signOut')))
   outBtn.onclick = e => { e.stopPropagation(); p.style.display = 'none'; document.body.classList.remove('settings-open'); $('out').click() }
-  rail.append(nav, outBtn); layout.append(rail, content); p.appendChild(layout)
+  const adminBtn = el('button', 'setNavItem setOut setAdmin'); adminBtn.type = 'button'
+  if (mobile) adminBtn.classList.add('setGroupStart')
+  adminBtn.innerHTML = svgI('<path d="M8 1.8l5 1.9v3.8c0 3.2-2 5.5-5 6.7-3-1.2-5-3.5-5-6.7V3.7z"/><path d="M5.8 8l1.6 1.6 2.9-3.1"/>')
+  adminBtn.appendChild(el('span', null, t('shell.admin')))
+  adminBtn.onclick = e => { e.stopPropagation(); location.href = '/admin' }
+  rail.append(nav, ...(isAdmin ? [adminBtn] : []), outBtn); layout.append(rail, content); p.appendChild(layout)
   put('shortcuts', typeof shortcutSettingsView === 'function' ? shortcutSettingsView() : el('div')) // feature file: never break settings if it is not loaded
   const gr = mkForm('gitForm')
   const ge = el('input'); ge.type = 'text'; ge.inputMode = 'email'; ge.name = 'git-email'; ge.maxLength = 254; ge.placeholder = t('settings.gitEmailPh')

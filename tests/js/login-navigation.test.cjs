@@ -68,15 +68,17 @@ test('boot exchanges a URL token and reports an invalid one after the session ch
 
   // A rejected exchange still lets the cookie session decide; if both fail,
   // the login view explains that the link is gone.
-  let authConfig = 0, authArgs = null
+  let authConfig = 0, authArgs = null, shown = 0
   const bad = bootContext({
     location: { search: '', hash: '#token=tpl_dead' },
     api: async () => { throw { status: 401 } },
     loadAuthConfig: async (...args) => { authConfig++; authArgs = args },
+    showLogin() { shown++ },
   })
   await vm.runInContext(restore, bad)
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(authConfig, 1)
+  assert.equal(shown, 1) // the form was held back while the session check ran
   // badToken=true keeps OIDC auto-redirect from hiding the error.
   assert.equal(authArgs[3], true)
   assert.equal(nodes.err.textContent, 'login.linkInvalid')

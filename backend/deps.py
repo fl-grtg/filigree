@@ -11,6 +11,7 @@ from fastapi import HTTPException, Request, status
 
 from backend import auth, config, db, ratelimit
 from backend.constants import FOLDER_MAX, RATE_DEFAULTS
+from backend.services import accounts
 from backend.services import quota as quota_svc
 from backend.services.proxy import client_ip
 
@@ -98,6 +99,15 @@ def me(req: Request) -> str:
     user = auth.verify_session(session_token(req))
     if not user:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not signed in")
+    accounts.seen(user)
+    return user
+
+
+def admin(req: Request) -> str:
+    """An administrator with a browser session. API keys never get here."""
+    user = me(req)
+    if not accounts.is_admin(user):
+        raise HTTPException(403, "Administrators only")
     return user
 
 

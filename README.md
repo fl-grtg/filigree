@@ -54,7 +54,7 @@ Open [127.0.0.1:8978](http://127.0.0.1:8978) and sign up with the invite code fr
 
 New installations use `stable` by default. See [Docker channels](docs/self-hosting/installation.md#docker-channels) to pin a release or opt into `nightly`. Already running the editor? [Review the upgrade steps](docs/self-hosting/backup-and-upgrades.md#upgrading) before replacing your Compose file.
 
-The default setup listens on localhost and keeps the database and uploaded files in a Docker volume. The generated invite code works only during the first run. To keep registration available after a restart, set `REGISTRATION_INVITE_TOKEN` in `.env` before starting the container.
+The default setup listens on localhost and keeps the database and uploaded files in a Docker volume. The generated invite code works only during the first run. The first account becomes the administrator and can invite other people from the [administration page](docs/self-hosting/installation.md#managing-accounts).
 
 <details>
 <summary>Use Docker without Compose</summary>
