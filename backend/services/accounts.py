@@ -6,6 +6,7 @@ rules inside the transaction that writes it, and writes its log entry there too.
 from __future__ import annotations
 
 import logging
+import os
 import secrets
 import shutil
 import sqlite3
@@ -15,7 +16,7 @@ from pathlib import Path
 
 from fastapi import HTTPException
 
-from backend import auth, db
+from backend import auth, config, db
 from backend.services import quota
 from backend.services.locks import _drop_user_locks
 
@@ -160,6 +161,16 @@ def sign_out(actor: str, name: str, keys: bool = False) -> None:
         note(con, actor, "sign_out", name, "keys" if keys else "")
 
 
+def create(actor: str, name: str, password_hash: str) -> None:
+    """An account made by an administrator, who passes the password on."""
+    with db.tx() as con:
+        _still_admin(con, actor)
+        if con.execute("SELECT 1 FROM users WHERE name=? COLLATE NOCASE", (name,)).fetchone():
+            raise HTTPException(409, "This name is taken")
+        auth.provision_user(con, name, password_hash)
+        note(con, actor, "create", name)
+
+
 def reset_link(actor: str, name: str) -> dict:
     token, until = secrets.token_urlsafe(32), _in(hours=RESET_HOURS)
     with db.tx() as con:
@@ -188,18 +199,18 @@ def use_reset(token: str, password_hash: str) -> str:
 def invites() -> list[dict]:
     con = db.connect()
     try:
-        return [dict(r) for r in con.execute("SELECT id, note, created_by, created_at, expires_at, used_by, used_at FROM signup_invites "
+        return [dict(r) for r in con.execute("SELECT id, note, created_by, created_at, expires_at, used_by, used_at, max_uses, uses FROM signup_invites "
                                              "ORDER BY used_at='' AND expires_at>? DESC, created_at DESC LIMIT ?", (db.now_iso(), LOG_ROWS))]
     finally:
         con.close()
 
 
-def invite(actor: str, text: str, days: int) -> dict:
+def invite(actor: str, text: str, days: int, people: int = 1) -> dict:
     token, iid, until = secrets.token_urlsafe(24), db.new_id("si_"), _in(days=days)
     with db.tx() as con:
         _still_admin(con, actor)
-        con.execute("INSERT INTO signup_invites (id, token_hash, note, created_by, created_at, expires_at) VALUES (?,?,?,?,?,?)",
-                    (iid, auth.sha(token), text, actor, db.now_iso(), until))
+        con.execute("INSERT INTO signup_invites (id, token_hash, note, created_by, created_at, expires_at, max_uses) VALUES (?,?,?,?,?,?,?)",
+                    (iid, auth.sha(token), text, actor, db.now_iso(), until, people))
         note(con, actor, "invite", text)
     return {"id": iid, "token": token, "expires": until}
 
@@ -216,10 +227,65 @@ def drop_invite(actor: str, iid: str) -> None:
 
 
 def take_invite(con: sqlite3.Connection, code: str, name: str) -> bool:
-    """Use up a personal invitation inside the caller's transaction."""
-    return bool(code) and con.execute(
-        "UPDATE signup_invites SET used_by=?, used_at=? WHERE token_hash=? AND used_at='' AND expires_at>?",
-        (name, db.now_iso(), auth.sha(code), db.now_iso())).rowcount == 1
+    """Take a place of an invitation inside the caller's transaction."""
+    row = code and con.execute("UPDATE signup_invites SET uses=uses+1, used_by=CASE WHEN max_uses=1 THEN ? ELSE '' END, "
+                               "used_at=CASE WHEN uses+1>=max_uses THEN ? ELSE '' END WHERE token_hash=? AND used_at='' AND expires_at>? "
+                               "RETURNING note", (name, db.now_iso(), auth.sha(code), db.now_iso())).fetchone()
+    if not row:
+        return False
+    note(con, name, "joined", row["note"])
+    return True
+
+
+def invite_places(code: str) -> int:
+    """For how many people a valid invitation was made, 0 for any other code."""
+    con = db.connect()
+    try:
+        row = code and con.execute("SELECT max_uses FROM signup_invites WHERE token_hash=? AND used_at='' AND expires_at>?",
+                                   (auth.sha(code), db.now_iso())).fetchone()
+        return row["max_uses"] if row else 0
+    finally:
+        con.close()
+
+
+def _setup_file() -> Path:
+    return db.get_db_path().parent / ".invite_token"
+
+
+def setup_code(create: bool = False) -> str:
+    """The code that makes the first account, and with it the administrator, of a server without a code of its own.
+
+    It stays the same until that account exists, however often the server restarts.
+    """
+    con = db.connect()
+    try:
+        if con.execute("SELECT 1 FROM users").fetchone():
+            if create:
+                setup_done()  # one left behind must not work again, should all accounts be deleted some day
+            return ""
+    finally:
+        con.close()
+    cfg = config.load()
+    if cfg.REGISTRATION != "invite-only" or cfg.REGISTRATION_INVITE_TOKEN or cfg.DISABLE_PASSWORD_LOGIN:
+        return ""
+    path = _setup_file()
+    try:
+        code = path.read_text(encoding="utf-8").strip()
+    except (OSError, ValueError):  # missing, unreadable or damaged: written anew
+        code = ""
+    if create and len(code) < 16:
+        code = secrets.token_urlsafe(24)
+        path.unlink(missing_ok=True)
+        with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
+            f.write(code)
+    return code if len(code) >= 16 else ""
+
+
+def setup_done() -> None:
+    try:
+        _setup_file().unlink(missing_ok=True)
+    except OSError as e:
+        log.warning("could not delete the used setup code: %s", e)
 
 
 def entries() -> list[dict]:

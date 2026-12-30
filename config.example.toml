@@ -6,7 +6,7 @@ TRUST_PROXY = false # Trust X-Forwarded-Proto/For from the reverse proxy. Set in
 FORWARDED_ALLOW_IPS = "127.0.0.1,::1" # Peers allowed to send X-Forwarded-* (comma-separated, CIDR ok). Env wins. Never '*' with TRUST_PROXY=true (refuses to start).
 COOKIE_SECURE = "auto" # auto|true|false.
 REGISTRATION = "invite-only" # closed|invite-only|open. open only for local tests, never on the public internet.
-REGISTRATION_INVITE_TOKEN = "" # Invite code for accounts after the first; if set, even the first account needs it. Set before first start on public servers. Min 16 chars (generate: openssl rand -hex 32); a shorter non-empty value refuses to start.
+REGISTRATION_INVITE_TOKEN = "" # One permanent invite code for everybody. Min 16 chars (generate: openssl rand -hex 32); a shorter non-empty value refuses to start. Empty: with invite-only, the log shows a setup link until the first account exists.
 REGISTRATION_INVITE_LINKS = false # With invite-only: a document/project invite link also admits sign-up (any owner can then mint accounts); the account is created only if the link redeems.
 OIDC_ISSUER_URL = "" # OIDC issuer URL (e.g. https://auth.example.com/application/o/typst/). Leave empty to disable OIDC login.
 OIDC_CLIENT_ID = "" # OIDC client ID (both OIDC_ISSUER_URL and OIDC_CLIENT_ID must be set to enable OIDC).

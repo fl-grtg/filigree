@@ -195,8 +195,9 @@ function checkInvite() { // ?invite=CODE opens registration view with code prefi
   const rest = q.toString()
   history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '')) // clear token, keep ?join= for checkJoin
   if (!code) return
-  if (!regMode) $('mode').click()
   $('inv').value = code
+  $('inv').dataset.link = '1' // nothing to type: see paintRegFields
+  if (!regMode) $('mode').click()
 }
 $('shareBtn').onclick = async e => {
   e.stopPropagation()

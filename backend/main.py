@@ -52,7 +52,7 @@ from backend.routers import (
 from backend.routers.auth import _cookie_secure  # noqa: F401
 from backend.routers.export import prune_old_exports  # noqa: F401
 from backend.routers.frontend import FRONT_FILES  # noqa: F401
-from backend.services import project_git
+from backend.services import accounts, project_git
 from backend.services import zotero as zotero_svc
 from backend.services.body_limit import BodyLimit
 from backend.services.locks import (  # noqa: F401
@@ -112,8 +112,6 @@ async def _app_lifespan(app: FastAPI):
         pass
     try:
         _cfg = config.load()
-        if _cfg.REGISTRATION == "invite-only" and not _cfg.REGISTRATION_INVITE_TOKEN:
-            log.warning("invite-only without REGISTRATION_INVITE_TOKEN: only personal invitations from /admin admit new accounts")
         # Short-token warning already logged by config.load(); enforce the gate here
         # so startup logs always show it (config.load() may serve a cached Config).
         # Fail-closed (B12): refuse to start with a brute-forceable invite token.
@@ -131,6 +129,13 @@ async def _app_lifespan(app: FastAPI):
         pass
     # Paths resolve lazily (db.get_db_path/get_files_dir follow DATA_DIR).
     _acquire_single_lock()
+    try:
+        if _code := accounts.setup_code(create=True):
+            _local = "http://127.0.0.1:%s" % _os.getenv("PORT", "8978")
+            log.warning("No account yet. Create the administrator's account here: %s/?invite=%s (from another machine, replace %s with the address of this server)",
+                        _local, _code, _local)
+    except Exception as e:
+        log.error("no setup link, the data directory is not writable: %s", e)
     if not shutil.which("typst"):
         log.warning("Typst CLI is missing from PATH: server-side export/view is unavailable; install the pinned Typst version or use the container image")
     try:

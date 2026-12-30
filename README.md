@@ -47,14 +47,14 @@ With Docker and the Compose plugin installed, run these commands in an empty dir
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/fl-grtg/typst-editor/main/compose.yml
 docker compose up -d
-docker compose logs app | grep "invite code"
+docker compose logs app | grep invite
 ```
 
-Open [127.0.0.1:8978](http://127.0.0.1:8978) and sign up with the invite code from the logs. Choose **New project** and pick a template to see your first PDF.
+Open the link from the logs and choose a name and password. This first account is the administrator. Choose **New project** and pick a template to see your first PDF.
 
 New installations use `stable` by default. See [Docker channels](docs/self-hosting/installation.md#docker-channels) to pin a release or opt into `nightly`. Already running the editor? [Review the upgrade steps](docs/self-hosting/backup-and-upgrades.md#upgrading) before replacing your Compose file.
 
-The default setup listens on localhost and keeps the database and uploaded files in a Docker volume. The generated invite code works only during the first run. The first account becomes the administrator and can invite other people from the [administration page](docs/self-hosting/installation.md#managing-accounts).
+The default setup listens on localhost and keeps the database and uploaded files in a Docker volume. The link stops working once the first account exists. Invite other people from the [administration page](docs/self-hosting/installation.md#managing-accounts).
 
 <details>
 <summary>Use Docker without Compose</summary>
@@ -65,7 +65,7 @@ docker run -d --name typst-editor \
   -p 127.0.0.1:8978:8978 \
   -v typst-data:/app/data \
   ghcr.io/fl-grtg/typst-editor:stable
-docker logs typst-editor 2>&1 | grep "invite code"
+docker logs typst-editor 2>&1 | grep invite
 ```
 
 </details>

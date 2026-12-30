@@ -78,16 +78,16 @@ Pass settings with `-e NAME=value` or `--env-file .env`.
 
 ## First sign-in
 
-Open `http://127.0.0.1:8978`. Registration is invite-only by default. On the first start with an empty data directory, the container generates an invite code, prints it to the log and saves it to `DATA_DIR/.invite_token`:
+Registration is invite-only by default. As long as there is no account, the server writes a setup link to the log at every start:
 
 ```bash
-docker compose logs app | grep "invite code"          # Compose
-docker logs typst-editor 2>&1 | grep "invite code"    # docker run
+docker compose logs app | grep invite          # Compose
+docker logs typst-editor 2>&1 | grep invite    # docker run
 ```
 
-Sign up with that code. The first account created this way becomes the administrator, see [Managing accounts](#managing-accounts).
+Open it and choose a name and password. From another machine, replace `http://127.0.0.1:8978` with the address of your server. This first account is the administrator, and the link stops working. There is no setup link with `REGISTRATION=open` or `closed`, or if only single sign-on is allowed: choose the administrator [on the command line](#managing-accounts) there. Invite everybody else from the [administration page](#managing-accounts).
 
-The generated code is only applied on the start that creates the database. After a restart, invite people personally from the administration page. If you prefer one code for everybody, set `REGISTRATION_INVITE_TOKEN` yourself. Do this before the first start for any server reachable from the internet, so that nobody else can become the administrator:
+If you prefer one permanent code for everybody, set `REGISTRATION_INVITE_TOKEN`. There is no setup link then: sign up with the code at `http://127.0.0.1:8978`. The first account created with it becomes the administrator.
 
 ```bash
 echo "REGISTRATION_INVITE_TOKEN=$(openssl rand -hex 32)" >> .env
@@ -100,7 +100,8 @@ The token must have at least 16 characters, otherwise the server refuses to star
 Administrators open **Administration** from their avatar menu, or go to `/admin`. There they can:
 
 - see all accounts with their storage, number of projects and when they were last active,
-- invite people with a personal link that creates one account,
+- invite people with a link, for one person or for a whole team. Everybody chooses their own name and password,
+- create an account themselves and pass on the name and password,
 - send a link for a new password, sign somebody out everywhere, block or delete an account,
 - make other people administrators and see who changed what.
 
@@ -167,7 +168,7 @@ Notes:
 - Install the Typst CLI (the version pinned as `TYPST_VERSION` in the [`Dockerfile`](../../Dockerfile)) and put it on `PATH`. Without it, server-side export and rendering for agents are unavailable. Editing and the in-browser preview still work.
 - Install [Pandoc](https://github.com/jgm/pandoc/releases) 3.15 or newer and put it on `PATH` to import Word, LaTeX and Markdown files and to export Word and LaTeX. Without it, the editor does not offer these formats and everything else works.
 - Install `git` if projects should be able to save their versions as Git commits. Without it, that setting is unavailable.
-- Without Docker, the invite code is not generated for you. Set `REGISTRATION_INVITE_TOKEN` in `config.toml` or the environment before creating the first account.
+- The setup link is in the output of the server, see [First sign-in](#first-sign-in).
 - For development with auto-reload, see [Development](../development/development.md).
 
 ## Next steps

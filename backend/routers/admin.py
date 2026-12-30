@@ -1,12 +1,14 @@
 """Account administration (/admin). Browser sessions of administrators only, never API keys."""
 from __future__ import annotations
 
+import re
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from backend import auth, config, deps, sync
-from backend.constants import MAX_PW, MIN_PW
+from backend.constants import MAX_PW, MIN_PW, NAME_RE
 from backend.routers import transfer
-from backend.schemas import AdminDelete, AdminSignOut, AdminSwitch, InviteCreate, PasswordReset
+from backend.schemas import AccountCreate, AdminDelete, AdminSignOut, AdminSwitch, InviteCreate, PasswordReset
 from backend.services import accounts, quota
 
 router = APIRouter()
@@ -24,6 +26,20 @@ def overview(req: Request, admin: str = Depends(deps.admin)) -> dict:
     return {"me": admin, "users": accounts.listing(), "invites": accounts.invites(), "log": accounts.entries(), "limit": quota.quota_cap(),
             "password_login": not cfg.DISABLE_PASSWORD_LOGIN,
             "can_invite": not cfg.DISABLE_PASSWORD_LOGIN and cfg.REGISTRATION != "closed"}
+
+
+@router.post("/api/admin/users")
+def create(b: AccountCreate, req: Request, admin: str = Depends(deps.admin)) -> dict:
+    deps.limited(req, "create")
+    name = b.username.strip()
+    if config.load().DISABLE_PASSWORD_LOGIN:
+        raise HTTPException(403, "Password login disabled")
+    if not re.fullmatch(NAME_RE, name):
+        raise HTTPException(400, "Name: 2-20 chars, letters/numbers/_-")
+    if not MIN_PW <= len(b.password) <= MAX_PW:
+        raise HTTPException(400, "Password: 8-200 chars")
+    accounts.create(admin, name, auth.hash_password(b.password))
+    return {"user": name}
 
 
 @router.post("/api/admin/users/{name}/admin")
@@ -83,7 +99,7 @@ async def delete(name: str, b: AdminDelete, req: Request, admin: str = Depends(d
 @router.post("/api/admin/invites")
 def invite(b: InviteCreate, req: Request, admin: str = Depends(deps.admin)) -> dict:
     deps.limited(req, "invite")
-    return accounts.invite(admin, b.note.strip(), b.days)
+    return accounts.invite(admin, b.note.strip(), b.days, b.people)
 
 
 @router.delete("/api/admin/invites/{iid}")

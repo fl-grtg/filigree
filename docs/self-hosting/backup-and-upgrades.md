@@ -12,7 +12,7 @@ Everything lives in `DATA_DIR` (`/app/data` in the container):
 | `files/` | Uploaded project files (images, bibliographies, fonts, modules) and the PDFs of sources. |
 | `git/` | Git repositories of projects that save their versions with Git. |
 | `.secret_key` | Key that encrypts the Git access tokens in `app.db`. Kept out of the backup archive on purpose; without it, project owners enter their tokens again. |
-| `.invite_token` | Generated invite code, if you did not set `REGISTRATION_INVITE_TOKEN`. |
+| `.invite_token` | Code of the setup link. Exists only until the first account is created. |
 | `backup/` | Backups written by the backup script. |
 | `package-cache/` | Downloaded `@preview` packages. Not part of a backup: the server downloads them again. |
 
@@ -85,7 +85,7 @@ docker compose exec app python scripts/backup.py   # back up first
 docker compose cp app:/app/data/backup ./typst-backup
 ```
 
-**From v0.1.0:** the original `app` was built locally and mounted `${COMPOSE_DATA_PATH:-./data}:/app/data`. Keep that bind mount **instead of** `typst-data:/app/data` when adopting the published image. Check the resolved host path with `docker compose config` locally before starting. An empty volume looks like a fresh installation. If you see a new invite code instead of your accounts, stop and check the mount.
+**From v0.1.0:** the original `app` was built locally and mounted `${COMPOSE_DATA_PATH:-./data}:/app/data`. Keep that bind mount **instead of** `typst-data:/app/data` when adopting the published image. Check the resolved host path with `docker compose config` locally before starting. An empty volume looks like a fresh installation. If you see a setup link instead of your accounts, stop and check the mount.
 
 **Behind a reverse proxy?** Review the [proxy setup](reverse-proxy.md). With `TRUST_PROXY=true`, include the actual proxy peer in `FORWARDED_ALLOW_IPS`. The default only trusts loopback, not a Docker bridge. Verify HTTPS sign-in and client IP handling before reopening traffic.
 
@@ -116,9 +116,9 @@ Do not point older code at an upgraded database. Stop both services, retain the 
 ## Rotating the invite code
 
 - If you set `REGISTRATION_INVITE_TOKEN`: change the value in `.env` and run `docker compose up -d`.
-- If the code was generated: the entrypoint only generates and applies it on the start that creates the database, so after a restart it is no longer active. Invite people from the [administration page](installation.md#managing-accounts), or set `REGISTRATION_INVITE_TOKEN` to enable sign-up with a code again.
+- If you did not set it, there is no code for everybody. Invite people from the [administration page](installation.md#managing-accounts), or set `REGISTRATION_INVITE_TOKEN` to enable sign-up with a code again.
 
-Existing accounts, personal invitations and project invite links are not affected.
+Existing accounts, invitations from the administration page and project invite links are not affected.
 
 ## Logs
 

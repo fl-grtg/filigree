@@ -1,10 +1,12 @@
 import asyncio
+import re
 
 import pytest
 from conftest import register_user
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 
-from backend import auth, db
+from backend import auth, db, main, ratelimit
 from backend.services import accounts
 from backend.services.apikeys import verify_api_key
 from scripts import admin as script
@@ -286,6 +288,88 @@ def test_first_user_with_the_server_code_is_the_administrator(c, monkeypatch):
         assert c.get("/api/me").json()["is_admin"] is admin
 
 
+def test_setup_link_survives_restarts_and_makes_one_administrator(c, monkeypatch, caplog):
+    monkeypatch.setenv("REGISTRATION", "invite-only")
+    monkeypatch.setenv("REGISTRATION_INVITE_TOKEN", "")
+    links = []
+    for _ in range(2):  # two starts of an empty server
+        caplog.clear()
+        with TestClient(main.app):
+            links += re.findall(r"/[?]invite=(\S+)", caplog.text)
+    assert len(links) == 2 and links[0] == links[1]
+
+    def join(name, code):
+        c.cookies.clear()
+        return c.post("/api/register", json={"username": name, "password": "pass1234", "invite": code}).status_code
+
+    assert join("stranger", "") == join("stranger", "x" * 32) == 403
+    assert join("a", links[0]) == 400  # a refused name does not use up the link
+    assert join("boss", links[0]) == 200
+    assert c.get("/api/me").json()["is_admin"] is True
+    assert join("second", links[0]) == 403
+    file = accounts._setup_file()
+    file.write_text(links[0])  # left behind by an older version
+    caplog.clear()
+    with TestClient(main.app):
+        assert "invite=" not in caplog.text and not file.exists()
+
+
+@pytest.mark.parametrize("left", [b"\xff\xfe\x00", b"abc", b""])
+def test_a_damaged_setup_code_is_written_anew(c, monkeypatch, left):
+    monkeypatch.setenv("REGISTRATION", "invite-only")
+    monkeypatch.setenv("REGISTRATION_INVITE_TOKEN", "")
+    accounts._setup_file().write_bytes(left)
+    assert accounts.setup_code() == ""
+    assert len(accounts.setup_code(create=True)) >= 16
+    assert c.post("/api/register", json={"username": "boss", "password": "pass1234", "invite": accounts.setup_code()}).status_code == 200
+
+
+@pytest.mark.parametrize("name,value", [("REGISTRATION", "closed"), ("REGISTRATION", "open"), ("REGISTRATION_INVITE_TOKEN", "x" * 32), ("DISABLE_PASSWORD_LOGIN", "true")])
+def test_no_setup_link_where_it_would_not_fit(c, monkeypatch, name, value):
+    monkeypatch.setenv("REGISTRATION", "invite-only")
+    monkeypatch.setenv("REGISTRATION_INVITE_TOKEN", "")
+    monkeypatch.setenv(name, value)
+    assert accounts.setup_code(create=True) == ""
+
+
+def test_create_an_account_to_pass_on(admin, monkeypatch):
+    c = admin
+    monkeypatch.setenv("REGISTRATION", "closed")  # nobody can sign up, an administrator still adds people
+
+    def create(name, pw="from-alice-1"):
+        return c.post("/api/admin/users", json={"username": name, "password": pw}).status_code
+
+    assert [create("mate"), create("MATE"), create("a b"), create("other", "short")] == [200, 409, 400, 400]
+    assert c.get("/api/me").json()["user"] == "alice"  # still signed in as before
+    assert c.get("/api/admin").json()["log"][0]["action"] == "create"
+    c.cookies.clear()
+    assert c.post("/api/login", json={"username": "mate", "password": "from-alice-1"}).status_code == 200
+    assert create("more") == 403 and c.get("/api/me").json()["is_admin"] is False
+
+
+def test_one_invitation_for_a_team(admin, monkeypatch):
+    c = admin
+    monkeypatch.setenv("REGISTRATION", "invite-only")
+    monkeypatch.setenv("RATE_REGISTER_PER_HOUR", "2")  # everybody comes from the same address
+    code = c.post("/api/admin/invites", json={"note": "Team", "people": 3}).json()["token"]
+    alice = dict(c.cookies)
+    ratelimit.clear()
+
+    def join(name):
+        c.cookies.clear()
+        return c.post("/api/register", json={"username": name, "password": "pass1234", "invite": code}).status_code
+
+    assert [join(n) for n in ("t1", "t2", "bob")] == [200, 200, 400]
+    as_(c, alice)
+    seen = c.get("/api/admin").json()
+    assert [(i["uses"], i["max_uses"], i["used_at"]) for i in seen["invites"]] == [(2, 3, "")]
+    assert [(e["actor"], e["target"]) for e in seen["log"] if e["action"] == "joined"] == [("t2", "Team"), ("t1", "Team")]
+    assert [join(n) for n in ("t3", "t4")] == [200, 403]
+    as_(c, alice)
+    assert c.get("/api/admin").json()["invites"][0]["used_at"]
+    assert c.post("/api/admin/invites", json={"people": 0}).status_code == 400
+
+
 def test_first_user_of_an_open_server_is_not(c):
     register_user(c, "stranger")
     assert c.get("/api/me").json()["is_admin"] is False
@@ -317,4 +401,15 @@ def test_migration_adds_the_columns_to_an_old_database(tmp_path, monkeypatch):
     db._migrate_v60(con)
     db._migrate_v60(con)
     assert {"is_admin", "blocked_at", "created_at", "last_seen"} <= db._cols(con, "users")
+    con.close()
+
+
+def test_migration_counts_the_invitations_already_used(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "old.db")
+    con = db.connect()
+    con.execute("CREATE TABLE signup_invites (id TEXT PRIMARY KEY, used_at TEXT NOT NULL DEFAULT '')")
+    con.execute("INSERT INTO signup_invites VALUES ('a',''),('b','2026-12-30')")
+    db._migrate_v61(con)
+    db._migrate_v61(con)
+    assert [tuple(r) for r in con.execute("SELECT id, max_uses, uses FROM signup_invites ORDER BY id")] == [("a", 1, 0), ("b", 1, 1)]
     con.close()
