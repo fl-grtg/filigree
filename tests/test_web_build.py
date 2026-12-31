@@ -52,3 +52,10 @@ def test_no_has_rule_ends_on_a_bare_tag():
             if ":has(" in selector[:end] and not selector.startswith("@") and not re.search(r"[.#\[]", selector[end:]):
                 slow.append(f"{path.name}:{line} {selector}")
     assert not slow, slow
+
+
+def test_no_name_looks_like_an_advert():
+    """Ad blockers hide .adMain, .adHead, #ad-box and the like: the administration page was blank with one."""
+    web = Path(build.__file__).parent
+    names = {f"{f.name}: {m[0]}" for f in web.rglob("*.css") for m in re.finditer(r"[.#]ads?(?=[A-Z_-])[\w-]*", f.read_text("utf-8"))}
+    assert not names
