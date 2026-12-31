@@ -22,6 +22,7 @@
   "deleteAccount": "Account verwijderen",
   "editorFontSize": "Lettergrootte van de editor",
   "editorGroup": "Editor",
+  "editorTheme": "Kleurenthema",
   "endSession": "Uitloggen",
   "expires": "Verloopt op {date}",
   "expiry": "Geldigheidsduur",

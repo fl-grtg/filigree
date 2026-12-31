@@ -1,5 +1,5 @@
 """Wave 2D: settings language without reload + visible keyboard focus."""
-from helpers import create_doc, open_settings, register, wait_doc_sync
+from helpers import create_doc, open_settings, put_source, register, wait_doc_sync
 from playwright.sync_api import expect
 
 
@@ -81,6 +81,28 @@ def test_language_switch_preserves_save_status_and_spellcheck(page):
     expect(page.locator("#fitBtn")).to_have_accessible_name("Ajuster à la largeur")
     expect(page.locator("#fitPageBtn")).to_have_accessible_name("Afficher la page entière")
     expect(page.locator("#cm .cm-content")).to_have_attribute("lang", "it")
+
+
+def test_editor_color_theme(page):
+    register(page, "e2e_code_theme")
+    create_doc(page, "Colors")
+    put_source(page, "= Title\n`raw`\n")
+    pop = _open_settings(page)
+    pop.locator('.setNavItem[data-category="appearance"]').click()
+    pop.get_by_role("group", name="Theme").get_by_role("button", name="Dark").click()
+    pop.locator('.setNavItem[data-category="editor"]').click()
+    editor, heading = page.locator("#cmWrap"), page.locator("#cm .cm-line span", has_text="Title").first
+    raw = page.locator("#cm .cm-line span", has_text="raw").first
+    before = raw.evaluate("el => getComputedStyle(el).color")
+    pop.get_by_role("group", name="Color theme").get_by_role("button", name="VS Code").click()
+    expect(editor).to_have_css("background-color", "rgb(30, 30, 30)")
+    expect(heading).to_have_css("color", "rgb(86, 156, 214)")
+    page.reload()
+    expect(editor).to_have_css("background-color", "rgb(30, 30, 30)")
+    pop = _open_settings(page)
+    pop.locator('.setNavItem[data-category="editor"]').click()
+    pop.get_by_role("group", name="Color theme").get_by_role("button", name="Default").click()
+    expect(raw).to_have_css("color", before)
 
 
 def test_2d_sessions_theme_and_focus(page):

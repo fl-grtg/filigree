@@ -229,6 +229,8 @@ Pictures and PDF/A can only be checked once the document has no errors. Vector p
 
 ## Account settings
 
+**Settings > Editor > Color theme** changes the colors of the source text and its background: VS Code, GitHub, One, Catppuccin or Solarized, each in a light and a dark version that follows the theme under **Appearance**. **Default** takes the colors of the palette. The choice is remembered in this browser.
+
 Under **Settings > Appearance > Language**, choose Deutsch, English, Español, Français, Italiano, Nederlands or Polski. The editor starts in your browser language if supported, otherwise in English. Changes take effect immediately and are remembered in this browser. The spell-check language is a separate account setting that uses your browser's dictionaries. For grammar and commas, install the browser extension [LanguageTool](https://languagetool.org/). It works in the editor; by default it sends the text to the servers of LanguageTool. With the spell check set to **Off** the extension stays off too.
 
 In the settings you can change your password (if you forgot it, your administrator can send you a link to choose a new one), upload an avatar, manage API keys for agents (see [Agents and MCP](agents-and-mcp.md)) and adjust editor preferences such as the spell-check language. A new password signs out your other devices. If you have API keys, the editor asks whether to revoke them too.
