@@ -15,7 +15,7 @@ const RULES = {
 function scripts() { // [{ files: [path], module }] in the order the pages include them
   const out = []
   let cur = null
-  for (const line of ['index.shell.html', 'admin.shell.html'].flatMap(f => fs.readFileSync(path.join(WEB, f), 'utf8').split(/\r?\n/))) {
+  for (const line of ['index.shell.html', 'password.shell.html'].flatMap(f => fs.readFileSync(path.join(WEB, f), 'utf8').split(/\r?\n/))) {
     if (/^<script[^>]*>$/.test(line) && !/src=/.test(line)) cur = { files: [], module: /type="module"/.test(line) }
     else if (line === '</script>' && cur) { if (cur.files.length) out.push(cur); cur = null }
     else if (cur && line.startsWith('@@include js/')) cur.files.push(line.slice('@@include '.length, -2))

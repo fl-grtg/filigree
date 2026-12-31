@@ -1,7 +1,7 @@
 // --- Settings for administrators: users, invites and the log (Settings > Backup and storage, below it) ---
 let adminData = null, adminLoading = false, adminError = ''
 let adminFilter = 'all', adminQuery = ''
-let admListEl = null, admInvitesEl = null, admLogEl = null, admSearchInp = null, admClearBtn = null
+let admListEl = null, admInvitesEl = null, admLogEl = null
 let admCreateBtn = null, admInviteBtn = null, admInviteOffEl = null
 const admChips = {}
 let admDialog = null
@@ -27,7 +27,7 @@ async function admApi(method, path, body, conflictKey) {
 }
 function resetAdminSettings() {
   adminData = null; adminLoading = false; adminError = ''; adminFilter = 'all'; adminQuery = ''
-  admListEl = admInvitesEl = admLogEl = admSearchInp = admClearBtn = admCreateBtn = admInviteBtn = admInviteOffEl = null
+  admListEl = admInvitesEl = admLogEl = admCreateBtn = admInviteBtn = admInviteOffEl = null
   for (const key of Object.keys(admChips)) delete admChips[key]
   if (admDialog) admCloseDialog(false)
 }
@@ -175,7 +175,7 @@ function adminUsersView(sec, grp) {
   clear.hidden = !adminQuery
   clear.onclick = () => { search.value = ''; adminQuery = ''; clear.hidden = true; admPaintUsers(); search.focus() }
   search.oninput = () => { adminQuery = search.value; clear.hidden = !search.value; admPaintUsers() }
-  field.append(search, clear); admSearchInp = search; admClearBtn = clear
+  field.append(search, clear)
   tools.append(field)
   const chips = el('div', 'admChips'); chips.setAttribute('role', 'group')
   for (const [key, labelKey] of [['all', 'admin.filterAll'], ['admins', 'admin.admins'], ['blocked', 'admin.blockedOnes']]) {
