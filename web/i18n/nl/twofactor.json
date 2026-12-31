@@ -1,0 +1,14 @@
+{
+ "title": "Inloggen in twee stappen",
+ "turnOn": "Aanzetten",
+ "turnOff": "Uitzetten",
+ "newCodes": "Nieuwe back-upcodes",
+ "next": "Verder",
+ "code": "6-cijferige code",
+ "anyCode": "Authenticator- of back-upcode",
+ "incomplete": "Voer de volledige code in.",
+ "wrong": "De code is onjuist of al gebruikt.",
+ "wait": "Te veel onjuiste codes. Wacht een uur of gebruik een back-upcode.",
+ "download": "Downloaden",
+ "saved": "Ik heb ze bewaard"
+}

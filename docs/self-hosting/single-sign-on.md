@@ -54,6 +54,10 @@ Restart the container (`docker compose up -d`). The login page now shows a sign-
 - Existing local accounts are not linked to OIDC identities automatically.
 - With `OIDC_AUTO_REGISTER=false`, only identities that already have an account can sign in.
 
+## Two-factor sign-in
+
+The second step of a sign-in through the provider is up to the provider: turn it on there. The app's own [two-factor sign-in](../usage/using-the-editor.md#two-factor-sign-in) protects the password form only. It is not offered to accounts without a password, nor with `DISABLE_PASSWORD_LOGIN=true`.
+
 ## Restricting access by group
 
 ```dotenv

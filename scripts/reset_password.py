@@ -4,7 +4,8 @@
 Run this with the same DATA_DIR as the app. The new password is read from a
 prompt (or stdin with --stdin), never from the command line, so it does not
 end up in the shell history. All sessions and #token= login links of the user
-end; --revoke-keys also revokes the API keys.
+end; --revoke-keys also revokes the API keys. Two-factor sign-in stays on:
+scripts/admin.py reset-2fa turns it off.
 """
 from __future__ import annotations
 

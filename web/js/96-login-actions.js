@@ -59,13 +59,14 @@ $('mode').onclick = e => {
   $('go').textContent = regMode ? t('login.signUp') : t('login.signIn')
   $('mode').innerHTML = regMode ? t('login.haveAccount') : t('login.noAccount')
   paintRegFields()
+  dropLoginCode()
   $('err').textContent = ''
 }
 async function login(u, p) {
   const go = $('go'), mode = $('mode')
   go.disabled = true; mode.disabled = true; go.textContent = regMode ? t('login.signingUp') : t('login.signingIn')
   try {
-    const body = regMode ? { username: u, password: p, invite: $('inv').value.trim() || joinToken() || undefined } : { username: u, password: p }
+    const body = regMode ? { username: u, password: p, invite: $('inv').value.trim() || joinToken() || undefined } : { username: u, password: p, code: loginCode ? readCode(loginCode) : undefined }
     const d = await api('POST', regMode ? '/api/register' : '/api/login', body)
     user = d.user // session via cookie only (HttpOnly)
     $('p').value = ''; $('inv').value = ''; if ($('u')) $('u').value = ''
@@ -89,7 +90,8 @@ async function login(u, p) {
   } finally { go.disabled = false; mode.disabled = false; go.textContent = regMode ? t('login.signUp') : t('login.signIn') }
 }
 $('login').onsubmit = e => { e.preventDefault(); login($('u').value, $('p').value).catch(err => {
-  $('err').textContent = /account is blocked/.test(err.message) ? t('login.blocked') : err.message
+  if (err.detail?.code === 'two_factor') askLoginCode()
+  else $('err').textContent = /account is blocked/.test(err.message) ? t('login.blocked') : codeError(err)
   if (/invite/i.test(err.message)) { delete $('inv').dataset.link; $('inv').value = ''; paintRegFields() } // used up or expired: room for another code
 }) }
 $('out').onclick = () => api('POST', '/api/logout').then(() => { // a failed logout keeps the session: say so, never reload into it as if signed out

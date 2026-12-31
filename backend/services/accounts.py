@@ -94,7 +94,7 @@ def listing() -> list[dict]:
                 "FROM projects p WHERE p.owner=?", (name,)).fetchone()
             out.append({
                 "name": name, "admin": bool(r["is_admin"]), "blocked": r["blocked_at"], "created": r["created_at"], "seen": r["last_seen"],
-                "password": auth.has_password(r["hash"]), "sso": bool(r["oidc_sub"]), "avatar": bool(r["avatar"]),
+                "password": auth.has_password(r["hash"]), "sso": bool(r["oidc_sub"]), "two_factor": auth.two_factor_on(con, name), "avatar": bool(r["avatar"]),
                 "storage": quota.user_bytes(name, con), "projects": projects, "shared": shared,
                 "sessions": con.execute("SELECT COUNT(*) FROM sessions WHERE username=? AND expires>?", (name, db.now_iso())).fetchone()[0],
                 "keys": con.execute("SELECT COUNT(*) FROM api_keys WHERE username=? AND revoked=0 AND (expires_at='' OR expires_at>?)",
@@ -194,6 +194,23 @@ def use_reset(token: str, password_hash: str) -> str:
             con.execute(f"DELETE FROM {table} WHERE username=?", (name,))
         note(con, name, "reset_used", name)
     return name
+
+
+def drop_two_factor(con: sqlite3.Connection, name: str) -> None:
+    con.execute("DELETE FROM two_factor WHERE username=?", (name,))
+    con.execute("DELETE FROM backup_codes WHERE username=?", (name,))
+
+
+def reset_two_factor(actor: str, name: str) -> bool:
+    """For somebody who lost the app and the backup codes: the password alone signs in again. False = it was off."""
+    with db.tx() as con:
+        _still_admin(con, actor)
+        _row(con, name)
+        if not auth.two_factor_on(con, name):
+            return False
+        drop_two_factor(con, name)
+        note(con, actor, "two_factor_off", name)
+    return True
 
 
 def invites() -> list[dict]:

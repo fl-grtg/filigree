@@ -80,6 +80,14 @@ def reset_link(name: str, req: Request, admin: str = Depends(deps.admin)) -> dic
     return accounts.reset_link(admin, name)
 
 
+@router.post("/api/admin/users/{name}/reset-two-factor")
+def reset_two_factor(name: str, req: Request, admin: str = Depends(deps.admin)) -> dict:
+    deps.limited(req, "auth")
+    _other(admin, name)  # the own one needs password and code, see the settings
+    accounts.reset_two_factor(admin, name)
+    return {"ok": True}
+
+
 @router.get("/api/admin/users/{name}/delete")
 def deletion_preview(name: str, req: Request, admin: str = Depends(deps.admin)) -> dict:
     deps.limited(req, "auth")

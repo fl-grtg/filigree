@@ -519,7 +519,7 @@ html.touch-input aside .has-proposal .fhd.project:not(.menu-open) > .mini:not(.p
   body.keyboard .galRail { margin-top: 8px; padding-block: 4px; }
   body.keyboard #galGrid .wSheet { display: none; }
   .mRow { flex-wrap: wrap; }
-  #mCard .mRow button, #mInp, #mCard #mExtra input:not([type="checkbox"]), .navRow { min-height: 44px; }
+  #mCard .mRow button, .tfBox .primary, :is(#login, .tfBox) form input[type], #mInp, #mCard #mExtra input:not([type="checkbox"]), .navRow { min-height: 44px; }
   :is(#setPop, #histPop, #sharePop, #exportPop, #commentsPop, #inboxPop, #checkPop, #symPop, #tplPop) .sTop button,
   :is(#pop, #pvCard, #srcCard) .rr .ib, :is(#pop, #pvCard, #srcCard) .bar .ib { min-width: 40px; min-height: 40px; }
   #exportPop :is(select, input[type=text]), #exportPop .expAct button, #sharePop > .row > * { min-height: 42px; }

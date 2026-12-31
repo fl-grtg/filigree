@@ -1,0 +1,14 @@
+{
+ "title": "Two-factor sign-in",
+ "turnOn": "Turn on",
+ "turnOff": "Turn off",
+ "newCodes": "New backup codes",
+ "next": "Continue",
+ "code": "6-digit code",
+ "anyCode": "Authenticator or backup code",
+ "incomplete": "Enter the complete code.",
+ "wrong": "That code is wrong or already used.",
+ "wait": "Too many wrong codes. Wait an hour or use a backup code.",
+ "download": "Download",
+ "saved": "I have saved them"
+}
