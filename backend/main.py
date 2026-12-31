@@ -6,7 +6,7 @@ import shutil
 import sqlite3
 from contextlib import asynccontextmanager, suppress
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -131,9 +131,10 @@ async def _app_lifespan(app: FastAPI):
     _acquire_single_lock()
     try:
         if _code := accounts.setup_code(create=True):
-            _local = "http://127.0.0.1:%s" % _os.getenv("PORT", "8978")
-            log.warning("No account yet. Create the administrator's account here: %s/?invite=%s (from another machine, replace %s with the address of this server)",
-                        _local, _code, _local)
+            _cfg = config.load()
+            log.warning("fresh install: %s REGISTRATION_INVITE_TOKEN, invite code: %s, registration url: http://%s:%s/?invite=%s",
+                        "using" if _cfg.REGISTRATION_INVITE_TOKEN else "generated", _code,
+                        "127.0.0.1" if _cfg.HOST in ("", "0.0.0.0", "::") else _cfg.HOST, _cfg.PORT, quote(_code, safe=""))
     except Exception as e:
         log.error("no setup link, the data directory is not writable: %s", e)
     if not shutil.which("typst"):

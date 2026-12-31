@@ -87,7 +87,7 @@ docker logs typst-editor 2>&1 | grep invite    # docker run
 
 Open it and choose a name and password. From another machine, replace `http://127.0.0.1:8978` with the address of your server. This first account is the administrator, and the link stops working. There is no setup link with `REGISTRATION=open` or `closed`, or if only single sign-on is allowed: choose the administrator [on the command line](#managing-accounts) there. Invite everybody else from the [administration page](#managing-accounts).
 
-If you prefer one permanent code for everybody, set `REGISTRATION_INVITE_TOKEN`. There is no setup link then: sign up with the code at `http://127.0.0.1:8978`. The first account created with it becomes the administrator.
+If you prefer one permanent code for everybody, set `REGISTRATION_INVITE_TOKEN`. The setup link in the log then contains this code, which stays valid afterwards. The first account created with it becomes the administrator.
 
 ```bash
 echo "REGISTRATION_INVITE_TOKEN=$(openssl rand -hex 32)" >> .env

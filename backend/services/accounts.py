@@ -253,7 +253,7 @@ def _setup_file() -> Path:
 
 
 def setup_code(create: bool = False) -> str:
-    """The code that makes the first account, and with it the administrator, of a server without a code of its own.
+    """The code that makes the first account, and with it the administrator, of a server: the configured one, else a generated one.
 
     It stays the same until that account exists, however often the server restarts.
     """
@@ -266,8 +266,10 @@ def setup_code(create: bool = False) -> str:
     finally:
         con.close()
     cfg = config.load()
-    if cfg.REGISTRATION != "invite-only" or cfg.REGISTRATION_INVITE_TOKEN or cfg.DISABLE_PASSWORD_LOGIN:
+    if cfg.REGISTRATION != "invite-only" or cfg.DISABLE_PASSWORD_LOGIN:
         return ""
+    if cfg.REGISTRATION_INVITE_TOKEN:
+        return cfg.REGISTRATION_INVITE_TOKEN
     path = _setup_file()
     try:
         code = path.read_text(encoding="utf-8").strip()
