@@ -117,7 +117,7 @@ def test_other_people_are_turned_away(other):
     register_api(other, "ad_dan")
     other.goto("/admin")
     expect(other.locator(".solo")).to_be_visible()
-    expect(other.locator(".adSide")).to_have_count(0)
+    expect(other.locator(".mgSide")).to_have_count(0)
 
 
 def test_the_way_back_to_the_editor_does_not_flash_the_sign_in_form(boss):
@@ -145,7 +145,7 @@ def test_the_sign_in_form_comes_back_when_the_app_does_not_load(boss):
 
 def test_sorting_moves_no_column(boss):
     boss.goto("/admin")
-    columns = "() => [...document.querySelectorAll('.adTable th')].map(th => th.getBoundingClientRect().x)"
+    columns = "() => [...document.querySelectorAll('.mgTable th')].map(th => th.getBoundingClientRect().x)"
     expect(boss.locator("[data-user=ad_boss]")).to_be_visible()
     before = boss.evaluate(columns)
     for by in ("signIn", "seen", "projects", "storage", "storage"):
@@ -176,7 +176,7 @@ def test_the_lists_end_where_the_search_does(boss):
     edge = boss.locator("#search").evaluate(right)
     if boss.locator("#invite").count():
         edge = boss.locator("#invite").evaluate(right)
-    assert boss.locator(".adTable").evaluate(right) == boss.locator("#sort-storage").evaluate(right) == edge
+    assert boss.locator(".mgTable").evaluate(right) == boss.locator("#sort-storage").evaluate(right) == edge
     cells = "row => [...row.cells].map(cell => Math.round(cell.getBoundingClientRect().right))"
     assert boss.locator("thead tr").evaluate(cells) == boss.locator("tbody tr").first.evaluate(cells)
 
@@ -187,6 +187,6 @@ def test_the_buttons_of_the_invitations_are_equally_wide_in_every_language(boss)
     for lang in ("en", "de", "es", "fr", "it", "nl", "pl"):
         boss.goto(f"/admin?lang={lang}")
         boss.locator("#nav-invites").click()
-        boxes = boss.locator("#invite, .adRows .btn").evaluate_all(
+        boxes = boss.locator("#invite, .mgRows .btn").evaluate_all(
             "list => list.map(b => [Math.round(b.getBoundingClientRect().width), Math.round(b.getBoundingClientRect().right), b.scrollWidth <= b.clientWidth])")
         assert len(boxes) >= 3 and len({tuple(b) for b in boxes}) == 1 and boxes[0][2], (lang, boxes)

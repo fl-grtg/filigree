@@ -130,7 +130,7 @@ const LINKS = {
   },
 }
 function action(u, key, pic, title, bad) {
-  return h('button', { type: 'button', className: 'adItem act' + (bad ? ' danger' : ''), id: 'act-' + key, onclick: async e => {
+  return h('button', { type: 'button', className: 'mgItem act' + (bad ? ' danger' : ''), id: 'act-' + key, onclick: async e => {
     const b = e.currentTarget
     b.disabled = true
     try { await LINKS[key](u.name) } catch (x) { say(x.message) } finally { b.disabled = false }
@@ -148,7 +148,7 @@ function info(u) {
   else if (!u.blocked) access.push(action(u, 'make', 'shield', t('admin.make')))
   if (!me) account.push(action(u, 'del', 'trash', t('admin.del'), true))
   const fact = (name, value, bad) => [h('dt', {}, name), h('dd', { className: bad ? 'bad' : '' }, String(value))]
-  return h('aside', { className: 'adInfo', 'aria-label': u.name },
+  return h('aside', { className: 'mgInfo', 'aria-label': u.name },
     h('div', { className: 'bar' }, h('button', { type: 'button', className: 'ibtn', title: t('common.close'), 'aria-label': t('common.close'), onclick: () => pick('') }, icon('close'))),
     h('div', { className: 'id' + (u.blocked ? ' off' : '') }, face(u.name, u.avatar), h('h2', {}, u.name), h('div', {}, tags(u))),
     h('h3', {}, t('admin.use')),
@@ -175,7 +175,7 @@ const SORT = {
   projects: (a, b) => b.projects - a.projects, storage: (a, b) => b.storage - a.storage,
 }
 const FILTER = { all: () => true, admins: u => u.admin, blocked: u => u.blocked }
-const none = (pic, text, more) => h('div', { className: 'adNone' }, icon(pic), text, more)
+const none = (pic, text, more) => h('div', { className: 'mgNone' }, icon(pic), text, more)
 function userTable() {
   const rows = data.users.filter(u => FILTER[view](u) && u.name.toLowerCase().includes(query.trim().toLowerCase())).sort((a, b) => (sort.down ? -1 : 1) * SORT[sort.by](a, b) || SORT.name(a, b))
   if (!rows.length) return none('search', t(query ? 'admin.noHits' : 'admin.noBlocked'))
@@ -183,7 +183,7 @@ function userTable() {
   const up = by => (by === 'name' || by === 'signIn') !== sort.down // the others start with the newest or largest
   const head = (by, text) => h('th', { scope: 'col', className: className[by] || '', 'aria-sort': sort.by === by ? (up(by) ? 'ascending' : 'descending') : null },
     h('button', { type: 'button', id: 'sort-' + by, onclick: () => { sort = { by, down: sort.by === by && !sort.down }; paint() } }, text, icon('up')))
-  return h('table', { className: 'adTable' },
+  return h('table', { className: 'mgTable' },
     h('thead', {}, h('tr', {}, head('name', t('admin.name')), head('signIn', t('admin.signIn')), head('seen', t('admin.seen')), head('projects', t('admin.projects')), head('storage', t('admin.storage')))),
     h('tbody', {}, rows.map(u => h('tr', { className: (u.name === picked ? 'on' : '') + (u.blocked ? ' off' : ''), onclick: () => pick(u.name) },
       h('td', {}, h('div', { className: 'who' }, face(u.name, u.avatar), h('button', { type: 'button', 'data-user': u.name, 'aria-pressed': String(u.name === picked) }, u.name), tags(u))),
@@ -215,7 +215,7 @@ function newAccount() {
 }
 function inviteList() {
   if (!data.invites.length) return none('mail', t('admin.noInvites'))
-  return h('ul', { className: 'adRows' }, data.invites.map(i => {
+  return h('ul', { className: 'mgRows' }, data.invites.map(i => {
     const state = inviteState(i), live = state === 'open'
     const places = i.max_uses > 1 ? ` (${t('admin.of', { a: i.uses, b: i.max_uses })})` : ''
     const text = (state !== 'used' ? t(live ? 'admin.openTill' : 'admin.expired', { date: day(i.expires_at) }) : places ? t('admin.used') : t('admin.usedBy', { name: i.used_by })) + places
@@ -234,7 +234,7 @@ const LOG = {
 function logList() {
   if (!data.log.length) return none('log', t('admin.noLog'))
   const year = new Date().getFullYear()
-  return h('ul', { className: 'adRows log' }, data.log.map(e => {
+  return h('ul', { className: 'mgRows log' }, data.log.map(e => {
     const names = { actor: e.actor || t('admin.server'), target: e.target || t('admin.noNote'), detail: e.detail }, at = new Date(e.at)
     const text = t(e.action === 'sign_out' && e.detail === 'keys' ? 'admin.logOutKeys' : LOG[e.action] || 'admin.failed').split(/\{(\w+)\}/).map((x, i) => i % 2 ? h('b', {}, names[x]) : x)
     const when = { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', ...(at.getFullYear() !== year && { year: 'numeric' }) }
@@ -243,32 +243,32 @@ function logList() {
 }
 
 // --- the frame ---
-const setView = v => { view = v; picked = ''; query = ''; paint(); document.querySelector('.adMain').scrollTop = 0 }
+const setView = v => { view = v; picked = ''; query = ''; paint(); document.querySelector('.mgMain').scrollTop = 0 }
 function paint() {
-  const keep = document.activeElement?.id || '', user = document.activeElement?.dataset?.user, scroll = document.querySelector('.adMain')?.scrollTop || 0, infoScroll = document.querySelector('.adInfo')?.scrollTop || 0
+  const keep = document.activeElement?.id || '', user = document.activeElement?.dataset?.user, scroll = document.querySelector('.mgMain')?.scrollTop || 0, infoScroll = document.querySelector('.mgInfo')?.scrollTop || 0
   const u = picked && FILTER[view] ? userOf(picked) : null, blocked = data.users.filter(FILTER.blocked).length
-  const item = (id, pic, text, n) => h('button', { type: 'button', className: 'adItem', id: 'nav-' + id, 'aria-current': id === view ? 'page' : null, onclick: () => setView(id) }, icon(pic), text, n != null && h('span', { className: 'n' }, String(n)))
+  const item = (id, pic, text, n) => h('button', { type: 'button', className: 'mgItem', id: 'nav-' + id, 'aria-current': id === view ? 'page' : null, onclick: () => setView(id) }, icon(pic), text, n != null && h('span', { className: 'n' }, String(n)))
   const heads = { all: t('admin.all'), admins: t('admin.admins'), blocked: t('admin.blockedOnes'), invites: t('admin.invites'), log: t('admin.log') }
   const list = h('div', { id: 'list' }, FILTER[view] ? userTable() : view === 'invites' ? inviteList() : logList())
   const typed = text => { query = text; list.replaceChildren(userTable()) }
   const field = h('input', { type: 'search', id: 'search', placeholder: t('admin.search'), 'aria-label': t('admin.search'), value: query, oninput: e => typed(e.target.value) })
   const clear = h('button', { type: 'button', className: 'ibtn', title: t('admin.clearSearch'), 'aria-label': t('admin.clearSearch'), onclick: e => { if (!field.value) return e.currentTarget.blur(); field.value = ''; typed(''); field.focus() } }, icon('close'))
-  const search = FILTER[view] && h('div', { className: 'adSearch' }, icon('search'), field, clear)
+  const search = FILTER[view] && h('div', { className: 'mgSearch' }, icon('search'), field, clear)
   $('shell').replaceChildren(h('div', { className: `frame ${view}${u ? ' open' : ''}` },
-    h('nav', { className: 'adSide', 'aria-label': t('shell.admin') },
-      h('div', { className: 'adBrand' }, h('img', { src: './icon.svg?v=3', alt: '' }), t('shell.admin')),
-      h('div', { className: 'adNav' }, h('div', { className: 'adCap' }, t('admin.accounts')), item('all', 'users', t('admin.all'), data.users.length), item('admins', 'shield', t('admin.admins'), data.users.filter(FILTER.admins).length), item('blocked', 'block', t('admin.blockedOnes'), blocked),
-        h('div', { className: 'adCap' }, t('admin.server')), item('invites', 'mail', t('admin.invites'), data.invites.filter(i => inviteState(i) === 'open').length || null), item('log', 'log', t('admin.log'))),
-      h('div', { className: 'adFoot' }, h('a', { className: 'adItem', href: '/' }, icon('back'), t('admin.back')),
-        h('div', { className: 'adMe' }, face(data.me, userOf(data.me)?.avatar), h('span', {}, data.me), h('button', { type: 'button', className: 'ibtn', id: 'theme', title: t('shell.railTheme'), 'aria-label': t('shell.railTheme'), onclick: flipTheme }, icon('theme'))))),
-    h('main', { className: 'adMain' }, h('div', { className: 'adInner' },
-      h('div', { className: 'adHead' }, h('div', {}, h('h1', {}, heads[view]), view === 'invites' && !data.can_invite && h('p', {}, t('admin.inviteOff'))),
-        h('div', { className: 'adTools' }, search, data.password_login && view === 'all' && h('button', { type: 'button', className: 'btn', id: 'create', onclick: newAccount }, t('admin.create')), data.can_invite && (view === 'all' || view === 'invites') && h('button', { type: 'button', className: 'save primary', id: 'invite', onclick: newInvite }, icon('plus'), t('admin.invite')))), list)),
+    h('nav', { className: 'mgSide', 'aria-label': t('shell.admin') },
+      h('div', { className: 'mgBrand' }, h('img', { src: './icon.svg?v=3', alt: '' }), t('shell.admin')),
+      h('div', { className: 'mgNav' }, h('div', { className: 'mgCap' }, t('admin.accounts')), item('all', 'users', t('admin.all'), data.users.length), item('admins', 'shield', t('admin.admins'), data.users.filter(FILTER.admins).length), item('blocked', 'block', t('admin.blockedOnes'), blocked),
+        h('div', { className: 'mgCap' }, t('admin.server')), item('invites', 'mail', t('admin.invites'), data.invites.filter(i => inviteState(i) === 'open').length || null), item('log', 'log', t('admin.log'))),
+      h('div', { className: 'mgFoot' }, h('a', { className: 'mgItem', href: '/' }, icon('back'), t('admin.back')),
+        h('div', { className: 'mgMe' }, face(data.me, userOf(data.me)?.avatar), h('span', {}, data.me), h('button', { type: 'button', className: 'ibtn', id: 'theme', title: t('shell.railTheme'), 'aria-label': t('shell.railTheme'), onclick: flipTheme }, icon('theme'))))),
+    h('main', { className: 'mgMain' }, h('div', { className: 'mgInner' },
+      h('div', { className: 'mgHead' }, h('div', {}, h('h1', {}, heads[view]), view === 'invites' && !data.can_invite && h('p', {}, t('admin.inviteOff'))),
+        h('div', { className: 'mgTools' }, search, data.password_login && view === 'all' && h('button', { type: 'button', className: 'btn', id: 'create', onclick: newAccount }, t('admin.create')), data.can_invite && (view === 'all' || view === 'invites') && h('button', { type: 'button', className: 'save primary', id: 'invite', onclick: newInvite }, icon('plus'), t('admin.invite')))), list)),
     u && info(u)))
-  document.querySelector('.adMain').scrollTop = scroll
-  const nav = document.querySelector('.adNav'), on = $('nav-' + view) // a phone shows them in one row that scrolls
+  document.querySelector('.mgMain').scrollTop = scroll
+  const nav = document.querySelector('.mgNav'), on = $('nav-' + view) // a phone shows them in one row that scrolls
   nav.scrollLeft = on.offsetLeft + on.offsetWidth / 2 - nav.clientWidth / 2
-  if (u) document.querySelector('.adInfo').scrollTop = infoScroll
+  if (u) document.querySelector('.mgInfo').scrollTop = infoScroll
   if (user) document.querySelector(`[data-user="${CSS.escape(user)}"]`)?.focus({ preventScroll: true })
   else if (keep) $(keep)?.focus({ preventScroll: true })
 }
