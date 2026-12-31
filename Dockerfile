@@ -10,8 +10,8 @@ FROM python:3.15-slim@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe96
 ARG TARGETARCH
 ENV TYPST_VERSION=0.15.1 PANDOC_VERSION=3.15
 WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements/app.txt ./requirements/
+RUN pip install --no-cache-dir -r requirements/app.txt
 # typst CLI for server-side view rendering (installed as root so /usr/local/bin/typst is 0755 for user app).
 # pandoc for the file import: the official static release, only its one binary. The checksums are those GitHub publishes
 # for the release files. A new version needs new checksums (scripts/bump_typst.py sets those of typst), and NOTICE names
@@ -42,9 +42,10 @@ RUN set -eux; \
 # Runtime contents: the backend, the backup, password reset and admin scripts, the built frontend (FRONT_FILES in backend/routers/frontend.py) and vendor/
 COPY backend/ ./backend/
 COPY web/push-sw.js ./web/
+COPY web/static/ ./web/static/
 COPY scripts/backup.py scripts/reset_password.py scripts/admin.py ./scripts/
 COPY --from=web /app/index.html /app/admin.html ./
-COPY vendor-cm.js manifest.json icon.svg icon-192.png icon-512.png docker-entrypoint.sh ./
+COPY docker/entrypoint.sh ./docker/
 COPY vendor/ ./vendor/
 COPY LICENSE NOTICE ./
 COPY licenses/ ./licenses/
@@ -53,9 +54,9 @@ ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 EXPOSE 8978
 RUN groupadd -r -g 999 app && useradd -r -u 999 -g 999 app && install -d -o app /app/data /app/compiler-assets /var/cache/typst
-RUN chmod +x ./docker-entrypoint.sh
+RUN chmod +x ./docker/entrypoint.sh
 USER 999:999
-ENTRYPOINT ["sh", "./docker-entrypoint.sh"]
+ENTRYPOINT ["sh", "./docker/entrypoint.sh"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD python -c "import os,urllib.request;urllib.request.urlopen('http://127.0.0.1:'+os.environ.get('PORT','8978')+'/healthz', timeout=4)"
 # --workers 1 is required: sync.py keeps rooms in memory (rooms dict), more workers would split sessions.
 # --no-proxy-headers: the app alone resolves X-Forwarded-For/Proto (TRUST_PROXY + FORWARDED_ALLOW_IPS,

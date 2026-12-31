@@ -6,7 +6,7 @@ const vm = require('node:vm')
 const source = fs.readFileSync('web/js/20-completions.js', 'utf8')
 const complete = source.slice(source.indexOf('function typstComplete'), source.indexOf('function typstHover'))
 let CMV
-test.before(async () => { CMV = await import('../../vendor-cm.js') })
+test.before(async () => { CMV = await import('../../web/static/vendor-cm.js') })
 
 function completionContext(bibKeys, parser, fonts = []) {
   const c = vm.createContext({

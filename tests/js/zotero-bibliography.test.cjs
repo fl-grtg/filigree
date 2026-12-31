@@ -6,7 +6,7 @@ const vm = require('node:vm')
 const { pathToFileURL } = require('node:url')
 
 async function bibliography(text, { folder = 'ch', staged = false, activeFile = '', files = {}, fileCache, lastFiles } = {}) {
-  const { typstParser } = await import(pathToFileURL(path.resolve('vendor-cm.js')).href)
+  const { typstParser } = await import(pathToFileURL(path.resolve('web/static/vendor-cm.js')).href)
   const source = fs.readFileSync('web/js/80-files-images.js', 'utf8'), live = { text }, editor = { text }
   const edit = (buf, from, to, insert) => { buf.text = buf.text.slice(0, from) + insert + buf.text.slice(to) }
   const c = vm.createContext({ typstParser, window: staged ? { changeSession: {} } : {}, docFolder: folder, activeFile, docRole: 'owner', shadow: '',

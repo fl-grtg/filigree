@@ -1,6 +1,6 @@
 // --- Paper: the printed document as text ---
 // The compiler reports every printed letter with its place on the page, its place in the source and the structure
-// around it (compiler/glyph_map.rs). Selecting, copying and commenting on the preview all work on this one model.
+// around it (tools/compiler/glyph_map.rs). Selecting, copying and commenting on the preview all work on this one model.
 // Nothing here compares words or guesses: no origin means the letter was generated (a number, a bullet).
 //
 // A "unit" is one printed character (grapheme). A position p is the gap before unit p, a range is [from, to).

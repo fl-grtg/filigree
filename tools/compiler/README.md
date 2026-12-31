@@ -40,7 +40,7 @@ By hand, in this order:
 ```bash
 python scripts/bump_typst.py bump <typst.ts version>  # every pinned version, Typst CLI included
 python scripts/vendor.py --typst                      # the published bundle (without its WASM copies) and renderer
-compiler/build.sh <work folder>                       # this compiler
+tools/compiler/build.sh <work folder>                       # this compiler
 pytest tests/test_typst_pins.py tests/test_compiler.py e2e/test_paper.py
 ```
 

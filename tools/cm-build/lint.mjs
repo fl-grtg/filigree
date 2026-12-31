@@ -5,7 +5,7 @@ import path from 'node:path'
 import { ESLint } from 'eslint'
 import globals from 'globals'
 
-const WEB = path.resolve(import.meta.dirname, '../web')
+const WEB = path.resolve(import.meta.dirname, '../../web')
 const RULES = {
   'no-undef': 'error', 'no-unused-vars': ['error', { vars: 'all', args: 'none', caughtErrors: 'none', ignoreRestSiblings: true }], 'no-dupe-keys': 'error', 'no-dupe-args': 'error', 'no-dupe-else-if': 'error', 'no-duplicate-case': 'error',
   'no-const-assign': 'error', 'no-import-assign': 'error', 'no-self-assign': 'error', 'no-unreachable': 'error',

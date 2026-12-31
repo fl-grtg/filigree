@@ -44,7 +44,7 @@ test('a full-height mark reserves space instead of covering the source', () => {
 })
 
 test('session edits remap every comment range, including popover targets keyed while a comment posts', async () => {
-  const { EditorState } = await import(pathToFileURL(path.resolve('vendor-cm.js')).href)
+  const { EditorState } = await import(pathToFileURL(path.resolve('web/static/vendor-cm.js')).href)
   const pkg = fs.readFileSync('web/js/features/zz-change-packages.js', 'utf8')
   const sug = fs.readFileSync('web/js/features/suggestions.js', 'utf8')
   const sync = fs.readFileSync('web/js/40-editor-sync.js', 'utf8')
@@ -122,7 +122,7 @@ test('reanchor repaints highlights when first sync arrives after comments loaded
 })
 
 test('editing inside commented text keeps tight range, typing outside stays out, deleting never resurrects on new text', async () => {
-  const { EditorState } = await import(pathToFileURL(path.resolve('vendor-cm.js')).href)
+  const { EditorState } = await import(pathToFileURL(path.resolve('web/static/vendor-cm.js')).href)
   const hlx = fs.readFileSync('web/js/30-highlight-theme.js', 'utf8')
   const comp = fs.readFileSync('web/js/20-completions.js', 'utf8')
   let state = EditorState.create({ doc: 'start word end' })
@@ -330,7 +330,7 @@ test('loadComments preserves live edited ranges and deleted state across replies
 })
 
 test('proposal views project live comments onto the modified text and keep package comments separate', async () => {
-  const { EditorState } = await import(pathToFileURL(path.resolve('vendor-cm.js')).href)
+  const { EditorState } = await import(pathToFileURL(path.resolve('web/static/vendor-cm.js')).href)
   const sync = fs.readFileSync('web/js/40-editor-sync.js', 'utf8')
   const hl = fs.readFileSync('web/js/30-highlight-theme.js', 'utf8')
   const comp = fs.readFileSync('web/js/20-completions.js', 'utf8')
@@ -389,7 +389,7 @@ test('visibleSelectionQuote excludes deleted draft text and reflects live pendin
 })
 
 test('a draft follows accepted live text without losing its own changes or comment ranges', async () => {
-  const { EditorState } = await import(pathToFileURL(path.resolve('vendor-cm.js')).href)
+  const { EditorState } = await import(pathToFileURL(path.resolve('web/static/vendor-cm.js')).href)
   const pkg = fs.readFileSync('web/js/features/zz-change-packages.js', 'utf8')
   const sug = fs.readFileSync('web/js/features/suggestions.js', 'utf8')
   const sync = fs.readFileSync('web/js/40-editor-sync.js', 'utf8')
@@ -447,7 +447,7 @@ test('a proposal line lists every change and comment as its own item', () => {
 })
 
 test('a draft keeps its base when live text changed the same passage', async () => {
-  const { EditorState } = await import(pathToFileURL(path.resolve('vendor-cm.js')).href)
+  const { EditorState } = await import(pathToFileURL(path.resolve('web/static/vendor-cm.js')).href)
   const pkg = fs.readFileSync('web/js/features/zz-change-packages.js', 'utf8')
   const base = 'alpha beta gamma'
   const state = EditorState.create({ doc: base })

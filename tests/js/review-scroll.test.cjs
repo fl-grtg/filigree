@@ -30,7 +30,7 @@ test('acceptance refreshes do not rebuild an unchanged review buffer', async () 
 })
 
 test('replacing a review buffer maps the selection and scroll anchor through text changes', async () => {
-  const { EditorState, EditorView } = await import(pathToFileURL(path.resolve('vendor-cm.js')).href)
+  const { EditorState, EditorView } = await import(pathToFileURL(path.resolve('web/static/vendor-cm.js')).href)
   const source = fs.readFileSync('web/js/30-highlight-theme.js', 'utf8')
   const sync = fs.readFileSync('web/js/40-editor-sync.js', 'utf8')
   const old = 'line\n'.repeat(100), next = 'inserted\n' + old
@@ -54,7 +54,7 @@ test('replacing a review buffer maps the selection and scroll anchor through tex
 })
 
 test('late whole-document acceptance echo leaves the displayed text and selection intact', async () => {
-  const { EditorState } = await import(pathToFileURL(path.resolve('vendor-cm.js')).href)
+  const { EditorState } = await import(pathToFileURL(path.resolve('web/static/vendor-cm.js')).href)
   const old = 'old\n'.repeat(100), accepted = 'new\n'.repeat(100)
   let dispatches = 0
   const cm = { state: EditorState.create({ doc: accepted, selection: { anchor: 210 } }),

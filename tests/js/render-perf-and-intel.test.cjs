@@ -11,7 +11,7 @@ const intelSrc = fs.readFileSync('web/js/features/typst-intel.js', 'utf8')
 const setupSrc = fs.readFileSync('web/js/10-cm-setup.js', 'utf8')
 
 let CMV
-test.before(async () => { CMV = await import('../../vendor-cm.js') })
+test.before(async () => { CMV = await import('../../web/static/vendor-cm.js') })
 
 test('render-perf profiler tracks ring buffer, percentiles, cache/incremental rates, and burst-aware adaptive debounce', () => {
   const win = {}

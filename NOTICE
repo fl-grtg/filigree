@@ -33,7 +33,7 @@ Third-party components:
 
 7. @myriaddreamin/typst-ts-web-compiler 0.8.0-rc4 - Apache-2.0
    Typst compiler WASM with an added glyph map, self-hosted in vendor/.
-   The changes are in compiler/.
+   The changes are in tools/compiler/.
 
 8. @myriaddreamin/typst-ts-renderer 0.8.0-rc4 - Apache-2.0
    Typst renderer WASM, loaded from jsDelivr.

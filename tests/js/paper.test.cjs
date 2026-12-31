@@ -4,7 +4,7 @@ const fs = require('node:fs')
 const vm = require('node:vm')
 const zlib = require('node:zlib')
 
-// The letter map of fixtures/paper/main.typ as the patched compiler wrote it (compiler/README.md).
+// The letter map of fixtures/paper/main.typ as the patched compiler wrote it (tools/compiler/README.md).
 const dir = 'tests/js/fixtures/paper/'
 const main = fs.readFileSync(dir + 'main.typ', 'utf8').replace(/\r/g, ''), chapter = fs.readFileSync(dir + 'chapter.typ', 'utf8').replace(/\r/g, '')
 const M = vm.runInThisContext(fs.readFileSync('web/js/features/paper.js', 'utf8') + ';({ paperParse, paperText, paperWord, paperBlock, paperHit, paperBoxes, paperOrigin, paperHome, paperShare, paperReach, paperAim, paperPress, paperAnchor, paperPlaces, paperCopy, paperMove })')

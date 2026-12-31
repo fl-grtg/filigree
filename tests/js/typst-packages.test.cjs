@@ -11,7 +11,7 @@ const intelSrc = read('web/js/features/typst-intel.js'), setupSrc = read('web/js
 const bibRef = read('web/js/80-files-images.js').match(/const bibRef = [\s\S]*?\.join\('\/'\)/)[0]
 
 let CMV
-test.before(async () => { CMV = await import('../../vendor-cm.js') })
+test.before(async () => { CMV = await import('../../web/static/vendor-cm.js') })
 
 const field = (text, size) => Buffer.from(text.padEnd(size, '\0'))
 function tar(files) {

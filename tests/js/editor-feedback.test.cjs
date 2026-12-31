@@ -213,7 +213,7 @@ test('inline commands with one nested bracket level keep their visible text', ()
   assert.equal(ctx.syncPlain('#link("a b")[Label]'), 'label')
 })
 test('Enter leaves closed Typst groups but still indents open ones', async () => {
-  const CMV = await import('../../vendor-cm.js')
+  const CMV = await import('../../web/static/vendor-cm.js')
   const src = read('20-completions.js')
   const language = vm.runInNewContext(src.slice(src.indexOf('const typstSupport'), src.indexOf('const standaloneTypst')) + '\nprojectTypst', { CMV, typst_lezer: CMV.typst_lezer })
   const enter = CMV.defaultKeymap.find(binding => binding.key === 'Enter')
@@ -252,7 +252,7 @@ test('prefiltered completion results are recomputed after typing', () => {
 })
 
 test('project completions requery every prefiltered context', async () => {
-  const CMV = await import('../../vendor-cm.js')
+  const CMV = await import('../../web/static/vendor-cm.js')
   const src = read('20-completions.js')
   const files = Array.from({ length: 60 }, (_, i) => ({ name: `module-${i}.typ` }))
   const c = vm.createContext({ window: {}, snippetCompletion: (_s, c) => c,

@@ -15,8 +15,8 @@ test: web ## backend tests
 lint: ## ruff
 	$(PY) -m ruff check backend/ scripts/ tests/ e2e/
 
-js-lint: ## eslint over web/js as the browser joins it (needs: cd cm-build && npm ci)
-	cd cm-build && npm run lint
+js-lint: ## eslint over web/js as the browser joins it (needs: cd tools/cm-build && npm ci)
+	cd tools/cm-build && npm run lint
 
 typecheck: ## mypy
 	$(PY) -m mypy backend/ scripts/ tests/ e2e/
@@ -30,7 +30,7 @@ i18n-check: ## fail if i18n keys are missing or strings hardcoded
 vendor: ## download pinned CDN assets into vendor/ (needs network)
 	$(PY) scripts/vendor.py
 
-e2e: web ## browser smoke tests (needs: pip install -r requirements-e2e.txt && playwright install chromium)
+e2e: web ## browser smoke tests (needs: pip install -r requirements/e2e.txt && playwright install chromium)
 	$(PY) -m pytest e2e -q
 
 check: lint typecheck i18n-check test ## everything CI runs for Python + frontend build

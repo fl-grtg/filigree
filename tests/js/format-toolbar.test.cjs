@@ -5,7 +5,7 @@ const vm = require('node:vm')
 const code = fs.readFileSync('web/js/98-format-toolbar.js', 'utf8')
 
 let CMV
-test.before(async () => { CMV = await import('../../vendor-cm.js') })
+test.before(async () => { CMV = await import('../../web/static/vendor-cm.js') })
 
 function editor(marked) { // [ and ] around the selection as « », | for a cursor
   const from = marked.search(/[«|]/), to = marked.includes('»') ? marked.indexOf('»') - 1 : from

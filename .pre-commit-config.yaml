@@ -15,12 +15,12 @@ repos:
     rev: v6.0.0
     hooks:
       - id: end-of-file-fixer
-        exclude: '^vendor-cm\.js$'
+        exclude: '^web/static/vendor-cm\.js$'
       - id: trailing-whitespace
-        exclude: '^vendor-cm\.js$'
+        exclude: '^web/static/vendor-cm\.js$'
       - id: check-yaml
       - id: check-added-large-files
-        exclude: '^vendor-cm\.js$'
+        exclude: '^web/static/vendor-cm\.js$'
       - id: debug-statements
   - repo: local
     hooks:

@@ -2,7 +2,7 @@
 
 [Back to the documentation index](../README.md)
 
-This page is a short overview. The rules for contributions are in [CONTRIBUTING.md](../../CONTRIBUTING.md).
+This page is a short overview. The rules for contributions are in [CONTRIBUTING.md](../../.github/CONTRIBUTING.md).
 
 ## Stack
 
@@ -16,7 +16,7 @@ This page is a short overview. The rules for contributions are in [CONTRIBUTING.
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt -r requirements-dev.txt
+pip install -r requirements/app.txt -r requirements/dev.txt
 make dev      # http://127.0.0.1:8978, data in ./data, registration open
 ```
 
@@ -48,7 +48,7 @@ make dev      # http://127.0.0.1:8978, data in ./data, registration open
 | `backend/db.py`, `backend/schema.sql` | Database setup and append-only migrations. |
 | `web/` | Frontend sources, see [`web/README.md`](../../web/README.md). |
 | `index.html` | Generated frontend, not committed. |
-| `cm-build/`, `vendor-cm.js` | CodeMirror bundle and its build. |
+| `tools/cm-build/`, `web/static/vendor-cm.js` | CodeMirror bundle and its build. |
 | `vendor/` | Pinned third-party assets and fonts served by the app. |
 | `scripts/` | Backup, vendoring and maintenance scripts. |
 | `skills/typst-editor/` | Skill for MCP agents. |
@@ -66,7 +66,7 @@ python web/build.py           # regenerate index.html (not committed)
 
 ```bash
 pytest -q -n auto                           # backend tests
-pip install -r requirements-e2e.txt && playwright install chromium
+pip install -r requirements/e2e.txt && playwright install chromium
 pytest e2e -q -n 4                          # browser tests, need internet for the Typst compiler CDN
 ```
 
@@ -85,4 +85,4 @@ The Dockerfile installs the pinned Typst CLI for `amd64` and `arm64`.
 - [`scripts/login_token.py`](../../scripts/login_token.py): create, list and revoke persistent `#token=` login links for a user. These links are not exposed in the web UI and end when the user's password changes. Run it with the same `DATA_DIR` as the app.
 - [`scripts/reset_password.py`](../../scripts/reset_password.py): set a new password for a locked-out user and sign out all their sessions, see [Installation](../self-hosting/installation.md#forgotten-passwords).
 - [`scripts/vendor.py`](../../scripts/vendor.py): refresh pinned frontend assets in `vendor/`.
-- [`compiler/`](../../compiler/README.md): build the patched Typst compiler the preview uses.
+- [`tools/compiler/`](../../tools/compiler/README.md): build the patched Typst compiler the preview uses.
