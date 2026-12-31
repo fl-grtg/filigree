@@ -1,6 +1,6 @@
 """Benchmark thesis-size documents in the real app: server, WebSocket sync, WASM compiler and Chromium.
 
-Not part of CI. Needs requirements-e2e.txt and `playwright install chromium`.
+Not part of CI. Needs requirements/e2e.txt and `playwright install chromium`.
 
     python scripts/bench_long_docs.py                         # 50, 200 and 400 pages, one file and split into chapters
     python scripts/bench_long_docs.py --pages 200 --layout single --keys 20

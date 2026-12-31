@@ -7,7 +7,7 @@ Usage:
     python scripts/bump_typst.py check           # fail if those places disagree (offline)
 
 The Typst version, the Rust toolchain and wasm-bindgen follow from the typst.ts release.
-Afterwards run `scripts/vendor.py --typst` and compiler/build.sh, see compiler/README.md. Stdlib only.
+Afterwards run `scripts/vendor.py --typst` and tools/compiler/build.sh, see tools/compiler/README.md. Stdlib only.
 """
 from __future__ import annotations
 
@@ -29,9 +29,9 @@ _KNOWN_SKEW = ("0.8.0-rc3", "0.15.0", "0.15.1")
 # name -> (file, pattern around the version). Every match of a pattern must agree.
 TS_PINS = {
     "vendor.py": ("scripts/vendor.py", r'^TYPST_TS = "([^"]+)"'),
-    "build.sh": ("compiler/build.sh", r"^tag=v(\S+)"),
+    "build.sh": ("tools/compiler/build.sh", r"^tag=v(\S+)"),
     "NOTICE": ("NOTICE", r"@myriaddreamin/typst-[\w.-]+ (\d\S*)"),
-    "compiler/README.md": ("compiler/README.md", r"`typst-ts-web-compiler` (\d\S*)"),
+    "tools/compiler/README.md": ("tools/compiler/README.md", r"`typst-ts-web-compiler` (\d\S*)"),
 }
 CLI_PINS = {
     "Dockerfile": ("Dockerfile", r"^ENV TYPST_VERSION=(\S+)"),
@@ -44,7 +44,7 @@ CLI_PINS = {
 # Checksums of the CLI archives the Dockerfile and the workflows download.
 CLI_SUMS = {arch: ("Dockerfile", rf'"{arch}-unknown-linux-musl"; TYPST_SHA256="([0-9a-f]{{64}})"') for arch in ("x86_64", "aarch64")}
 # What the built compiler contains, and what builds it.
-BUILD_PINS = {key: ("compiler/build.sh", rf"\b{key}=([\d.]+)") for key in ("typst", "rust", "bindgen")}
+BUILD_PINS = {key: ("tools/compiler/build.sh", rf"\b{key}=([\d.]+)") for key in ("typst", "rust", "bindgen")}
 
 
 def _read(root: Path, path: str) -> str:

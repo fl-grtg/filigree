@@ -21,7 +21,7 @@ def test_e2e_adds_no_fixed_sleeps():
 
 
 def test_failed_tests_are_never_rerun():
-    files = [ROOT / name for name in ("requirements-dev.txt", "requirements-e2e.txt", "pyproject.toml", "Makefile", ".github/workflows/ci.yml")]
+    files = [ROOT / name for name in ("requirements/dev.txt", "requirements/e2e.txt", "pyproject.toml", "Makefile", ".github/workflows/ci.yml")]
     files += sorted((ROOT / "e2e").glob("*.py")) + [p for p in sorted((ROOT / "tests").glob("*.py")) if p.name != Path(__file__).name]
     reruns = [at for at, line in _lines(files) if re.search(r"rerunfailures|--reruns|pytest-retry|mark\.flaky", line)]
     assert not reruns, f"a flaky test gets fixed, not rerun: {reruns}"

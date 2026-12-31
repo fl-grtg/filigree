@@ -1,19 +1,18 @@
 <p align="center">
-  <img src="./icon-192.png" width="72" height="72" alt="" />
+  <img src="./web/static/icon-192.png" width="72" height="72" alt="" />
 </p>
 
 <h1 align="center">Typst Editor</h1>
 
 <p align="center">
-  <strong>A self-hosted, collaborative editor for Typst.</strong><br />
-  Write together in real time. See the PDF as you type. Review changes before they land.
+  <strong>A self-hosted Typst editor for teams and AI agents.</strong>
 </p>
 
 <p align="center">
-  <a href="#installation"><strong>Quick start</strong></a> ·
+  <a href="#quick-start"><strong>Quick start</strong></a> ·
   <a href="docs/usage/using-the-editor.md">Editor guide</a> ·
   <a href="docs/self-hosting/installation.md">Self-hosting</a> ·
-  <a href="docs/usage/agents-and-mcp.md">MCP</a> ·
+  <a href="docs/usage/agents-and-mcp.md">Agents</a> ·
   <a href="docs/README.md">All docs</a>
 </p>
 
@@ -27,22 +26,14 @@
   <img src="./.github/demo.webp" width="100%" alt="A short film of the editor: two people write a field report together with a live PDF preview, quote a source and ask an agent for a check in a comment." />
 </a>
 
-Typst Editor runs in your browser. Your server stores projects and synchronizes edits. Each browser compiles its own live preview with [Typst](https://typst.app/) and WebAssembly. The Docker image includes everything you need to get started, including SQLite and the Typst CLI for server-side exports.
+- **Write together.** Everyone works in the same [Typst](https://typst.app/) document and sees the PDF change as they type.
+- **Cite what you read.** Find papers, mark passages in their PDFs and quote them with citation and page.
+- **Let agents help.** They read, comment and propose edits. You decide what goes in.
+- **Keep it yours.** Your projects stay on your server. Export to PDF, Word or LaTeX whenever you like.
 
-## From field notes to a finished report
+## Quick start
 
-The report above shares a project with a style module, a chapter, an illustration and survey data. Add a slide deck to the same project and it can use all four. Each document compiles independently, so you can change the slides without changing the report.
-
-- **Write.** Start from a template or import a ZIP. See a function's parameters as you type and get suggestions for arguments, file paths and citations. Jump between a passage in the PDF and its source.
-- **Navigate.** Find files and commands with fuzzy search. Jump to a definition, find its references or rename a label across the project.
-- **Cite.** Keep references in a `.bib` file or sync a collection from Zotero.
-- **Review.** Follow comments across files in one sidebar. Jump to the line under discussion, mention a teammate or propose an edit. Accept individual changes or the whole proposal.
-- **Compare.** Select any two saved versions to compare the source or rendered pages. Restore a previous version or record versions as Git commits.
-- **Publish.** Export a document as PDF, SVG, PNG, Word, LaTeX or `.typ`. Download the whole project as a ZIP.
-
-## Installation
-
-With Docker and the Compose plugin installed, run these commands in an empty directory:
+You need Docker with the Compose plugin. In an empty directory, run:
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/fl-grtg/typst-editor/main/compose.yml
@@ -50,11 +41,9 @@ docker compose up -d
 docker compose logs app | grep invite
 ```
 
-Open the link from the logs and choose a name and password. This first account is the administrator. Choose **New project** and pick a template to see your first PDF.
+Open the link from the logs and choose a name and password. This first account is the administrator. Then choose **New project** and pick a template.
 
-New installations use `stable` by default. See [Docker channels](docs/self-hosting/installation.md#docker-channels) to pin a release or opt into `nightly`. Already running the editor? [Review the upgrade steps](docs/self-hosting/backup-and-upgrades.md#upgrading) before replacing your Compose file.
-
-The default setup listens on localhost and keeps the database and uploaded files in a Docker volume. The link stops working once the first account exists. Invite other people from the [administration page](docs/self-hosting/installation.md#managing-accounts).
+The editor listens on localhost only. To open it to your team, set up [HTTPS](docs/self-hosting/reverse-proxy.md) and [invite people](docs/self-hosting/installation.md#managing-accounts).
 
 <details>
 <summary>Use Docker without Compose</summary>
@@ -70,29 +59,38 @@ docker logs typst-editor 2>&1 | grep invite
 
 </details>
 
-## Hosting for a team
+## What you can do
 
-- [Installation](docs/self-hosting/installation.md) covers the hardened container and running without Docker.
-- [Reverse proxy and TLS](docs/self-hosting/reverse-proxy.md) shows how to serve the editor over HTTPS with WebSocket support.
-- [Configuration](docs/self-hosting/configuration.md) covers registration, quotas and rate limits. You can also connect an [OpenID Connect provider](docs/self-hosting/single-sign-on.md).
-- [Backups and upgrades](docs/self-hosting/backup-and-upgrades.md) explains how to protect your projects before updating.
+| | |
+| --- | --- |
+| **Write** | Start from a template or import Word, LaTeX or Markdown. Get suggestions for functions, files and citations. Click in the PDF to jump to the source. |
+| **Research** | Search for papers, read and highlight PDFs, add references by DOI, arXiv ID or ISBN, or sync a Zotero collection. |
+| **Review** | Comment on the source or the PDF, mention people and suggest changes. Accept them one by one or all at once. |
+| **Compare** | See what changed between two versions, in the source or on the pages. Restore an old one or keep versions as Git commits. |
+| **Present** | Show slides with speaker notes and a timer, and use your phone as the remote. |
+| **Publish** | Check for missing references and leftover notes, then export to PDF, SVG, PNG, Word or LaTeX. |
 
-The editor serves the compiler and `@preview` packages from your own server. The server downloads a package from `packages.typst.org` when it is first used and keeps it, so browsers need no access to that host.
+The [editor guide](docs/usage/using-the-editor.md) explains all of it.
 
-## Working with agents
+## Work with agents
 
-The built-in [MCP server](docs/usage/agents-and-mcp.md) lets clients such as Claude Code and OpenCode read projects, edit files, render pages and leave comments.
+Connect Claude Code, OpenCode or another client to the built-in [MCP server](docs/usage/agents-and-mcp.md). Then mention the agent in a comment or ask it directly:
 
-For example, give an agent a reviewer key scoped to the field notes project and ask:
+> Check the first flowering dates against the survey data and propose corrections.
 
-> Check the first flowering dates against the survey data. Propose corrections, render the revised report and flag any remaining inconsistencies in a comment.
+The agent can render its proposal and check the pages before you see it. With a reviewer key it can only comment and propose, so your document stays as it is until you accept a change. You can limit a key to one project.
 
-The agent can render its proposal without changing the original. You choose which changes to accept. You can also mention your agents in comments and use webhooks to notify them.
+## Host it for your team
 
-## Contributing
+- [Installation](docs/self-hosting/installation.md): hardened container, release channels, running without Docker
+- [Configuration](docs/self-hosting/configuration.md): registration, storage limits, rate limits
+- [Single sign-on](docs/self-hosting/single-sign-on.md) with OpenID Connect
+- [Backups and upgrades](docs/self-hosting/backup-and-upgrades.md): read this before you update
 
-See the [development guide](docs/development/development.md) for local setup and tests. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request and use [SECURITY.md](SECURITY.md) to report vulnerabilities privately.
+The preview is compiled in each browser, so the server has little to do. Compiler, fonts and packages come from your server, and browsers need no other host.
 
-## License
+## Contribute
 
-[Apache 2.0](LICENSE). See [NOTICE](NOTICE) for third-party components.
+Start with the [development guide](docs/development/development.md) and [CONTRIBUTING.md](.github/CONTRIBUTING.md). Please report security problems privately, as described in [SECURITY.md](.github/SECURITY.md).
+
+Licensed under [Apache 2.0](LICENSE). Third-party components are listed in [NOTICE](NOTICE).

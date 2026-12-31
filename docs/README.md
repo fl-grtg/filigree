@@ -25,6 +25,6 @@ This folder holds the documentation for Typst Editor, a self-hosted, collaborati
 ## Other files in the repository
 
 - [README](../README.md): project overview and quick start.
-- [CONTRIBUTING.md](../CONTRIBUTING.md): how to propose changes.
-- [SECURITY.md](../SECURITY.md): how to report vulnerabilities, hardening notes for operators.
-- [`.env.example`](../.env.example) and [`config.example.toml`](../config.example.toml): every setting with a one-line description.
+- [CONTRIBUTING.md](../.github/CONTRIBUTING.md): how to propose changes.
+- [SECURITY.md](../.github/SECURITY.md): how to report vulnerabilities, hardening notes for operators.
+- [`.env.example`](../docker/.env.example) and [`config.example.toml`](../docker/config.example.toml): every setting with a one-line description.

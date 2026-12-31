@@ -4,7 +4,7 @@ const { readFileSync } = require('node:fs')
 const vm = require('node:vm')
 
 test('symbol uses follow imports, aliases and lexical scopes, not text matches', async () => {
-  const { typstParser } = await import('../../vendor-cm.js')
+  const { typstParser } = await import('../../web/static/vendor-cm.js')
   const ctx = vm.createContext({ typstParser, bibRef: path => path })
   vm.runInContext(readFileSync('web/js/features/typst-index.js', 'utf8'), ctx)
   const lib = { path: 'lib.typ', text: '#let badge(x) = x' }
@@ -29,7 +29,7 @@ test('symbol uses follow imports, aliases and lexical scopes, not text matches',
 })
 
 test('rename guards lexical names in affected files, including wildcard imports', async () => {
-  const { typstParser } = await import('../../vendor-cm.js')
+  const { typstParser } = await import('../../web/static/vendor-cm.js')
   const ctx = vm.createContext({ typstParser, bibRef: path => path })
   vm.runInContext(readFileSync('web/js/features/typst-index.js', 'utf8'), ctx)
   const index = ctx.typstIndex([
@@ -46,7 +46,7 @@ test('rename guards lexical names in affected files, including wildcard imports'
 })
 
 test('a full index of a document that imports names from a package still lists its citations', async () => {
-  const { typstParser } = await import('../../vendor-cm.js')
+  const { typstParser } = await import('../../web/static/vendor-cm.js')
   const ctx = vm.createContext({ typstParser, bibRef: path => path })
   vm.runInContext(readFileSync('web/js/features/typst-index.js', 'utf8'), ctx)
   const index = ctx.typstIndex([{ doc_id: 'doc', text: '#import "@preview/cetz:0.3.4": canvas, draw.line as l\n#l(1) @paper' }])

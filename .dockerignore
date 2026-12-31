@@ -1,6 +1,8 @@
 # Build context = exactly what the Dockerfile copies; keep both lists in sync.
 *
-!requirements.txt
+!requirements/
+requirements/*
+!requirements/app.txt
 !backend/
 !scripts/
 scripts/*
@@ -8,12 +10,9 @@ scripts/*
 !scripts/reset_password.py
 !scripts/admin.py
 !web/
-!vendor-cm.js
-!manifest.json
-!icon.svg
-!icon-192.png
-!icon-512.png
-!docker-entrypoint.sh
+!docker/
+docker/*
+!docker/entrypoint.sh
 !vendor/
 !LICENSE
 !NOTICE

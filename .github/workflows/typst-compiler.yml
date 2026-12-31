@@ -59,7 +59,7 @@ jobs:
         with:
           version: "0.14.0"
           enable-cache: true
-          cache-dependency-glob: "requirements*.txt"
+          cache-dependency-glob: "requirements/*.txt"
       - name: Raise the pinned versions
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -76,10 +76,10 @@ jobs:
           key: typst-compiler-${{ runner.os }}-${{ needs.look.outputs.version }}
           restore-keys: typst-compiler-${{ runner.os }}-
       - name: Patch, build and install the compiler
-        run: compiler_work="$RUNNER_TEMP/typst-build" && bash compiler/build.sh "$compiler_work" || { echo "::error::The compiler for typst.ts $VERSION was not built, see above."; exit 1; }
+        run: compiler_work="$RUNNER_TEMP/typst-build" && bash tools/compiler/build.sh "$compiler_work" || { echo "::error::The compiler for typst.ts $VERSION was not built, see above."; exit 1; }
       - name: Install the test tools
         run: |
-          uv pip install --system -r requirements.txt -r requirements-dev.txt -r requirements-e2e.txt
+          uv pip install --system -r requirements/app.txt -r requirements/dev.txt -r requirements/e2e.txt
           v=$(sed -n 's/^ENV TYPST_VERSION=\([^ ]*\).*/\1/p' Dockerfile)
           sum=$(sed -n 's/.*"x86_64-unknown-linux-musl"; TYPST_SHA256="\([0-9a-f]*\)".*/\1/p' Dockerfile)
           curl -fsSL --retry 3 -o /tmp/typst.tar.xz https://github.com/typst/typst/releases/download/v$v/typst-x86_64-unknown-linux-musl.tar.xz
@@ -136,7 +136,7 @@ jobs:
           git apply --index "$RUNNER_TEMP/bump.patch"
           # The build job ran upstream's code: take nothing from it but the files an update changes.
           extra=$(git diff --cached --no-renames --name-only | grep -vxE \
-            'vendor/(manifest\.json|typst-[^/]+)|web/js/50-preview\.js|NOTICE|Dockerfile|compiler/(build\.sh|README\.md)|scripts/vendor\.py|backend/services/package_index\.py' || true)
+            'vendor/(manifest\.json|typst-[^/]+)|web/js/50-preview\.js|NOTICE|Dockerfile|tools/compiler/(build\.sh|README\.md)|scripts/vendor\.py|backend/services/package_index\.py' || true)
           if [[ -n "$extra" ]]; then echo "::error::The build changed unexpected files:" $extra; exit 1; fi
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -m "Update the Typst compiler to typst.ts $VERSION"

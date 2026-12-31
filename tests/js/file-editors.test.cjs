@@ -114,7 +114,7 @@ test('Bib field review never guesses an entry by its shifted position', () => {
 
 test('bundled data parsers reject invalid JSON, YAML and TOML', async () => {
   const { pathToFileURL } = require('node:url')
-  const bundle = await import(pathToFileURL(path.join(root, 'vendor-cm.js')).href)
+  const bundle = await import(pathToFileURL(path.join(root, 'web/static/vendor-cm.js')).href)
   assert.deepEqual(bundle.parseYaml('title: Test'), { title: 'Test' })
   assert.deepEqual(plain(bundle.parseToml('title = "Test"')), { title: 'Test' })
   assert.throws(() => bundle.parseYaml('value: [unterminated'))

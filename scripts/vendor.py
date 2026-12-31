@@ -13,7 +13,7 @@ whole closure is self-hosted with one shared copy per module (a single
 Yjs instance for yjs + y-websocket matters for sync). Single-file assets
 (pdf.js, WASM) are stored byte-identical, only the Typst bundle loses its
 embedded copies of the compiler and renderer. The Typst compiler
-is built by compiler/build.sh and only carried over, under its old name until
+is built by tools/compiler/build.sh and only carried over, under its old name until
 the build replaces it.
 
 Output: vendor/<stem>-<sha256[:12]>.<ext> plus vendor/manifest.json
@@ -58,7 +58,7 @@ ENTRIES: tuple[tuple[str, str, str, str, str], ...] = (
     ("typst", f"https://cdn.jsdelivr.net/npm/@myriaddreamin/typst-all-in-one.ts@{TYPST_TS}/dist/esm/index.js",
      "typst", f"typst-all-in-one-{TYPST_TS}", ".js"),
     ("typst-compiler-wasm",
-     "",  # our own build, see compiler/README.md: kept as it is
+     "",  # our own build, see tools/compiler/README.md: kept as it is
      "local", "typst-compiler", ".wasm"),
     ("typst-renderer-wasm",
      f"https://cdn.jsdelivr.net/npm/@myriaddreamin/typst-ts-renderer@{TYPST_TS}/pkg/typst_ts_renderer_bg.wasm",

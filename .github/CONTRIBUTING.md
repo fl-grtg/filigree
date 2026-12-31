@@ -6,7 +6,7 @@ Thanks for helping! This project aims to stay small enough to read in one sittin
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt -r requirements-dev.txt
+pip install -r requirements/app.txt -r requirements/dev.txt
 make dev          # runs the app on http://127.0.0.1:8978 with ./data
 make check        # lint + type check + tests + frontend build check
 ```
@@ -23,7 +23,7 @@ make check        # lint + type check + tests + frontend build check
 | `backend/schemas.py` | Request models |
 | `web/` | **Source of the frontend** (see `web/README.md`) |
 | `index.html` | Generated single-file frontend, not committed (`python web/build.py`) |
-| `cm-build/`, `vendor-cm.js` | CodeMirror bundle and its build |
+| `tools/cm-build/`, `web/static/vendor-cm.js` | CodeMirror bundle and its build |
 | `tests/` | Backend tests (`pytest`) |
 | `e2e/` | Browser smoke tests (Playwright, opt-in, not part of the default `pytest` run) |
 
@@ -39,8 +39,8 @@ python web/build.py          # regenerate index.html (not committed)
 
 ```bash
 pytest -q -n auto            # backend tests, no browser needed
-node --test tests/js/*.cjs   # frontend unit tests (first: cd cm-build && npm ci)
-pip install -r requirements-e2e.txt && playwright install chromium
+node --test tests/js/*.cjs   # frontend unit tests (first: cd tools/cm-build && npm ci)
+pip install -r requirements/e2e.txt && playwright install chromium
 pytest e2e -q -n 4     # browser smoke tests (own server per worker; needs outbound internet for the Typst compiler CDN)
 ```
 

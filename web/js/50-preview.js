@@ -14,7 +14,7 @@ let paperTipT = 0, paperTipKey = '' // the comment shown under the mouse
 let cmpWait = 0, lastInfra = false // compiler missing / last render infra error (watchdog heals)
 const typstReady = () => !!typstMod // The bundle sets window.$typst before fonts and local WASM URLs are configured.
 const PV_WORKER_URL = '/vendor/typst-all-in-one-0.8.0-rc4-d5e93a689b26.js' // pinned, self-hosted (see vendor/); bundles Typst 0.15.1 (= CLI 0.15.1), RC chosen deliberately for compiler parity
-const PV_WORKER_WASM = '/vendor/typst-compiler-0.8.0-rc4-map-b8087313b5d9.wasm' // patched to report letter origins (compiler/README.md); worker compiles only: no renderer WASM needed (pdf.js draws)
+const PV_WORKER_WASM = '/vendor/typst-compiler-0.8.0-rc4-map-b8087313b5d9.wasm' // patched to report letter origins (tools/compiler/README.md); worker compiles only: no renderer WASM needed (pdf.js draws)
 const pkgUrl = () => location.origin + '/api/packages/preview/' // @preview packages come through our server, which caches them (backend/services/packages.py)
 let pkgReadToken = '' // account-less read view: its token stands in for the session
 function pkgLoader(m, api, url, failed) { // the preview worker gets a copy of this source: use no outer names
@@ -69,7 +69,7 @@ async function applyWorkerFonts(j) {
   return true
 }
 var queued = [], initFailed = false
-function sendMap(id) { // where every printed letter comes from (see compiler/glyph_map.rs): after the PDF, so it never waits
+function sendMap(id) { // where every printed letter comes from (see tools/compiler/glyph_map.rs): after the PDF, so it never waits
   if (lastMap) { var b = lastMap.slice(); postMessage({ kind: 'map', id: id, map: b }, [b.buffer]) }
 }
 onmessage = function (e) {

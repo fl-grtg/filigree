@@ -5,7 +5,7 @@ const vm = require('node:vm')
 
 const read = file => readFileSync('web/js/' + file, 'utf8')
 async function context() {
-  const { typstParser } = await import('../../vendor-cm.js')
+  const { typstParser } = await import('../../web/static/vendor-cm.js')
   const files = read('80-files-images.js'), editors = read('features/file-editors.js'), check = read('features/submit-check.js')
   const part = (text, from, to) => text.slice(text.indexOf(from), text.indexOf(to))
   const ctx = vm.createContext({ typstParser, docFolder: '', srcPlain: s => String(s || '').replace(/[{}]/g, ''), bibOpenAt: () => 0 })

@@ -6,7 +6,7 @@ const vm = require('node:vm')
 const compSrc = fs.readFileSync('web/js/20-completions.js', 'utf8')
 
 let CMV
-test.before(async () => { CMV = await import('../../vendor-cm.js') })
+test.before(async () => { CMV = await import('../../web/static/vendor-cm.js') })
 
 function loadInstaller() {
   const start = compSrc.indexOf('function installIncrementalTypstParser(')

@@ -6,12 +6,12 @@
 
 Every setting can be set in two places:
 
-1. `config.toml` in the application root (next to `backend/`). Copy [`config.example.toml`](../../config.example.toml) as a starting point.
+1. `config.toml` in the application root (next to `backend/`). Copy [`config.example.toml`](../../docker/config.example.toml) as a starting point.
 2. Environment variables with the same name.
 
 Environment variables win over `config.toml`. Values that are missing or invalid fall back to the defaults below; out-of-range numbers log a warning and use the default.
 
-With Docker Compose, the usual place is a `.env` file next to `compose.yml`, which Compose passes into the container. [`.env.example`](../../.env.example) lists every variable. The application does not read `.env` by itself when you run it without Compose.
+With Docker Compose, the usual place is a `.env` file next to `compose.yml`, which Compose passes into the container. [`.env.example`](../../docker/.env.example) lists every variable. The application does not read `.env` by itself when you run it without Compose.
 
 The single source of truth for names, types, defaults and ranges is [`backend/config.py`](../../backend/config.py).
 

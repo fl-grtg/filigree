@@ -78,7 +78,7 @@ def push_worker() -> Response:
 @router.get("/{name}")
 def frontend_file(name: str, req: Request) -> Response:
     if name in FRONT_FILES:
-        p = deps.ROOT / name
+        p = deps.ROOT / "web" / "static" / name
         if p.is_file():
             try:
                 return _serve(p, req)

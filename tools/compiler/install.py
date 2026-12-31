@@ -14,7 +14,7 @@ import sys
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 VENDOR = ROOT / "vendor"
 PUBLISHED = "https://cdn.jsdelivr.net/npm/@myriaddreamin/typst-ts-web-compiler@{}/pkg/typst_ts_web_compiler.mjs"
 # How each helper is used in the generated glue.

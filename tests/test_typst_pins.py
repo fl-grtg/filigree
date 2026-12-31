@@ -3,8 +3,8 @@ import shutil
 
 import pytest
 
-from compiler import install
 from scripts import bump_typst, vendor
+from tools.compiler import install
 
 
 def test_the_pinned_versions_agree():

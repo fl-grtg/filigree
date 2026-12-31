@@ -7,7 +7,7 @@ const source = fs.readFileSync('web/js/features/paste-table.js', 'utf8')
 const plain = value => JSON.parse(JSON.stringify(value))
 let CMV, c
 test.before(async () => {
-  CMV = await import('../../vendor-cm.js')
+  CMV = await import('../../web/static/vendor-cm.js')
   const node = { addEventListener() {} }
   c = vm.createContext({ CMV, indentUnit: CMV.indentUnit, cm: { contentDOM: node }, $: () => node, window: {} })
   vm.runInContext(source, c)

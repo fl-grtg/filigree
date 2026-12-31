@@ -7,7 +7,7 @@ const read = f => fs.readFileSync(f, 'utf8')
 const completions = read('web/js/20-completions.js')
 const source = completions.slice(completions.indexOf('function typstComplete'), completions.indexOf('function typstHover')) + read('web/js/features/packages.js')
 let CMV
-test.before(async () => { CMV = await import('../../vendor-cm.js') })
+test.before(async () => { CMV = await import('../../web/static/vendor-cm.js') })
 
 const LIST = [
   { name: 'tidy', description: 'Documentation, also with cetz', versions: ['0.4.3'] },

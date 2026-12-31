@@ -19,7 +19,7 @@ test('comment suggestion mode cannot enter a starting or active project proposal
   }
 })
 async function propose(base, changes) {
-  const { EditorState } = await import(pathToFileURL(path.resolve('vendor-cm.js')).href)
+  const { EditorState } = await import(pathToFileURL(path.resolve('web/static/vendor-cm.js')).href)
   const state = EditorState.create({ doc: base })
   const changeSet = state.changes(changes)
   return plain(context.suggestionChanges(base, changeSet.apply(state.doc).toString(), changeSet))
@@ -30,7 +30,7 @@ test('blank-line suggestion context terminates and preserves the edit', () => {
   const script = `
     import vm from 'node:vm';
     import assert from 'node:assert/strict';
-    import { EditorState } from ${JSON.stringify(pathToFileURL(path.resolve('vendor-cm.js')).href)};
+    import { EditorState } from ${JSON.stringify(pathToFileURL(path.resolve('web/static/vendor-cm.js')).href)};
     const context = {};
     vm.runInNewContext(${JSON.stringify(source)}, context);
     for (const base of ['\\n\\n', '\\n\\n\\n']) {
@@ -161,7 +161,7 @@ test('a refused decision says why and shows how the suggestion stands now', asyn
   assert.equal(button.disabled, false)
 })
 test('the texts of a proposal get the line breaks of the editor, conflicts included', async () => {
-  const { EditorState } = await import(pathToFileURL(path.resolve('vendor-cm.js')).href)
+  const { EditorState } = await import(pathToFileURL(path.resolve('web/static/vendor-cm.js')).href)
   const packages = fs.readFileSync('web/js/features/zz-change-packages.js', 'utf8'), sync = fs.readFileSync('web/js/40-editor-sync.js', 'utf8')
   const c = vm.createContext({ EditorState, t: k => k, sessionSequence: 0 })
   vm.runInContext(sync.slice(sync.indexOf('function diffSpan'), sync.indexOf('const diffMap')), c)
@@ -212,7 +212,7 @@ test('repeated sentences across a two-language draft fuse the document-end inser
 })
 
 test('a draft batch that would be ambiguous refuses to send instead of a 409 storm', async () => {
-  const { EditorState } = await import(pathToFileURL(path.resolve('vendor-cm.js')).href)
+  const { EditorState } = await import(pathToFileURL(path.resolve('web/static/vendor-cm.js')).href)
   const base = 'Erster Satz\nSelber Satz\nErster Satz\nSelber Satz\n'
   const state = EditorState.create({ doc: base })
   const cs = state.changes([{ from: 0, insert: 'X' }, { from: base.length, insert: 'Y' }])
@@ -228,7 +228,7 @@ test('a draft batch that would be ambiguous refuses to send instead of a 409 sto
 })
 
 test('retyping removed text cancels the recorded change while preserving other edits', async () => {
-  const { EditorState } = await import(pathToFileURL(path.resolve('vendor-cm.js')).href)
+  const { EditorState } = await import(pathToFileURL(path.resolve('web/static/vendor-cm.js')).href)
   const c = vm.createContext({})
   const sync = fs.readFileSync('web/js/40-editor-sync.js', 'utf8')
   vm.runInContext(sync.slice(sync.indexOf('function diffSpan'), sync.indexOf('const diffMap')), c)
@@ -256,7 +256,7 @@ test('draft edits bypass all document writes and comment anchor mutations', () =
   assert.deepEqual(calls, [changes])
 })
 test('accepting one draft change preserves the text of remaining changes', async () => {
-  const { EditorState } = await import(pathToFileURL(path.resolve('vendor-cm.js')).href)
+  const { EditorState } = await import(pathToFileURL(path.resolve('web/static/vendor-cm.js')).href)
   const state = EditorState.create({ doc: 'first middle last' })
   const selected = state.changes({ from: 0, to: 5, insert: 'longer first' })
   const rest = state.changes({ from: 13, to: 17, insert: 'end' })
@@ -324,7 +324,7 @@ test('suggestion hits use the comment opener and include overlapping comments', 
 })
 
 test('source and draft comment positions map through replacement without changing source', async () => {
-  const { EditorState } = await import(pathToFileURL(path.resolve('vendor-cm.js')).href)
+  const { EditorState } = await import(pathToFileURL(path.resolve('web/static/vendor-cm.js')).href)
   const base = EditorState.create({ doc: 'before old after' })
   const changes = base.changes({ from: 7, to: 10, insert: 'replacement' })
   const c = vm.createContext({ window: { suggestionDraft: { base: base.doc.toString(), changes } }, shadow: base.doc.toString() })
@@ -338,7 +338,7 @@ test('source and draft comment positions map through replacement without changin
 })
 
 test('sent proposal highlights trim context before mapping into a new draft', async () => {
-  const { EditorState } = await import(pathToFileURL(path.resolve('vendor-cm.js')).href)
+  const { EditorState } = await import(pathToFileURL(path.resolve('web/static/vendor-cm.js')).href)
   const base = 'before old after'
   const changes = EditorState.create({ doc: base }).changes({ from: 0, insert: 'prefix ' })
   const highlights = fs.readFileSync('web/js/20-completions.js', 'utf8')

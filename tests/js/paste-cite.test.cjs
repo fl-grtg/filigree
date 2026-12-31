@@ -7,7 +7,7 @@ const read = file => fs.readFileSync('web/js/features/' + file, 'utf8')
 const plain = value => JSON.parse(JSON.stringify(value))
 let CMV, c
 test.before(async () => {
-  CMV = await import('../../vendor-cm.js')
+  CMV = await import('../../web/static/vendor-cm.js')
   const node = { addEventListener() {} }
   c = vm.createContext({ CMV, URL, typstParser: CMV.typstParser, indentUnit: CMV.indentUnit, cm: { contentDOM: node }, $: () => node, window: {} })
   const own = read('paste-cite.js')

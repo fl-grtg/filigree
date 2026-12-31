@@ -67,7 +67,7 @@ test('synced event re-runs the whole comment pass once the WS text arrives', () 
 
 // Round 5 High #2: stale positions must be clamped to the changeset length BEFORE mapPos
 test('editor edits map thread anchors against the pre-edit length, never past the changeset', async () => {
-  const { EditorState } = await import(pathToFileURL(path.resolve('vendor-cm.js')).href)
+  const { EditorState } = await import(pathToFileURL(path.resolve('web/static/vendor-cm.js')).href)
   const c = vm.createContext({ mainThreads: null,
     window: {}, ytext: {}, tplName: '', docRole: 'owner', activeFile: '', popAnchor: null,
     sessionRecord: () => { throw Error('no session here') }, recordSuggestionEdit: () => { throw Error('no draft here') },
@@ -142,7 +142,7 @@ test('draft mapping clamps stale positions against the draft changeset', () => {
 })
 
 test('draft edits remap stale popover targets after clamping to the old document', async () => {
-  const { EditorState } = await import(pathToFileURL(path.resolve('vendor-cm.js')).href)
+  const { EditorState } = await import(pathToFileURL(path.resolve('web/static/vendor-cm.js')).href)
   const text = 'abcdefghij'
   const base = EditorState.create({ doc: text })
   const cs = base.changes({ from: 2, insert: 'XY' }) // old length 10

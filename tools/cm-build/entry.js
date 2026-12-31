@@ -1,4 +1,4 @@
-// Rebuild: cd cm-build && npm ci && npm run build (writes ../vendor-cm.js).
+// Rebuild: cd tools/cm-build && npm ci && npm run build (writes web/static/vendor-cm.js).
 // CI job "vendor-bundle" rebuilds and fails on diff or > 700KB.
 // One bundle, one instance per package: no CDN, no duplication problem.
 export { syntaxTree, indentService } from "@codemirror/language";
