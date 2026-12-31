@@ -72,6 +72,14 @@ The last row searches inside all files. Headings of other files appear once the 
 
 The search box at the top of the sidebar matches names and file contents. A number next to a row counts the hits inside it; clicking the row opens it with the first hit selected. The filter icon next to the box chooses where to search: projects, modules, shared projects, trash, the outline of the open document and file contents.
 
+**Ctrl+Shift+F** (Cmd+Shift+F on macOS), or the button beside the search box of a project, opens the search through all text files of the project. It lists every match with its file and line; a click goes there. The buttons in the search field turn these options on:
+
+- **Match case** (`Aa`) and **Whole word** (`ab`).
+- **Regular expression** (`.*`): the syntax of [JavaScript](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_expressions). `^` and `$` stand for the start and end of a line. Matches without any text are left out. An expression that takes longer than three seconds is stopped.
+- **Filter files** (folder icon): patterns for the paths to search, separated by commas. `?` stands for one character, `*` for any part of a name, `**` for any folders and files below. `!` leaves files out: `**/*.typ,!vendor/**` searches all Typst files except those in `vendor`. Documents count as `.typ` files.
+
+**Replace** adds a field for the new text and shows each change before it is made. Untick a match or a file to keep it, then choose **Replace selected**. With a regular expression, `$1` inserts what the first pair of brackets matched, `$&` the whole match and `$$` a dollar sign. A search shows at most 10,000 matches, and only those are replaced.
+
 ### Tables from a spreadsheet
 
 Copy cells in Excel, LibreOffice Calc or Google Sheets and paste them into a Typst file: they become a `#table` with merged cells, line breaks and bold text. Columns of numbers are aligned right. Tables from Word, web pages and mails are pasted as text. Press Ctrl+Z once to get the plain text instead, or paste with Ctrl+Shift+V (Cmd+Shift+V on macOS). In formulas, comments, strings and raw text, and for more than 10,000 cells, the text is pasted as it is.
