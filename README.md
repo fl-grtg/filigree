@@ -23,8 +23,8 @@
   <a href="./LICENSE"><img src="https://img.shields.io/github/license/fl-grtg/typst-editor" alt="License" /></a>
 </p>
 
-<a href="./.github/screenshot.png">
-  <img src="./.github/screenshot.png" width="100%" alt="The Alpine field report open alongside its style and methods files. The live PDF shows a mountain illustration and a chart of first flowering dates." />
+<a href="./.github/demo.webp">
+  <img src="./.github/demo.webp" width="100%" alt="A short film of the editor: two people write a field report together with a live PDF preview, quote a source and ask an agent for a check in a comment." />
 </a>
 
 Typst Editor runs in your browser. Your server stores projects and synchronizes edits. Each browser compiles its own live preview with [Typst](https://typst.app/) and WebAssembly. The Docker image includes everything you need to get started, including SQLite and the Typst CLI for server-side exports.
