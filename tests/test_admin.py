@@ -389,9 +389,9 @@ def test_no_titles_in_the_overview(admin):
 
 
 def test_pages_are_served(admin):
-    for path in ("/admin", "/set-password"):
-        r = admin.get(path)
-        assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    r = admin.get("/set-password")
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    assert admin.get("/admin").status_code == 404  # administration lives in the settings, there is no page of its own
 
 
 def test_migration_adds_the_columns_to_an_old_database(tmp_path, monkeypatch):

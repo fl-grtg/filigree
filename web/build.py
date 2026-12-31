@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble the single-file frontend (index.html) and the account page (admin.html) from web/ sources.
+"""Assemble the single-file frontend (index.html) and the password page (password.html) from web/ sources.
 
 Usage:
     python web/build.py            # write index.html (not committed; the Docker build runs this too)
@@ -30,7 +30,7 @@ OUT = WEB.parent / "index.html"
 SHELL = WEB / "index.shell.html"
 MARK = re.compile(r"^@@include ([\w./-]+)@@\n", re.M)
 GLOB_MARK = re.compile(r"^@@include-glob ([\w./*?-]+)@@\n", re.M)
-I18N_MARK = re.compile(r"^@@i18n( admin)?@@\n", re.M)
+I18N_MARK = re.compile(r"^@@i18n( password)?@@\n", re.M)
 
 CSS_PX = re.compile(r'(@media[^{]*|url\("[^"]*"\))|(?<![\w.])(\d*\.?\d+)px\b')
 SVG_TAG = re.compile(r"<svg\s[^<>]*>")
@@ -54,7 +54,7 @@ def _read(p: Path) -> str:
         return f.read()
 
 
-def _i18n_tag(admin: bool) -> str:
+def _i18n_tag(password: bool) -> str:
     # Merge web/i18n/<lang>/<area>.json into the
     # page as {"<lang>": {"<area>": {...}}}. Absent dir -> empty (skip
     # silently); broken JSON -> loud failure with the filename.
@@ -63,8 +63,8 @@ def _i18n_tag(admin: bool) -> str:
         return ""
     merged: dict[str, dict[str, object]] = {}
     for p in sorted(base.glob("*/*.json")):
-        if p.stem not in ("admin", "common", "shell") if admin else p.stem == "admin":
-            continue  # the account page gets its own words and the shared ones, the editor all others
+        if password and p.stem not in ("admin", "common", "shell"):
+            continue  # the password page gets the admin words and the shared ones, the editor all of them
         try:
             data = json.loads(_read(p))
         except ValueError as e:
@@ -117,8 +117,8 @@ def main() -> int:
     with OUT.open("w", encoding="utf-8", newline="") as f:
         f.write(built)
     print(f"wrote {OUT.name} ({len(built.encode('utf-8'))} bytes)")
-    with (OUT.parent / "admin.html").open("w", encoding="utf-8", newline="") as f:
-        f.write(build(WEB / "admin.shell.html"))  # /admin and /set-password
+    with (OUT.parent / "password.html").open("w", encoding="utf-8", newline="") as f:
+        f.write(build(WEB / "password.shell.html"))  # /set-password, behind a password link from the settings
     return 0
 
 

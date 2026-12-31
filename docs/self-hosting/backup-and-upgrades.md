@@ -116,9 +116,9 @@ Do not point older code at an upgraded database. Stop both services, retain the 
 ## Rotating the invite code
 
 - If you set `REGISTRATION_INVITE_TOKEN`: change the value in `.env` and run `docker compose up -d`.
-- If you did not set it, there is no code for everybody. Invite people from the [administration page](installation.md#managing-accounts), or set `REGISTRATION_INVITE_TOKEN` to enable sign-up with a code again.
+- If you did not set it, there is no code for everybody. Invite people from the settings, see [Managing accounts](installation.md#managing-accounts), or set `REGISTRATION_INVITE_TOKEN` to enable sign-up with a code again.
 
-Existing accounts, invitations from the administration page and project invite links are not affected.
+Existing accounts, invitations from the settings and project invite links are not affected.
 
 ## Logs
 

@@ -47,12 +47,11 @@ def frontend_root(req: Request) -> Response:
         raise HTTPException(404, "Not found") from None
 
 
-@router.get("/admin")
 @router.get("/set-password")
-def frontend_admin(req: Request) -> Response:
-    """One small page for both. It holds no data: /api/admin checks who asks."""
+def frontend_password(req: Request) -> Response:
+    """The page behind a password link from an administrator. It holds no data: the link token is the proof."""
     try:
-        return _serve(deps.ROOT / "admin.html", req)
+        return _serve(deps.ROOT / "password.html", req)
     except (FileNotFoundError, RuntimeError, OSError):
         raise HTTPException(404, "Not found") from None
 

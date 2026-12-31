@@ -4,7 +4,7 @@ __pycache__/
 .coverage
 htmlcov/
 /index.html
-/admin.html
+/password.html
 data/
 data-*/
 .env

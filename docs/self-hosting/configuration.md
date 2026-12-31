@@ -63,7 +63,7 @@ Rate limits are counted per client and endpoint group. All values are requests p
 | Setting | Default | Applies to |
 |---|---|---|
 | `RATE_LOGIN_PER_MIN` | `10` | Login attempts |
-| `RATE_REGISTER_PER_HOUR` | `20` | Registrations (per hour). An invitation from the administration page has its own limit, so that a team can sign up from one network |
+| `RATE_REGISTER_PER_HOUR` | `20` | Registrations (per hour). An invitation from the settings has its own limit, so that a team can sign up from one network |
 | `RATE_AUTH_PER_MIN` | `60` | Session checks and logout |
 | `RATE_JOIN_PER_MIN` | `30` | Invite redemptions |
 | `RATE_READ_PER_MIN` | `30` | Account-less read-link views |

@@ -209,7 +209,8 @@ $('shareBtn').onclick = async e => {
 }
 const POP_EXTRA_TRIGGERS = { tplPop: ['tplBtn'], symPop: ['symBtn'], setPop: ['railAv'] }
 function closePopsOnOutside(e) {
-  if (e.target.closest('#modal,#toast,#menu,#submenu,[role^=menuitem]')) return
+  if (e.target?.isConnected === false) return // stale click on an element a repaint just removed (rapid clicks while the panel redraws): not an outside click
+  if (e.target.closest('#modal,#toast,#menu,#submenu,[role^=menuitem],#adminUserDialog')) return // a click beside the user dialog over the settings closes only that dialog, not the settings
   const inText = !e.target.isConnected || !!e.target.closest('#cmWrap,#pop,.typ-hover') // a button of the comment card may have drawn it anew already
   const opened = e.target.closest('.navigator') ? 'checkPop' : '' // this click in quick search may just have opened it
   for (const p of Object.keys(POP_BTN)) { // click outside closes (one loop not 5 blocks)

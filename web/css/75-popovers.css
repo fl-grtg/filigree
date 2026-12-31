@@ -545,11 +545,12 @@ body.settings-open :is(#menu, #submenu) { z-index: 303; } /* menus opened from t
 #setPop .setNavItem:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 #setPop .setNavItem:hover { background: var(--hover); color: var(--text); }
 #setPop .setNavItem.active { color: var(--active-fg); background: var(--active-bg); font-weight: 600; }
+#setPop .setNavItem:has(> .setAdminIcon) { display: flex; align-items: center; }
+#setPop .setAdminIcon { display: inline-flex; flex: none; order: 2; margin-left: auto; color: var(--sub); }
+#setPop .setAdminIcon svg { width: 13px; height: 13px; }
 #setPop .setOut { display: flex; align-items: center; margin-top: auto; gap: 8px; line-height: 1; color: var(--sub); }
 #setPop .setOut svg { flex: none; display: block; transform: translateY(1px); }
 #setPop .setOut:hover { background: var(--danger-soft); color: var(--danger); }
-#setPop .setAdmin:hover { background: var(--hover); color: var(--text); }
-#setPop .setAdmin + .setOut { margin-top: 0; }
 #setPop .setContent { position: relative; min-width: 0; overflow: auto; overscroll-behavior: contain; padding: 16px 22px 22px; background: var(--card); }
 #setPop .setView { display: none; max-width: 760px; }
 #setPop .setView.active { display: block; }
@@ -794,6 +795,114 @@ body.settings-open :is(#menu, #submenu) { z-index: 303; } /* menus opened from t
 #keySecret .keySecretCopy { flex: none; min-height: 34px; padding: 7px 16px; border: 1px solid transparent; border-radius: var(--r-sm); background: var(--ink); color: var(--on-ink); box-shadow: none; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
 #keySecret .keySecretCopy:hover { filter: opacity(.86); }
 #keySecret button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+
+/* Administration in the settings (91-admin-settings.js): toolbar, filters, rows and the user dialog over the panel */
+#setPop .admToolbar { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+#setPop .admToolbar .btn, #setPop .admToolbar .save { flex: none; white-space: nowrap; }
+#setPop .admSearch { flex: 1 1 auto; min-width: 130px; }
+#setPop .admSearch input { width: 100%; min-height: 34px; padding: 0 34px 0 30px; background: var(--hover); border: 1px solid transparent; border-radius: var(--r-sm); box-shadow: none; appearance: none; }
+#setPop .admSearch input::-webkit-search-cancel-button { display: none; }
+#setPop .admSearch input:focus { border-color: var(--acc); background: var(--field); }
+#setPop .admSearch .qClear { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; min-width: 26px; min-height: 26px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; box-shadow: none; color: var(--faint); }
+#setPop .admSearch .qClear:hover { background: var(--press); color: var(--text); }
+#setPop .admSearch .qClear:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+#setPop .admSearch .qClear svg { width: 14px; height: 14px; }
+#setPop .admChips { display: flex; flex-wrap: wrap; gap: 4px; }
+#setPop .admChip { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: none; color: var(--sub); font-size: 12px; font-weight: 500; box-shadow: none; white-space: nowrap; }
+#setPop .admChip:hover { background: var(--hover); color: var(--text); }
+#setPop .admChip[aria-pressed="true"] { background: var(--active-bg); color: var(--active-fg); border-color: transparent; }
+#setPop .admChip .n { color: var(--faint); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+#setPop .admNote { margin-bottom: 8px; }
+.admEmpty { display: grid; justify-items: center; gap: 10px; padding: 20px 0 8px; color: var(--sub); text-align: center; }
+#setPop .admUserRow { display: flex; align-items: center; gap: 11px; width: 100%; height: 52px; padding: 7px 8px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text); text-align: left; box-shadow: none; }
+#setPop .admUserRow:hover { background: var(--hover); }
+#setPop .admUserRow:focus-visible, #setPop .admChip:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.admAvatar { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; color: #fff; font: 700 11px/1 var(--ui); letter-spacing: -.02em; }
+.admUserRow.off .admAvatar { filter: grayscale(1); opacity: .55; }
+.admUserList { max-height: 260px; overflow-y: auto; overscroll-behavior: contain; }
+.admUserGear { flex: none; margin-left: auto; margin-right: 6px; display: inline-flex; color: var(--sub); opacity: 0; transition: opacity .12s ease; }
+.admUserGear svg { width: 18px; height: 18px; }
+#setPop .admUserRow:hover .admUserGear, #setPop .admUserRow:focus-visible .admUserGear { opacity: 1; }
+.admUserMain { display: block; min-width: 0; }
+.admUserNameRow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; min-width: 0; }
+.admUserNameRow b { font-size: 13.5px; font-weight: 550; overflow-wrap: anywhere; }
+.admUserNameRow small { color: var(--faint); font-size: 12px; white-space: nowrap; }
+.admMeta { display: block; color: var(--sub); font-size: 12px; }
+:is(.admUserNameRow small.bad, .admDialogBadges small.bad, .admFacts dd.bad) { color: var(--danger); }
+.admInvitesHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.admInviteBtn { flex: none; }
+.admInviteList { max-height: 260px; overflow-y: auto; overscroll-behavior: contain; }
+.admInviteRow { display: flex; align-items: center; gap: 11px; height: 52px; padding: 7px 8px; border-radius: var(--r-sm); }
+.admInviteRow:hover { background: var(--hover); }
+.admInviteMain { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--sub); }
+.admInviteMain b { display: block; color: var(--text); font-weight: 600; }
+.admInviteMain small { display: block; color: var(--faint); font-size: 12px; }
+.admInviteState { flex: none; color: var(--sub); font-size: 12.5px; }
+.admRevoke { flex: none; color: var(--danger); }
+.admLogRow { display: flex; align-items: baseline; gap: 12px; padding: 3px 0; font-size: 12.5px; line-height: 1.45; }
+.admLogText { min-width: 0; color: var(--sub); overflow-wrap: anywhere; }
+.admLogText b { color: var(--text); font-weight: 600; }
+.admLogRow time { flex: none; margin-left: auto; color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; }
+.admDialogOverlay { position: fixed; inset: 0; height: var(--visible-height, 100dvh); z-index: 310; display: flex; align-items: center; justify-content: center; padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); background: rgba(10, 12, 16, .32); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+.admDialogCard { display: flex; flex-direction: column; width: min(480px, 94vw); max-height: calc(var(--visible-height, 100dvh) - 40px); overflow: hidden; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--sh-modal); color: var(--text); font-size: 13px; line-height: 1.5; }
+.admDialogView { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.admDialogBody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 20px 14px; }
+.admDialogBody > div { margin-bottom: 4px; }
+.admDialogBody > div:last-child { margin-bottom: 0; }
+.admDialogQ { margin: 4px 0 8px; font-size: 15px; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
+.admDialogCard h4 { margin: 14px 0 6px; padding-top: 12px; font-size: 11.5px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); border-top: 1px solid var(--line); }
+.admDialogBody > div:first-child h4 { margin-top: 4px; padding-top: 2px; border-top: 0; }
+.admDialogHead { display: flex; align-items: center; gap: 12px; min-height: 34px; padding: 18px 20px 12px; }
+.admDialogHead .admDialogTitle { font-size: 15px; font-weight: 650; overflow-wrap: anywhere; }
+.admDialogClose { margin-left: auto; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--sub); box-shadow: none; }
+.admDialogClose:hover { background: var(--hover); color: var(--text); }
+.admDialogPerson { align-items: center; }
+.admDialogAvatar { width: 36px; height: 36px; font-size: 12px; flex: none; border-radius: 50%; display: grid; place-items: center; color: #fff; letter-spacing: -.02em; }
+.admDialogId { flex: 1; min-width: 0; padding-top: 2px; }
+.admDialogBadges { display: flex; flex-wrap: wrap; gap: 6px; }
+.admDialogBadges small { color: var(--faint); font-size: 12px; }
+.admFacts { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 0 0 2px; padding: 0; }
+.admFacts dt { color: var(--sub); }
+.admFacts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.admActions { display: flex; flex-direction: column; gap: 1px; margin-top: 6px; }
+.admAction { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 6px 8px 6px 2px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text); font-size: 13px; font-weight: 500; text-align: left; box-shadow: none; }
+.admAction svg { flex: none; width: 17px; height: 17px; color: var(--sub); }
+.admAction:hover:not(:disabled) { background: var(--hover); }
+.admAction.danger, .admAction.danger svg { color: var(--danger); }
+.admAction.danger:hover:not(:disabled) { background: var(--danger-soft); }
+.admAction:focus-visible, .admDialogCard button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.admDialogHint { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--sub); }
+.admDialogText { margin-bottom: 12px; color: var(--sub); line-height: 1.45; }
+.admErrText { margin-bottom: 12px; color: var(--danger); line-height: 1.45; }
+.admErr { min-height: 18px; margin-top: 10px; color: var(--danger); }
+.admErr:empty { display: none; }
+.admDialogField { display: grid; gap: 6px; margin-bottom: 12px; font-size: 12.5px; font-weight: 600; }
+.admDialogField :is(input, select, textarea), .admLinkInput { width: 100%; min-height: 38px; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: var(--r-md); background: var(--field); color: var(--text); font-size: 13px; font-weight: 400; box-shadow: none; }
+.admLinkInput { font-family: var(--mono); font-size: 12px; }
+.admCheck { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 14px; font-size: 13px; font-weight: 500; }
+.admCheck small { display: block; color: var(--sub); font-size: 12px; font-weight: 400; }
+.admPlan { list-style: none; margin: 0 0 14px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-md); }
+.admPlan li { display: flex; align-items: center; gap: 10px; padding: 9px 12px; }
+.admPlan li + li { border-top: 1px solid var(--line); }
+.admPlan li svg { flex: none; color: var(--sub); }
+.admPlan li.bad, .admPlan li.bad svg { color: var(--danger); }
+.admDialogFoot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; flex: none; padding: 14px 20px 18px; border-top: 1px solid var(--line); }
+.admDialogFoot .admErr { flex: 1; min-height: 0; margin: 0; text-align: left; }
+.admDialogFoot .btn, .admDialogFoot .save, .admDialogFoot .admDangerBtn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 34px; padding: 0 13px; border-radius: var(--r-sm); font-size: 13px; white-space: nowrap; }
+.admDangerBtn { background: var(--danger); color: light-dark(#fff, #2a0906); border: 1px solid transparent; font-weight: 600; box-shadow: none; }
+.admDangerBtn:hover:not(:disabled) { filter: opacity(.86); }
+.admDangerBtn:disabled, .admDialogFoot .btn:disabled, .admDialogFoot .save:disabled { opacity: .45; cursor: default; }
+@media (max-width: 760px) {
+  #setPop .admToolbar { flex-wrap: wrap; }
+  #setPop .admSearch { flex: 1 1 140px; width: auto; }
+}
+@media (pointer: coarse) {
+  #setPop .admUserRow { height: 48px; }
+  #setPop .admUserList { max-height: 240px; }
+  #setPop .admChip { min-height: 36px; }
+  .admAction { min-height: 42px; }
+  .admDialogFoot .btn, .admDialogFoot .save, .admDialogFoot .admDangerBtn { min-height: 40px; }
+}
 
 #keyHookPop { position: fixed; z-index: 305; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; width: min(390px, calc(100vw - 24px)); padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--card); box-shadow: var(--sh-pop); }
 #keyHookPop .keyHookForm { display: flex; align-items: center; gap: 6px; }

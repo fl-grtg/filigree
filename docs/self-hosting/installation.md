@@ -85,7 +85,7 @@ docker compose logs app | grep invite          # Compose
 docker logs typst-editor 2>&1 | grep invite    # docker run
 ```
 
-Open it and choose a name and password. From another machine, replace `http://127.0.0.1:8978` with the address of your server. This first account is the administrator, and the link stops working. There is no setup link with `REGISTRATION=open` or `closed`, or if only single sign-on is allowed: choose the administrator [on the command line](#managing-accounts) there. Invite everybody else from the [administration page](#managing-accounts).
+Open it and choose a name and password. From another machine, replace `http://127.0.0.1:8978` with the address of your server. This first account is the administrator, and the link stops working. There is no setup link with `REGISTRATION=open` or `closed`, or if only single sign-on is allowed: choose the administrator [on the command line](#managing-accounts) there. Invite everybody else from the settings, see [Managing accounts](#managing-accounts).
 
 If you prefer one permanent code for everybody, set `REGISTRATION_INVITE_TOKEN`. There is no setup link then: sign up with the code at `http://127.0.0.1:8978`. The first account created with it becomes the administrator.
 
@@ -97,13 +97,13 @@ The token must have at least 16 characters, otherwise the server refuses to star
 
 ## Managing accounts
 
-Administrators open **Administration** from their avatar menu, or go to `/admin`. There they can:
+Administrators find **Users** and **Protocol** in the settings, below **Backup and storage** (ordinary users do not see these entries). There are no pages of their own. Under **Users**, with filters for administrators and blocked accounts, they can:
 
 - see all accounts with their storage, number of projects and when they were last active,
-- invite people with a link, for one person or for a whole team. Everybody chooses their own name and password,
+- invite people with a link, for one person or for a whole team, in their own invitations group. Everybody chooses their own name and password,
 - create an account themselves and pass on the name and password,
-- send a link for a new password, sign somebody out everywhere, block or delete an account,
-- make other people administrators and see who changed what.
+- click an account to open its dialog over the settings, and there send a link for a new password, sign somebody out everywhere, block or delete the account,
+- make other people administrators, and see in the **Protocol** who changed what.
 
 Administrators do not see the titles or contents of other people's projects there. Someone who can create a password link could use it to sign in as that user, so the log records every link. API keys and agents cannot manage accounts.
 
@@ -119,7 +119,7 @@ docker compose exec app python scripts/admin.py add alice
 
 ## Forgotten passwords
 
-Open the account under **Administration** and choose **New password**. You get a link to pass on; it works once, for 24 hours. Setting the password signs the user out everywhere.
+Open the account under **Users** in the settings and choose **New password**. You get a link to pass on; it works once, for 24 hours. Setting the password signs the user out everywhere.
 
 If you cannot sign in yourself, set a password on the command line. The script asks for it twice, signs the user out everywhere and deletes their login links. API keys keep working; add `--revoke-keys` to revoke them too, for example after a break-in:
 

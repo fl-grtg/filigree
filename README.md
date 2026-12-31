@@ -54,7 +54,7 @@ Open the link from the logs and choose a name and password. This first account i
 
 New installations use `stable` by default. See [Docker channels](docs/self-hosting/installation.md#docker-channels) to pin a release or opt into `nightly`. Already running the editor? [Review the upgrade steps](docs/self-hosting/backup-and-upgrades.md#upgrading) before replacing your Compose file.
 
-The default setup listens on localhost and keeps the database and uploaded files in a Docker volume. The link stops working once the first account exists. Invite other people from the [administration page](docs/self-hosting/installation.md#managing-accounts).
+The default setup listens on localhost and keeps the database and uploaded files in a Docker volume. The link stops working once the first account exists. Invite other people from the settings (Users, below Backup and storage), see [Managing accounts](docs/self-hosting/installation.md#managing-accounts).
 
 <details>
 <summary>Use Docker without Compose</summary>

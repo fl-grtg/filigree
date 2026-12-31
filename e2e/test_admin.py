@@ -1,9 +1,9 @@
-"""Account administration in a real browser: /admin, the links it hands out and the way in from the editor."""
+"""Account administration in a real browser: in the settings, the links it hands out and the way in from the editor."""
 import sqlite3
 from contextlib import closing
 
 import pytest
-from helpers import login, register, register_api
+from helpers import login, open_settings, register, register_api
 from playwright.sync_api import expect
 
 
@@ -30,24 +30,37 @@ def other(browser, base_url):
     context.close()
 
 
+def _open_users(page):
+    if not page.locator("#setPop").is_visible():
+        open_settings(page)
+    page.locator('.setNavItem[data-category="adminUsers"]').click()
+    expect(page.locator("[data-user='ad_boss']")).to_be_visible()
+    return page.locator("#setPop")
+
+
 def _open(page, name):
-    page.goto("/admin")
-    page.fill("#search", name)
-    page.locator(f"[data-user={name}]").click()
-    expect(page.get_by_role("complementary", name=name)).to_be_visible()
+    _open_users(page)
+    page.fill("#adminUserSearch", name)
+    page.locator(f"[data-user='{name}']").click()
+    expect(page.locator("#adminUserDialog")).to_be_visible()
+    expect(page.locator("#setPop")).to_be_visible()  # the dialog sits in the middle over the settings
+    expect(page.locator("#adminUserDialog")).to_contain_text(name)
 
 
 def test_the_avatar_menu_leads_to_the_administration(boss):
     boss.locator("#railAv").click()
     boss.get_by_role("menuitem", name="Administration").click()
-    expect(boss).to_have_url("/admin")
-    expect(boss.locator("[data-user=ad_boss]")).to_be_visible()
+    expect(boss.locator("#setPop")).to_be_visible()
+    expect(boss.locator('.setNavItem[data-category="adminUsers"]')).to_have_class("setNavItem setGroupStart active")  # separated by a hairline only, no caption
+    expect(boss.locator('.setNavItem[data-category="adminUsers"] .setAdminIcon')).to_be_visible()  # the shield at the right end marks it as administration
+    expect(boss.locator('.setNavItem[data-category="adminLog"] .setAdminIcon')).to_be_visible()
+    expect(boss.locator("[data-user='ad_boss']")).to_be_visible()
 
 
 def test_a_password_link_works_once(boss, other):
     _open(boss, "ad_bea")
     boss.locator("#act-reset").click()
-    link = boss.locator("#ask input").input_value()
+    link = boss.locator("#adminUserDialog .admLinkInput").input_value()
     other.goto(link)
     for field in other.locator("input[type=password]").all():
         field.fill("another-pass-1")
@@ -65,12 +78,13 @@ def test_a_password_link_works_once(boss, other):
 
 
 def test_invite_block_and_delete_somebody(boss, other):
-    boss.goto("/admin")
+    _open_users(boss)
     boss.locator("#invite").click()
-    boss.locator("#ask input[type=text]").fill("Team Cleo")
-    boss.locator("#ask input[type=number]").fill("2")
-    boss.locator("#ask .primary").click()
-    link = boss.locator("#ask input[readonly]").input_value()
+    boss.locator("#mCard .admDialogField input").first.fill("Team Cleo")
+    boss.locator("#mCard .admDialogField input").nth(1).fill("2")
+    boss.locator("#mYes").click()
+    link = boss.locator("#mCard .admLinkInput").input_value()
+    boss.locator("#mYes").click()  # copy and close
     other.goto(link)
     expect(other.locator("#go")).to_have_text("Sign up")
     expect(other.locator("#inv")).to_be_hidden()  # the link brought the code along
@@ -78,14 +92,18 @@ def test_invite_block_and_delete_somebody(boss, other):
     other.fill("#p", "pass1234pass")
     other.click("#go")
     expect(other.locator("#app")).to_be_visible()
-    boss.goto("/admin")
-    boss.locator("#nav-invites").click()
-    expect(boss.get_by_role("listitem").filter(has_text="Team Cleo")).to_contain_text("(1 of 2)")
+    boss.reload()  # the open settings keep their snapshot, like the keys and sessions lists
+    _open_users(boss)
+    expect(boss.locator(".admInviteRow").filter(has_text="Team Cleo")).to_contain_text("(1 of 2)")  # invitations live on the users page, in their own group
+    assert boss.locator(".admInviteList").evaluate("e => parseFloat(getComputedStyle(e).maxHeight)") <= 262  # own scroll field, five rows visible at most
+    expect(boss.locator(".admInviteRow .admInviteIcon")).to_have_count(0)  # plain rows like the users, no icon
 
     _open(boss, "ad_cleo")
     boss.locator("#act-block").click()
-    boss.locator("#ask .danger").click()
-    expect(boss.locator("#act-unblock")).to_be_visible()
+    boss.locator("#admConfirmBtn").click()
+    expect(boss.locator("#act-unblock")).to_be_visible()  # under Account, and the access options stay present while blocked
+    for action in ("#act-reset", "#act-out", "#act-make"):
+        expect(boss.locator(action)).to_be_visible()
     other.goto("/")
     other.fill("#u", "ad_cleo")
     other.fill("#p", "pass1234pass")
@@ -93,100 +111,113 @@ def test_invite_block_and_delete_somebody(boss, other):
     expect(other.locator("#err")).to_contain_text("blocked")
 
     boss.locator("#act-del").click()
-    delete = boss.locator("#ask .danger")
+    delete = boss.locator("#admConfirmBtn")
     expect(delete).to_be_disabled()
-    boss.locator("#ask input").fill("ad_cleo")
+    boss.locator("#adminUserDialog input[type=text]").fill("ad_cleo")
     delete.click()
-    expect(boss.locator("[data-user=ad_cleo]")).to_have_count(0)
+    expect(boss.locator("#adminUserDialog")).to_have_count(0)
+    boss.fill("#adminUserSearch", "")
+    expect(boss.locator("[data-user='ad_cleo']")).to_have_count(0)
 
 
 def test_create_an_account_and_pass_it_on(boss, other):
-    boss.goto("/admin")
+    _open_users(boss)
     boss.locator("#create").click()
-    name = boss.locator("#ask input").first
-    name.fill("AD_BEA")
-    boss.locator("#ask .primary").click()
-    expect(boss.get_by_role("alert")).to_have_text("This name is taken.")
-    name.fill("ad_mate")
-    boss.locator("#ask .primary").click()
-    given = boss.locator("#ask textarea").input_value()
+    boss.locator("#mCard .admDialogField input").first.fill("AD_BEA")
+    boss.locator("#mYes").click()
+    expect(boss.locator(".toast")).to_contain_text("This name is taken.")
+    boss.locator("#mCard .admDialogField input").first.fill("ad_mate")
+    boss.locator("#mYes").click()
+    given = boss.locator("#mCard textarea.admLinkInput").input_value()
     login(other, "ad_mate", given.rsplit(": ", 1)[1])
 
 
-def test_other_people_are_turned_away(other):
+def test_other_people_are_turned_away(boss, other):
     register_api(other, "ad_dan")
-    other.goto("/admin")
-    expect(other.locator(".solo")).to_be_visible()
-    expect(other.locator(".adSide")).to_have_count(0)
+    other.context.clear_cookies()  # the API round trip signed this context in: sign in through the form instead
+    login(other, "ad_dan")
+    pop = open_settings(other)
+    expect(pop.locator('.setNavItem[data-category="adminUsers"]')).to_have_count(0)
+    expect(pop.locator('.setNavItem[data-category="adminLog"]')).to_have_count(0)
+    expect(pop.locator('.setNavItem[data-category="storage"]')).to_be_visible()  # the settings themselves stay
+    assert other.request.get("/admin").status == 404  # there is no administration page of its own
+    for query in ("Users", "Protocol", "ad_bea"):  # the settings search must not turn up administration for non-admins
+        other.fill("#setSearch", query)
+        expect(pop.locator('.setNavItem[data-category="adminUsers"]')).to_have_count(0)
+        expect(pop.locator(".setEmpty")).to_be_visible()
 
 
-def test_the_way_back_to_the_editor_does_not_flash_the_sign_in_form(boss):
-    boss.goto("/admin")
-    expect(boss.locator("[data-user=ad_boss]")).to_be_visible()
-    seen = []
-    boss.route("**/api/me", lambda route: (seen.append(boss.locator("#login").is_visible()), route.continue_()))
-    boss.get_by_role("link", name="Back to the editor").click()
-    expect(boss.locator("#app")).to_be_visible()
-    assert seen and not any(seen)
+def test_the_settings_search_finds_the_administration(boss):
+    assert boss.request.post("/api/admin/invites", data={"note": "Log708"}).ok  # an entry the protocol must show, created before the page loads its snapshot
+    open_settings(boss)
+    boss.fill("#setSearch", "ad_bea")  # a user name, not just a heading
+    expect(boss.locator('.setNavItem[data-category="adminUsers"]')).to_be_visible()
+    boss.locator('.setNavItem[data-category="adminUsers"]').click()
+    expect(boss.locator("[data-user='ad_bea']")).to_be_visible()
+    expect(boss.locator(".admUserList mark.qhit")).to_contain_text("ad_bea")
+    boss.fill("#setSearch", "Protocol")
+    expect(boss.locator('.setNavItem[data-category="adminLog"]')).to_be_visible()
+    boss.locator('.setNavItem[data-category="adminLog"]').click()
+    expect(boss.locator(".admLogRow").filter(has_text="Log708")).to_be_visible()
+
+
+def test_the_filters_and_the_search(boss):
+    for u in boss.request.get("/api/admin").json()["users"]:  # earlier tests share this server: start unblocked
+        if u["blocked"]:
+            assert boss.request.post(f"/api/admin/users/{u['name']}/block", data={"on": False}).ok
+    _open_users(boss)
+    box = boss.locator(".admUserList").evaluate("e => ({ client: e.clientHeight, scroll: e.scrollHeight, max: parseFloat(getComputedStyle(e).maxHeight) })")
+    assert box["client"] <= box["max"] + 2 and box["max"] <= 262  # the user list is its own scroll area with at most five rows visible
+    expect(boss.locator(".admUserList")).to_have_class("scrollFade admUserList")  # faded scroll edges like the other lists
+    expect(boss.locator(".admInviteList")).to_have_class("scrollFade admInviteList")
+    chips = boss.locator(".admChips .admChip")
+    widths = [boss.locator("#adminUserSearch").bounding_box()["width"]]
+    chips.nth(1).click()  # administrators
+    widths.append(boss.locator("#adminUserSearch").bounding_box()["width"])
+    expect(boss.locator("[data-user='ad_boss']")).to_be_visible()
+    expect(boss.locator("[data-user='ad_bea']")).to_have_count(0)
+    chips.nth(2).click()  # blocked
+    widths.append(boss.locator("#adminUserSearch").bounding_box()["width"])
+    assert len({round(w) for w in widths}) == 1  # the search bar keeps its length for every filter
+    expect(boss.locator(".admUserList .admEmpty")).to_contain_text("No account is blocked.")
+    chips.nth(0).click()
+    boss.fill("#adminUserSearch", "ad_bea")
+    expect(boss.locator(".admUserRow")).to_have_count(1)
+    assert boss.locator(".admUserList").evaluate("e => e.clientHeight") <= 54  # with a single user the list is one row high, no empty box
+    boss.locator("[data-user='ad_bea']").hover()
+    expect(boss.locator("[data-user='ad_bea'] .admUserGear")).to_have_css("opacity", "1")  # settings icon appears at the right on hover
+    boss.locator(".admSearch .qClear").click()
+    expect(boss.locator("#adminUserSearch")).to_have_value("")
+    expect(boss.locator("[data-user='ad_boss']")).to_be_visible()
+    expect(boss.locator("[data-user='ad_bea']")).to_be_visible()
+    boss.locator('.setNavItem[data-category="adminLog"]').click()
+    expect(boss.locator('.setView[data-category="adminLog"] h4')).to_have_text("Protocol")
+    boss.locator('.setNavItem[data-category="adminUsers"]').click()
+    for i in range(6):  # rapid filter clicks, with a settings repaint in between, must not close the settings
+        chips.nth(i % 3).click()
+    expect(boss.locator("#setPop")).to_be_visible()
+    boss.evaluate("""() => { const chip = document.querySelector('.admChips .admChip'); chip.remove(); chip.click() }""")  # a click on a just-removed element is no outside click
+    expect(boss.locator("#setPop")).to_be_visible()
+
+
+def test_the_user_dialog_sits_in_the_middle_over_the_settings(boss):
+    _open(boss, "ad_bea")
+    expect(boss.locator(".admDialogCard h4", has_text="Actions")).to_be_visible()  # the access buttons have their own category too
+    box = boss.locator(".admDialogCard").bounding_box()
+    viewport = boss.evaluate("() => ({ w: innerWidth, h: innerHeight })")
+    assert box and abs(box["x"] + box["width"] / 2 - viewport["w"] / 2) <= 2
+    assert abs(box["y"] + box["height"] / 2 - viewport["h"] / 2) <= 2
+    boss.locator("#act-block").click()  # every view keeps the same head and foot, but the card only grows with its content
+    expect(boss.locator(".admDialogCard .admDialogAvatar")).to_be_visible()
+    expect(boss.locator("#admConfirmBtn")).to_be_visible()
+    assert boss.locator(".admDialogCard").bounding_box()["height"] <= box["height"] + 2
+    boss.mouse.click(24, 24)  # beside the dialog: only the dialog closes, the settings stay
+    expect(boss.locator("#adminUserDialog")).to_have_count(0)
+    expect(boss.locator("#setPop")).to_be_visible()
+    expect(boss.locator("[data-user='ad_bea']")).to_be_visible()
 
 
 def test_a_session_that_ended_brings_the_sign_in_form(boss):
     boss.context.clear_cookies()
     boss.goto("/")
     expect(boss.locator("#login")).to_be_visible()
-
-
-def test_the_sign_in_form_comes_back_when_the_app_does_not_load(boss):
-    boss.goto("/admin")
-    boss.route("**/vendor-cm.js*", lambda route: route.abort())
-    boss.goto("/", wait_until="commit")
-    expect(boss.locator("#login")).to_be_visible(timeout=15_000)
-
-
-def test_sorting_moves_no_column(boss):
-    boss.goto("/admin")
-    columns = "() => [...document.querySelectorAll('.adTable th')].map(th => th.getBoundingClientRect().x)"
-    expect(boss.locator("[data-user=ad_boss]")).to_be_visible()
-    before = boss.evaluate(columns)
-    for by in ("signIn", "seen", "projects", "storage", "storage"):
-        boss.locator(f"#sort-{by}").click()
-        expect(boss.locator("th[aria-sort] button")).to_have_id(f"sort-{by}")
-        assert boss.evaluate(columns) == before
-
-
-def test_the_search_can_be_cleared(boss):
-    boss.goto("/admin")
-    clear = boss.get_by_role("button", name="Clear search")
-    expect(clear).to_be_hidden()
-    boss.locator("#search").focus()
-    expect(clear).to_be_visible()
-    boss.fill("#search", "ad_bea")
-    expect(boss.locator("tbody tr")).to_have_count(1)
-    clear.click()
-    expect(boss.locator("[data-user=ad_boss]")).to_be_visible()
-    expect(boss.locator("#search")).to_be_focused()
-    clear.click()  # nothing left to clear: leave the field
-    expect(clear).to_be_hidden()
-
-
-def test_the_lists_end_where_the_search_does(boss):
-    boss.goto("/admin")
-    boss.locator("#nav-admins").click()
-    right = "e => Math.round(e.getBoundingClientRect().right)"
-    edge = boss.locator("#search").evaluate(right)
-    if boss.locator("#invite").count():
-        edge = boss.locator("#invite").evaluate(right)
-    assert boss.locator(".adTable").evaluate(right) == boss.locator("#sort-storage").evaluate(right) == edge
-    cells = "row => [...row.cells].map(cell => Math.round(cell.getBoundingClientRect().right))"
-    assert boss.locator("thead tr").evaluate(cells) == boss.locator("tbody tr").first.evaluate(cells)
-
-
-def test_the_buttons_of_the_invitations_are_equally_wide_in_every_language(boss):
-    for days in (1, 7):
-        assert boss.request.post("/api/admin/invites", data={"note": "Dora", "days": days}).ok
-    for lang in ("en", "de", "es", "fr", "it", "nl", "pl"):
-        boss.goto(f"/admin?lang={lang}")
-        boss.locator("#nav-invites").click()
-        boxes = boss.locator("#invite, .adRows .btn").evaluate_all(
-            "list => list.map(b => [Math.round(b.getBoundingClientRect().width), Math.round(b.getBoundingClientRect().right), b.scrollWidth <= b.clientWidth])")
-        assert len(boxes) >= 3 and len({tuple(b) for b in boxes}) == 1 and boxes[0][2], (lang, boxes)

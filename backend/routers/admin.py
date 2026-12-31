@@ -1,4 +1,4 @@
-"""Account administration (/admin). Browser sessions of administrators only, never API keys."""
+"""Account administration, in the settings. Browser sessions of administrators only, never API keys."""
 from __future__ import annotations
 
 import re

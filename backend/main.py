@@ -212,7 +212,7 @@ async def no_cache_html(req: Request, call: Any):
     elif res.status_code == 200 and (req.url.path.startswith("/api/fonts/") or (
             req.url.path.startswith("/api/packages/") and req.url.path.endswith((".tar.gz", ".webp")))):
         res.headers["Cache-Control"] = "private, max-age=31536000, immutable"
-    elif req.url.path in ("/", "/admin", "/set-password") or req.url.path.endswith((".html", ".js")) or req.url.path.startswith("/api/"):
+    elif req.url.path in ("/", "/set-password") or req.url.path.endswith((".html", ".js")) or req.url.path.startswith("/api/"):
         res.headers["Cache-Control"] = "no-store"
     res.headers["X-Content-Type-Options"] = "nosniff"
     res.headers["X-Frame-Options"] = "DENY"

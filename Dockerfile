@@ -43,7 +43,7 @@ RUN set -eux; \
 COPY backend/ ./backend/
 COPY web/push-sw.js ./web/
 COPY scripts/backup.py scripts/reset_password.py scripts/admin.py ./scripts/
-COPY --from=web /app/index.html /app/admin.html ./
+COPY --from=web /app/index.html /app/password.html ./
 COPY vendor-cm.js manifest.json icon.svg icon-192.png icon-512.png docker-entrypoint.sh ./
 COPY vendor/ ./vendor/
 COPY LICENSE NOTICE ./

@@ -4,6 +4,7 @@ $('userMain').onclick = e => {
   e.stopPropagation()
   if (showPop('setPop')) {
     apiKeys = null; sessList = null; gitTokenForget = false; gitHostDraft = null; window.zoteroResetSettings?.()
+    if (typeof resetAdminSettings === 'function') resetAdminSettings()
     $('setPop').classList.remove('setDetail')
     renderSettings()
   }
@@ -16,7 +17,8 @@ let settingsCategory = 'account'
 const SETTINGS_CATS = [
   ['account', 'settings.navAccount'], ['sessions', 'settings.navSessions'], ['notifications', 'inbox.watchMenu'],
   ['appearance', 'menu.appearance'], ['editor', 'settings.navEditor'], ['shortcuts', 'settings.navShortcuts'],
-  ['integrations', 'settings.navIntegrations'], ['api', 'settings.navApi'], ['storage', 'settings.navStorage']
+  ['integrations', 'settings.navIntegrations'], ['api', 'settings.navApi'], ['storage', 'settings.navStorage'],
+  ['adminUsers', 'admin.all'], ['adminLog', 'admin.log']
 ]
 const SETTINGS_IN = { // settings the command search finds by their own name
   account: ['settings.changeAvatar', 'settings.changeName', 'settings.changePassword'],
@@ -34,6 +36,8 @@ const settingsIcons = {
   integrations: '<path d="m6 9 4-4M4 7l-1.5 1.5a3.5 3.5 0 0 0 5 5L9 12M7 4l1.5-1.5a3.5 3.5 0 0 1 5 5L12 9"/>',
   api: '<path d="M4.5 4.5 1 8l3.5 3.5m7-7L15 8l-3.5 3.5M9.5 2l-3 12"/>',
   storage: '<path d="M1 9 3 3h10l2 6"/><rect x="1" y="9" width="14" height="5" rx="1.5"/><path d="M4 11.5h.1M7 11.5h.1"/>',
+  adminUsers: '<circle cx="6" cy="5.4" r="2.5"/><path d="M1.6 13.4c.4-2.7 2-4.1 4.4-4.1s4 1.4 4.4 4.1M10.6 3.1a2.4 2.4 0 0 1 0 4.6M12.2 9.7c1.3.6 2.1 1.8 2.3 3.7"/>',
+  adminLog: '<circle cx="8" cy="8" r="5.8"/><path d="M8 4.8V8l2.2 1.6"/>',
 }
 function settingsOverview(rail, buttons, views, query) {
   const mobile = mobileLayout.matches, nav = rail.querySelector('nav')
@@ -46,7 +50,7 @@ function settingsOverview(rail, buttons, views, query) {
   clear.onclick = () => { search.value = ''; filter(); search.focus() }
   field.append(search, clear)
   const empty = el('div', 'setEmpty', t('docs.noHits')); empty.setAttribute('role', 'status')
-  const entries = SETTINGS_CATS.map(([id, key]) => {
+  const entries = SETTINGS_CATS.filter(([id]) => buttons[id] && views[id]).map(([id, key]) => {
     const b = buttons[id], label = t(key), name = el('span', 'setName')
     if (mobile) {
       const icon = el('span', 'setIcon')
@@ -55,9 +59,9 @@ function settingsOverview(rail, buttons, views, query) {
       else icon.innerHTML = svgI(settingsIcons[id])
       b.innerHTML = ICO_NEXT; b.prepend(icon, name)
     } else b.append(name)
-    // Only index label text, never form values, help popovers or session data.
+    // Only index label text, never form values, help popovers or session data (admin views exist only for administrators, so their rows are indexed here and nowhere else).
     const terms = []
-    for (const node of views[id].querySelectorAll('h4, label, .paletteRow > span:first-child, .accountField > span:first-child, .shortcutLabel')) {
+    for (const node of views[id].querySelectorAll('h4, label, .paletteRow > span:first-child, .accountField > span:first-child, .shortcutLabel, .admUserNameRow b, .admInviteMain b')) {
       if (node.firstChild?.nodeType === Node.TEXT_NODE) terms.push({ node, text: node.firstChild.data })
     }
     return { b, label, terms, name, id }
@@ -646,7 +650,8 @@ function renderSettings() {
     if (fieldValues.has(key)) input.value = fieldValues.get(key)
     return input
   }
-  const categories = SETTINGS_CATS
+  if (!isAdmin && settingsCategory.startsWith('admin')) settingsCategory = 'account' // demoted or signed in as someone else: no admin pages
+  const categories = SETTINGS_CATS.filter(([id]) => isAdmin || !id.startsWith('admin'))
   const views = Object.fromEntries(categories.map(([id]) => {
     const view = el('section', 'setView'); view.dataset.category = id
     return [id, view]
@@ -685,7 +690,12 @@ function renderSettings() {
   }
   categories.forEach(([id]) => {
     const b = el('button', 'setNavItem'); b.type = 'button'; b.dataset.category = id
-    if (id === 'appearance' || id === 'integrations') b.classList.add('setGroupStart')
+    if (id === 'appearance' || id === 'integrations' || id === 'adminUsers') b.classList.add('setGroupStart') // a hairline separates the administration entries below, nothing more
+    if (!mobile && (id === 'adminUsers' || id === 'adminLog')) { // a shield at the right end marks these as administration entries, no separated group (mobile gets its rail icons below)
+      const ic = el('span', 'setAdminIcon'); ic.title = t('shell.admin')
+      ic.innerHTML = svgI('<path d="M8 1.8l5 1.9v3.8c0 3.2-2 5.5-5 6.7-3-1.2-5-3.5-5-6.7V3.7z"/><path d="M5.8 8l1.6 1.6 2.9-3.1"/>')
+      ic.setAttribute('aria-hidden', 'true'); b.append(ic)
+    }
     b.onclick = e => {
       e.stopPropagation()
       closeSettingsMenu()
@@ -707,12 +717,7 @@ function renderSettings() {
   outBtn.innerHTML = signOutIcon
   outBtn.appendChild(el('span', null, t('shell.signOut')))
   outBtn.onclick = e => { e.stopPropagation(); p.style.display = 'none'; document.body.classList.remove('settings-open'); $('out').click() }
-  const adminBtn = el('button', 'setNavItem setOut setAdmin'); adminBtn.type = 'button'
-  if (mobile) adminBtn.classList.add('setGroupStart')
-  adminBtn.innerHTML = svgI('<path d="M8 1.8l5 1.9v3.8c0 3.2-2 5.5-5 6.7-3-1.2-5-3.5-5-6.7V3.7z"/><path d="M5.8 8l1.6 1.6 2.9-3.1"/>')
-  adminBtn.appendChild(el('span', null, t('shell.admin')))
-  adminBtn.onclick = e => { e.stopPropagation(); location.href = '/admin' }
-  rail.append(nav, ...(isAdmin ? [adminBtn] : []), outBtn); layout.append(rail, content); p.appendChild(layout)
+  rail.append(nav, outBtn); layout.append(rail, content); p.appendChild(layout)
   put('shortcuts', typeof shortcutSettingsView === 'function' ? shortcutSettingsView() : el('div')) // feature file: never break settings if it is not loaded
   const gr = mkForm('gitForm')
   const ge = el('input'); ge.type = 'text'; ge.inputMode = 'email'; ge.name = 'git-email'; ge.maxLength = 254; ge.placeholder = t('settings.gitEmailPh')
@@ -927,6 +932,10 @@ function renderSettings() {
   bb.title = t('settings.backupTitle')
   bb.onclick = () => { const a = document.createElement('a'); a.href = '/api/export.zip'; a.click() }
   bk.appendChild(bb); put('storage', grp(t('settings.backup'), sec(bk)))
+  if (isAdmin) { // below Backup and storage in the rail: the two administration pages, invisible to everyone else
+    put('adminUsers', typeof adminUsersView === 'function' ? adminUsersView(sec, grp) : el('div'))
+    put('adminLog', typeof adminLogView === 'function' ? adminLogView(sec, grp) : el('div'))
+  }
   const agCp = el('button', 'agentCopyBtn'); agCp.type = 'button'; agCp.append(el('span', null, t('common.copy')))
   agCp.title = t('settings.agentCopy'); agCp.setAttribute('aria-label', t('settings.agentCopy'))
   agCp.onclick = () => copyTxt(AGENT_PROMPT)
@@ -1214,6 +1223,7 @@ mobileLayout.addEventListener('change', () => {
   renderSettings()
 })
 window.openSettingsCategory = id => {
+  if (!isAdmin && id.startsWith('admin')) return
   if (!SETTINGS_CATS.some(([cat]) => cat === id)) return
   settingsCategory = id
   // Deferred: the opening click may still bubble to the outside-click closer, which would hide the fresh popover.
