@@ -1004,6 +1004,29 @@ function installIncrementalTypstParser(parser) {
   return parser
 }
 installIncrementalTypstParser(typstSupport.language.parser)
+// These close themselves like brackets, but only where the parser says they begin something: * is also a product, _ a subscript.
+const TYPST_PAIRS = { $: 'Equation', '*': 'Strong', _: 'Emph', '`': 'Raw' }
+function typstOpens(state, pos, mark) {
+  const known = [{ from: 0, to: pos, offset: 0, tree: CMV.syntaxTree(state) }]
+  const node = typstSupport.language.parser.parse(state.sliceDoc(0, pos) + mark + 'x' + mark, known).resolveInner(pos + 1, -1).parent
+  return node?.from === pos && node.name === TYPST_PAIRS[mark]
+}
+const typstPairs = [
+  typstSupport.language.data.of({ closeBrackets: { brackets: ['(', '[', '{', "'", '"', ...Object.keys(TYPST_PAIRS)] } }),
+  CMV.EditorView.inputHandler.of((view, from, to, text) => { // where nothing begins, insert it before closeBrackets sees it
+    const { state } = view, { main, ranges } = state.selection
+    if (!TYPST_PAIRS[text] || view.composing || state.readOnly || from !== main.from || to !== main.to) return false
+    if (ranges.every(r => r.empty && state.sliceDoc(r.head, r.head + 1) === text || typstOpens(state, r.from, text))) return false
+    view.dispatch(state.replaceSelection(text), { userEvent: 'input.type', scrollIntoView: true })
+    return true
+  }),
+  CMV.Prec.high(CMV.keymap.of([{ key: 'Backspace', run: ({ state, dispatch }) => { // an empty pair goes as a whole: a lone $ breaks the document
+    const { main: { empty, head }, ranges } = state.selection, mark = state.sliceDoc(Math.max(0, head - 1), head)
+    if (state.readOnly || !empty || ranges.length > 1 || !TYPST_PAIRS[mark] || state.sliceDoc(head, head + 1) !== mark || !typstOpens(state, head - 1, mark)) return false
+    dispatch(state.update({ changes: { from: head - 1, to: head + 1 }, userEvent: 'delete.backward', scrollIntoView: true }))
+    return true
+  } }])),
+]
 // Both vendor labels and bibliography keys filter on the prefix, but replace the entire @reference.
 const replaceReference = CMV.EditorState.transactionFilter.of(tr => {
   if (!tr.isUserEvent('input.complete') || !tr.docChanged) return tr
@@ -1037,5 +1060,5 @@ const typstCompletion = CMV.autocompletion({ override: [ctx => typstComplete(ctx
   ctx => !completionAsked(ctx) && (afterPositionalComma(ctx.state, ctx.pos) || completionQuiet(ctx.state, ctx.pos)) ? null : source(ctx)
 ) })
 // The bundled delayed linter replaces all compiler diagnostics, including warnings.
-const projectTypst = [typstSupport.language, typstCompletion, afterTypstGroup, replaceReference, ...typstSupport.support.filter(ext => ext !== CMV.typstLezerLinter)]
+const projectTypst = [typstSupport.language, typstPairs, typstCompletion, afterTypstGroup, replaceReference, ...typstSupport.support.filter(ext => ext !== CMV.typstLezerLinter)]
 const standaloneTypst = [projectTypst, linter(view => syntaxErrors(view.state))]
