@@ -14,6 +14,7 @@ import time
 from bisect import bisect_right
 from collections import Counter, OrderedDict
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from fastapi import HTTPException
 
@@ -44,7 +45,7 @@ JOIN_WITHIN = timedelta(hours=1)  # an older proposal is probably another task
 def hunks(base: str, new: str) -> list[dict]:
     """Changes turning base into new: line diff, each old text widened until it occurs exactly once."""
     a, b = base.splitlines(True), new.splitlines(True)
-    spans = []
+    spans: list[list[Any]] = []
     lines = Counter(a)
     alone = [i for i, line in enumerate(a) if i and lines[line] == 1 and line.endswith("\n")]  # found nowhere else in the text
     left = 3_000_000_000  # characters to search for the smallest unique passage, a few seconds
@@ -63,7 +64,7 @@ def hunks(base: str, new: str) -> list[dict]:
                 break
             lo, hi = max(0, lo - 1), min(len(a), hi + 1)
         spans.append([lo, hi, [(i1, i2, j1, j2)]])
-    merged: list[list] = []
+    merged: list[list[Any]] = []
     for s in spans:
         if merged and s[0] < merged[-1][1]:
             merged[-1][1] = max(merged[-1][1], s[1])
