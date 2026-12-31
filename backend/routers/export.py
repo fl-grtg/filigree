@@ -9,7 +9,7 @@ import tempfile
 import time
 import zipfile
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
@@ -232,6 +232,29 @@ def ignore_check_row(doc_id: str, b: Ignored, req: Request, user: str = Depends(
             raise HTTPException(409, "Too many ignored rows")
         else:
             con.execute("INSERT OR IGNORE INTO check_ignored(doc_id, item) VALUES(?,?)", (doc_id, b.item))
+    return {"ok": True}
+
+
+class ExportSettings(BaseModel):
+    pdf_standard: str = ""
+    pages: str = ""
+    ppi: int = 0
+
+
+@router.put("/api/docs/{doc_id}/export-settings/{fmt}")
+def save_export_settings(doc_id: str, fmt: Literal["pdf", "png", "svg"], b: ExportSettings, req: Request, user: str = Depends(deps.me)) -> dict:
+    """What the export dialog starts with, for everybody who opens the document, so only its authors decide.
+    The export below never reads it: without `pages` the file is complete."""
+    from backend import render
+
+    deps.limited(req, "comments")
+    deps.check_doc_id(doc_id)
+    value = {"pdf_standard": render._check_pdf_standard(b.pdf_standard), "pages": render._check_export_pages(b.pages),
+             "ppi": render._check_export_ppi(b.ppi) if b.ppi else 0}
+    with db.tx() as con:
+        if deps._tx_role(con, user, doc_id) not in ("owner", "editor"):
+            raise HTTPException(403, "Reviewer can only comment")
+        con.execute("UPDATE docs SET export_settings=json_set(export_settings, ?, json(?)) WHERE id=?", ("$." + fmt, json.dumps(value), doc_id))
     return {"ok": True}
 
 

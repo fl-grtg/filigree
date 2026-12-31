@@ -206,7 +206,7 @@ It is not printed. With these packages, the animation steps of a slide count as 
 
 ## Export
 
-- A single document as `.typ`, PDF, SVG or PNG.
+- A single document as `.typ`, PDF, SVG or PNG. PDF standard, PNG resolution and selected pages are remembered per document and format, for everyone who opens it. An export by an owner or editor saves them; a reviewer's choice counts only for that export.
 - A single document as Word (`.docx`) or LaTeX (`.tex`, or a ZIP with its pictures and `references.bib`), to continue the work in another program. The layout is approximate: fonts, colors and page layout are not carried over. Headings, lists, tables, notes, equations, citations and references stay editable, with the numbers from the PDF.
   - Drawings made with packages such as cetz become pictures. If something could not be exported, a message says what is missing or different in the file. The export also compares its text with the document and tells you when words are missing.
   - Numbers that Word or LaTeX cannot count themselves, for example "Step 1" or a list that counts down, are plain text. A note inside a note follows the text of the outer note. Page numbers in the text and your own citation style (`.csl`, LaTeX only) are not carried over.
