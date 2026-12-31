@@ -16,6 +16,8 @@ Use Ctrl+Space for suggestions, including imported functions and their named arg
 
 Tab accepts a suggestion. Enter accepts it too once you have typed two letters of the word or chosen an entry with the arrow keys. If the word is already complete, or in a formula, Enter starts a new line.
 
+Brackets, quotes, `$`, `*`, `_` and backticks close themselves where they begin something, and wrap selected text. Typing the closing character steps over the one that was added.
+
 The **Insert** menu and quick search write the code for a table, a figure with a caption, a footnote or a cross-reference. Tab goes to the next field. Tables and figures get a label such as `<tab-1>`, which **Insert cross-reference** then offers together with your other labels and sources.
 
 - Ctrl+Shift+O lists symbols in the current document; Alt+Shift+Y searches the project.
