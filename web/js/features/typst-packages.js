@@ -168,7 +168,7 @@ function typstPkgAsk(spec) { // -> { exports, size } or { failed }
       if (!typstPkgJobs.size && typstPkgWorker) typstPkgIdle = setTimeout(() => typstPkgStop(), 20000) // frees its memory
       resolve(answer)
     })
-    typstPkgWorker.postMessage({ spec, bundle: location.origin + '/vendor-cm.js?v=13', base: pkgUrl(), max: TYPST_PKG_MAX })
+    typstPkgWorker.postMessage({ spec, bundle: location.origin + '/vendor-cm.js?v=14', base: pkgUrl(), max: TYPST_PKG_MAX })
   })
 }
 function typstPkgTrim(now) { // what the open document uses was read a moment ago and stays
