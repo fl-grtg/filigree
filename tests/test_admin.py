@@ -324,12 +324,19 @@ def test_a_damaged_setup_code_is_written_anew(c, monkeypatch, left):
     assert c.post("/api/register", json={"username": "boss", "password": "pass1234", "invite": accounts.setup_code()}).status_code == 200
 
 
-@pytest.mark.parametrize("name,value", [("REGISTRATION", "closed"), ("REGISTRATION", "open"), ("REGISTRATION_INVITE_TOKEN", "x" * 32), ("DISABLE_PASSWORD_LOGIN", "true")])
+@pytest.mark.parametrize("name,value", [("REGISTRATION", "closed"), ("REGISTRATION", "open"), ("DISABLE_PASSWORD_LOGIN", "true")])
 def test_no_setup_link_where_it_would_not_fit(c, monkeypatch, name, value):
     monkeypatch.setenv("REGISTRATION", "invite-only")
     monkeypatch.setenv("REGISTRATION_INVITE_TOKEN", "")
     monkeypatch.setenv(name, value)
     assert accounts.setup_code(create=True) == ""
+
+
+def test_the_log_links_the_configured_code(c, monkeypatch, caplog):
+    for k, v in {"REGISTRATION": "invite-only", "REGISTRATION_INVITE_TOKEN": "a+b&" * 4, "HOST": "localhost", "PORT": "9001"}.items():
+        monkeypatch.setenv(k, v)
+    with TestClient(main.app):
+        assert f"invite code: {'a+b&' * 4}, registration url: http://localhost:9001/?invite={'a%2Bb%26' * 4}" in caplog.text
 
 
 def test_create_an_account_to_pass_on(admin, monkeypatch):

@@ -111,7 +111,7 @@ The server refuses to start in these cases, so a broken config never runs silent
 
 It logs a warning (and keeps running) when:
 
-- An `invite-only` server has no account and no `REGISTRATION_INVITE_TOKEN` yet. The warning contains the [setup link](installation.md#first-sign-in).
+- An `invite-only` server has no account yet. The warning contains the [setup link](installation.md#first-sign-in).
 - Only one of `OIDC_ISSUER_URL` and `OIDC_CLIENT_ID` is set, so OIDC stays disabled.
 - The Typst CLI is not on `PATH`, so server-side export and rendering are unavailable.
 
