@@ -81,7 +81,7 @@ if STRESS:
         self.new_cdp_session(page).send("Emulation.setCPUThrottlingRate", {"rate": 4})
         return page
 
-    BrowserContext.new_page = _slow_page  # type: ignore[method-assign]
+    BrowserContext.new_page = _slow_page  # type: ignore[assignment, method-assign]
 
 
 @pytest.hookimpl(hookwrapper=True)

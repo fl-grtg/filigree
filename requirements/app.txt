@@ -1,12 +1,12 @@
-fastapi==0.165.0
-uvicorn==0.54.0
+fastapi==0.169.1
+uvicorn==0.58.0
 websockets==17.4  # via uvicorn WS
 pycrdt==0.14.13
-python-multipart==0.0.34
-fastmcp==4.2.6
+python-multipart==0.0.37
+fastmcp==4.2.11
 pillow==13.0.0
 pypdf==7.4.2  # text of sources' PDFs for agents
 httpx==0.29.0
 msgpack==1.2.4
 PyJWT==2.15.1
-cryptography==50.0.2
+cryptography==51.0.1
