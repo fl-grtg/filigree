@@ -21,7 +21,7 @@ This folder holds the documentation for filigree, a self-hosted, collaborative T
 
 8. [Development](development/development.md): local setup, repository layout, tests and the frontend build.
 9. [Releases](development/releases.md): versioning, image publication and release checklist.
-10. [Demo](development/demo.md): how the demo in the README runs on Binder and follows the stable release.
+10. [Demo](development/demo.md): how the demo in the README starts, runs on Binder and follows the stable release.
 
 ## Other files in the repository
 

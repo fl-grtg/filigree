@@ -25,7 +25,7 @@
 </p>
 
 <p align="center">
-  <a href="https://mybinder.org/v2/gh/fl-grtg/filigree/demo?urlpath=typst/"><picture><source media="(prefers-color-scheme: dark)" srcset="./.github/try-demo-dark.webp" /><img src="./.github/try-demo.webp" width="153" alt="Try the demo" /></picture></a>
+  <a href="https://fl-grtg.github.io/filigree/demo/"><picture><source media="(prefers-color-scheme: dark)" srcset="./.github/try-demo-dark.webp" /><img src="./.github/try-demo.webp" width="153" alt="Try the demo" /></picture></a>
   <br />
   <sub>No account needed. Starts in about 20 seconds on <a href="https://mybinder.org">Binder</a>.</sub>
 </p>
