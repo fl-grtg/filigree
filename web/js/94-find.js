@@ -67,18 +67,11 @@ function markFind(sel = true) { // sel=false: recount only, never steal selectio
   findHits = []; findI = -1
   const q = $('fQ').value
   if (!q) { paintFind(false); return }
-  if (findRe) { // F10 regex: invalid pattern shows 'bad regex', never throws
-    try {
-      const re = new RegExp(q, findCase ? 'g' : 'gi')
-      for (const m of getT().matchAll(re)) {
-        if (m[0].length && findHits.length < 500) findHits.push({ a: m.index, b: m.index + m[0].length })
-      } // zero-length matches skipped (matchAll steps on by itself, no hang)
-    } catch (e) { paintFind(false, true); return }
-  } else {
-    const t = findCase ? getT() : getT().toLowerCase(), n = findCase ? q : q.toLowerCase()
-    let p = 0, hit
-    while ((hit = t.indexOf(n, p)) >= 0 && findHits.length < 500) { findHits.push({ a: hit, b: hit + q.length }); p = hit + q.length } // no overlap: else replace-all breaks transaction
-  }
+  let re
+  try { re = findRe ? new RegExp(q, findCase ? 'g' : 'gi') : searchPattern(q, { matchCase: findCase }) } catch (e) { paintFind(false, true); return } // F10 regex: invalid pattern shows 'bad regex', never throws
+  for (const m of getT().matchAll(re)) {
+    if (m[0].length) findHits.push({ a: m.index, b: m.index + m[0].length })
+  } // zero-length matches skipped (matchAll steps on by itself, no hang)
   if (!findHits.length) { paintFind(false); return }
   if (!sel) { paintFind(false); return } // all blue, none current: cursor stays where the user works
   findI = findHits.findIndex(h => h.a >= cm.state.selection.main.from)
@@ -91,6 +84,15 @@ function stepFind(d) {
   findI = (findI + d + findHits.length) % findHits.length
   paintFind(true)
 }
+const REPLACE_MAX = 10000 // changes of one Replace all: each costs about 30 bytes in the live sync, and the server refuses messages over 2 MB
+function allChanges(rep) { // above the limit neighbouring hits share one change, with the text between them
+  const t = getT(), size = Math.ceil(findHits.length / REPLACE_MAX), changes = []
+  for (let i = 0; i < findHits.length; i += size) {
+    const hits = findHits.slice(i, i + size)
+    changes.push({ from: hits[0].a, to: hits.at(-1).b, insert: hits.map((h, k) => (k ? t.slice(hits[k - 1].b, h.a) : '') + rep(h)).join('') })
+  }
+  return changes
+}
 function doRep(all) {
   if (!cm.state.facet(EditorView.editable)) return
   const q = $('fQ').value, r = $('fR').value
@@ -100,12 +102,12 @@ function doRep(all) {
     let one
     try { one = new RegExp('^(?:' + q + ')$', (findCase ? '' : 'i') + 's') } catch (e) { return }
     const t = getT(), rep = h => t.slice(h.a, h.b).replace(one, r)
-    if (all) cm.dispatch({ changes: findHits.map(h => ({ from: h.a, to: h.b, insert: rep(h) })) })
+    if (all) cm.dispatch({ changes: allChanges(rep) })
     else { const h = findHits[findI], ins = rep(h); cm.dispatch({ changes: { from: h.a, to: h.b, insert: ins }, selection: { anchor: h.a + ins.length } }) }
   } else {
     const h = findHits[findI]
     cm.dispatch(all
-      ? { changes: findHits.map(x => ({ from: x.a, to: x.b, insert: r })) }
+      ? { changes: allChanges(() => r) }
       : { changes: { from: h.a, to: h.b, insert: r }, selection: { anchor: h.a + r.length } })
   }
   markFind() // onEdit recounts anyway, here at once for counter
