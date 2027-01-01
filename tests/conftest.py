@@ -29,7 +29,7 @@ sqlite3.connect = _connect_without_fsync  # type: ignore[assignment]
 import backend.main as main  # noqa: E402
 from backend import auth, db, deps, pandoc, ratelimit, render, sync  # noqa: E402
 from backend.services import fonts as fonts_svc  # noqa: E402
-from scripts.shard_tests import pytest_addoption, pytest_collection_modifyitems  # noqa: E402, F401
+from scripts.shard_tests import pytest_addoption, pytest_collection_modifyitems, pytest_ignore_collect  # noqa: E402, F401
 
 # 600k PBKDF2 rounds cost ~0.3s per register/login and dominated the suite;
 # the round-count tests restore PROD_ROUNDS themselves.

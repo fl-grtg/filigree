@@ -75,7 +75,7 @@ CI never reruns failed tests. Do not add `pytest-rerunfailures`, retry loops aro
 
 ### Tests must stay fast
 
-CI splits both suites over several jobs (`--shard=i/N`) and starts with the slowest tests. `scripts/slow_tests.txt` lists what the slow ones take, so that every job gets the same amount of work. Add a test that takes twice as long as the usual one (e2e: over 5 s, backend: over 1 s); CI prints the slowest tests of every job. To set up an e2e test, prefer `register_api()` and calls to the API before the first `page.goto("/")`: every load of the page costs about a second. Under test (`window.__quick`) the app saves and refreshes the sidebar after a fifth of the usual wait.
+CI splits both suites over several jobs (`--shard=i/N`, the backend tests by file) and starts with the slowest tests. `scripts/slow_tests.txt` lists what the slow ones take, so that every job gets the same amount of work. Add a test that takes twice as long as the usual one (e2e: over 5 s, backend: over 1 s); CI prints the slowest tests of every job. To set up an e2e test, prefer `register_api()` and calls to the API before the first `page.goto("/")`: every load of the page costs about a second. Under test (`window.__quick`) the app saves and refreshes the sidebar after a fifth of the usual wait.
 
 ## Style
 
