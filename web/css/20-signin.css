@@ -62,12 +62,12 @@ html.resume #login { visibility: hidden; } /* signed in last time: no flash of t
 .tfPick:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
 .tfPick svg { color: var(--sub); }
 .tfPick.bad { color: var(--danger); }
-.pkList { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-.pkList li { display: flex; align-items: center; gap: 2px; min-height: 52px; }
-.pkList li + li { border-top: 1px solid var(--line); }
-.pkList .signInText span { white-space: normal; }
-.pkList button { display: flex; flex: none; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: var(--r-sm); background: none; box-shadow: none; color: var(--sub); }
-.pkList button:hover { background: var(--hover); color: var(--text); }
+.passkeyList { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.passkeyList li { display: flex; align-items: center; gap: 2px; min-height: 52px; }
+.passkeyList li + li { border-top: 1px solid var(--line); }
+.passkeyList .signInText span { white-space: normal; }
+.passkeyList button { display: flex; flex: none; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: var(--r-sm); background: none; box-shadow: none; color: var(--sub); }
+.passkeyList button:hover { background: var(--hover); color: var(--text); }
 .tfQr svg { display: block; width: 190px; height: 190px; margin: 0 auto; border-radius: var(--r-sm); }
 .tfCopy { display: flex; align-items: center; gap: 8px; font: 12px/1.8 var(--mono); }
 .tfCopy button { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: var(--r-sm); background: none; box-shadow: none; color: var(--sub); }
