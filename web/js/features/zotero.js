@@ -29,10 +29,12 @@ function loadZoteroStatus(force = false) {
   return zoteroStatusLoading
 }
 
+const bibLinkOf = file => file?.zotero || file?.mendeley || null // a Mendeley link has provider: 'mendeley', the rest is the same
+const bibFrom = link => link?.provider || 'zotero'
 function projectZoteroLink(projectId, path) {
   if (!projectId || !path || typeof projects === 'undefined') return null
   const p = projects.find(x => x.id === projectId)
-  return p?.files?.find(f => f.path === path)?.zotero || null
+  return bibLinkOf(p?.files?.find(f => f.path === path))
 }
 window.projectZoteroLink = projectZoteroLink
 
@@ -44,7 +46,7 @@ function zoteroLinkLabel(link) { // personal or group library at a glance, then 
 window.zoteroLinkLabel = zoteroLinkLabel
 const zoteroError = link => link?.last_error === 'local_changes' ? t('zotero.errLocalChanges') : link?.last_error || ''
 function zoteroLinkTitle(link) { // source, last sync and the error of a linked file: sidebar badge and toolbar button
-  const parts = [t('zotero.linkedBadge', { source: zoteroLinkLabel(link) })]
+  const parts = [bibText(bibFrom(link), 'zotero.linkedBadge', { source: zoteroLinkLabel(link) })]
   if (link.last_synced_at) parts.push(t('zotero.lastSync', { when: ago(link.last_synced_at) }))
   if (link.last_error) parts.push(zoteroError(link))
   return parts.join(' · ')
@@ -243,23 +245,23 @@ async function zoteroReloadTab(projectId, path, selectKey = '') { // typing sinc
   window.refreshBibAfterSync?.(selectKey)
 }
 
-async function zoteroNeedsConnect() { // not connected: offer the settings instead of an empty dialog
-  const status = await loadZoteroStatus(true)
+async function zoteroNeedsConnect(from = 'zotero') { // not connected: offer the settings instead of an empty dialog
+  const status = await (from === 'mendeley' ? loadMendeleyStatus(true) : loadZoteroStatus(true))
   if (status?.connected) return false
-  if (await ask(t('zotero.notConnectedTitle'), { noInput: true, body: el('p', 'mBody', t('zotero.notConnectedHint')), ok: t('zotero.openSettings') })) {
+  if (await ask(bibText(from, 'zotero.notConnectedTitle'), { noInput: true, body: el('p', 'mBody', bibText(from, 'zotero.notConnectedHint')), ok: bibText(from, 'zotero.openSettings') })) {
     window.openSettingsCategory?.('integrations')
   }
   return true
 }
 
-async function openZoteroImport(project, folder = '', draft = null) {
-  if (!project || await zoteroNeedsConnect()) return
+async function openZoteroImport(project, folder = '', draft = null, from = 'zotero') {
+  if (!project || await zoteroNeedsConnect(from)) return
   let libs
-  try { libs = zoteroLibsCache = (await api('GET', '/api/zotero/libraries')).libraries || [] } catch (e) { toast(e.message); return }
+  try { libs = (await api('GET', `/api/${from}/libraries`)).libraries || []; if (from === 'zotero') zoteroLibsCache = libs } catch (e) { toast(e.message); return }
   if (!libs.length) return
   const body = el('div', 'mBody'), box = el('div'); box.id = 'mExtra'; body.appendChild(box)
   const cell = (key, input) => {
-    const c = el('div'), lb = el('label', null, t(key)); lb.htmlFor = input.id = 'zt-' + key.split('.').pop()
+    const c = el('div'), lb = el('label', null, bibText(from, key)); lb.htmlFor = input.id = 'zt-' + key.split('.').pop()
     c.append(lb, input); box.appendChild(c); return input
   }
   const libSel = cell('zotero.library', el('select')), colSel = cell('zotero.collection', el('select')), fileInp = cell('zotero.targetFile', el('input'))
@@ -282,9 +284,9 @@ async function openZoteroImport(project, folder = '', draft = null) {
   const loadCols = async (lib, pick = '') => {
     const seq = ++colReqSeq
     colSel.disabled = $('mYes').disabled = true
-    colSel.replaceChildren(el('option', null, t('zotero.loadingCollections')))
+    colSel.replaceChildren(el('option', null, bibText(from, 'zotero.loadingCollections')))
     try {
-      const r = await api('GET', `/api/zotero/libraries/${encodeURIComponent(lib.type)}/${encodeURIComponent(lib.id)}/collections`)
+      const r = await api('GET', `/api/${from}/libraries/${encodeURIComponent(lib.type)}/${encodeURIComponent(lib.id)}/collections`)
       if (!dialogOpen || seq !== colReqSeq) return
       cols = zoteroBuildCollectionTree(r.collections || [])
     } catch (e) {
@@ -306,7 +308,7 @@ async function openZoteroImport(project, folder = '', draft = null) {
   libSel.onchange = () => loadCols(libs[+libSel.value])
   colSel.onchange = updateSuggestedName
   fileInp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('mYes').click() } }
-  const asked = ask(t('zotero.importTitle'), { noInput: true, body, ok: t('zotero.importBtn') })
+  const asked = ask(bibText(from, 'zotero.importTitle'), { noInput: true, body, ok: t('zotero.importBtn') })
   loadCols(libs[+libSel.value], draft?.col || '')
   setTimeout(() => libSel.focus(), 20)
   const confirmed = await asked
@@ -315,7 +317,7 @@ async function openZoteroImport(project, folder = '', draft = null) {
   const lib = libs[+libSel.value], col = cols.find(c => c.key === colSel.value)
   let target = fileInp.value.trim().replace(/^\/+/, '') || defaultPath
   if (!target.toLowerCase().endsWith('.bib')) target += '.bib'
-  const link = (version = '') => api('POST', `/api/projects/${project.id}/zotero/link`, {
+  const link = (version = '') => api('POST', `/api/projects/${project.id}/${from}/link`, {
     path: target,
     library_type: lib.type,
     library_id: lib.id,
@@ -330,12 +332,12 @@ async function openZoteroImport(project, folder = '', draft = null) {
   try {
     try { res = await link() } catch (e) {
       if (e.detail?.code !== 'file_exists') throw e
-      if (!await ask(t('zotero.overwriteConfirm', { path: target }), { noInput: true, ok: t('zotero.overwrite') })) return
+      if (!await ask(bibText(from, 'zotero.overwriteConfirm', { path: target }), { noInput: true, ok: t('zotero.overwrite') })) return
       res = await link(e.detail.version) // the server replaces only this version: a save since then asks again
     }
   } catch (e) {
     toast(e.message)
-    openZoteroImport(project, folder, { lib: `${lib.type}:${lib.id}`, col: col ? col.key : '', path: target }) // reopen with what was picked
+    openZoteroImport(project, folder, { lib: `${lib.type}:${lib.id}`, col: col ? col.key : '', path: target }, from) // reopen with what was picked
     return
   }
   revealProject(project.id)
@@ -352,7 +354,7 @@ async function openZoteroImport(project, folder = '', draft = null) {
 window.openZoteroImport = openZoteroImport
 
 async function syncZoteroFile(projectId, path, replace = false) { // replace: Zotero's state wins over edits made here
-  const key = projectId + ':' + path
+  const key = projectId + ':' + path, from = bibFrom(projectZoteroLink(projectId, path))
   if (zoteroSyncing.has(key)) return
   zoteroSyncing.add(key)
   window.syncZoteroToolbarState?.()
@@ -360,14 +362,14 @@ async function syncZoteroFile(projectId, path, replace = false) { // replace: Zo
     if (docProject === projectId && activeFile === path && tabDirty) {
       if (!await flushTab()) return
     }
-    const send = body => api('POST', `/api/projects/${projectId}/zotero/sync`, { path, ...body })
+    const send = body => api('POST', `/api/projects/${projectId}/${from}/sync`, { path, ...body })
     const confirmed = async (head, version) => await ask(head, { noInput: true, danger: true, ok: t('zotero.overwrite') }) ? send({ force: true, version }) : null
     let res
     if (replace) { // the server only replaces the version the user saw when confirming
       const readVer = () => (docProject === projectId && lastFiles.find(f => f.path === path)?.version) || projects.find(p => p.id === projectId)?.files?.find(f => f.path === path)?.version || ''
       let version = readVer()
       if (!version) { await sidebarFresh().catch(() => {}); version = readVer() }
-      res = await confirmed(t('zotero.forceConfirm', { path }), version)
+      res = await confirmed(bibText(from, 'zotero.forceConfirm', { path }), version)
     } else {
       try {
         res = await send({})
@@ -375,14 +377,14 @@ async function syncZoteroFile(projectId, path, replace = false) { // replace: Zo
         const code = e.detail?.code
         if (code !== 'local_changes' && code !== 'push_blocked') throw e
         sidebarFresh().catch(() => {}) // the badge shows the paused sync right away
-        res = await confirmed(code === 'local_changes' ? t('zotero.localChangesConfirm', { path }) : t('zotero.pushBlocked', { msg: e.message }), e.detail.version)
+        res = await confirmed(code === 'local_changes' ? bibText(from, 'zotero.localChangesConfirm', { path }) : t('zotero.pushBlocked', { msg: e.message }), e.detail.version)
       }
     }
     if (!res) return
     zoteroSyncing.delete(key)
     await sidebarFresh()
     if (res.unchanged) {
-      toast(t('zotero.upToDate'))
+      toast(bibText(from, 'zotero.upToDate'))
       return
     }
     if (docProject === projectId) {
@@ -406,12 +408,13 @@ window.syncZoteroFile = syncZoteroFile
 window.isZoteroSyncing = (projectId, path) => zoteroSyncing.has(projectId + ':' + path)
 
 async function unlinkZoteroFile(projectId, path) {
-  if (!await ask(t('zotero.unlinkConfirm', { path }), { noInput: true, ok: t('zotero.unlinkAction') })) return
+  const from = bibFrom(projectZoteroLink(projectId, path))
+  if (!await ask(bibText(from, 'zotero.unlinkConfirm', { path }), { noInput: true, ok: bibText(from, 'zotero.unlinkAction') })) return
   try {
-    await api('DELETE', `/api/projects/${projectId}/zotero/link?path=${encodeURIComponent(path)}`)
+    await api('DELETE', `/api/projects/${projectId}/${from}/link?path=${encodeURIComponent(path)}`)
     await sidebarFresh()
     window.syncZoteroToolbarState?.()
-    toast(t('zotero.unlinked'))
+    toast(bibText(from, 'zotero.unlinked'))
   } catch (e) {
     toast(e.message, null, null, 5000, 'error')
   }
@@ -421,13 +424,13 @@ window.unlinkZoteroFile = unlinkZoteroFile
 async function openZoteroSyncSettings(projectId, path) { // how one linked file syncs: only the member whose key it uses may change it
   const link = projectZoteroLink(projectId, path)
   if (!link) return
-  const mine = link.linked_by === user, body = el('div', 'mBody'), box = el('div'); box.id = 'mExtra'; body.appendChild(box)
+  const mine = link.linked_by === user, from = bibFrom(link), body = el('div', 'mBody'), box = el('div'); box.id = 'mExtra'; body.appendChild(box)
   const status = el('div', 'zoteroSyncStatus')
   status.appendChild(el('span', null, [zoteroLinkLabel(link), link.last_synced_at ? t('zotero.lastSync', { when: ago(link.last_synced_at) }) : t('zotero.neverSynced')].join(' · ')))
   if (link.last_error) {
     const row = el('div', 'zoteroErrRow')
     row.appendChild(el('span', 'zoteroErr', zoteroError(link)))
-    const fix = el('button', 'zoteroFix', t('zotero.forceSync')); fix.type = 'button'
+    const fix = el('button', 'zoteroFix', bibText(from, 'zotero.forceSync')); fix.type = 'button'
     fix.onclick = () => { $('mNo').click(); syncZoteroFile(projectId, path, true) } // closes this dialog, the replace asks on its own
     row.appendChild(fix)
     status.appendChild(row)
@@ -442,7 +445,8 @@ async function openZoteroSyncSettings(projectId, path) { // how one linked file 
   dir.lastChild.disabled = !link.can_push && dir.value !== 'both' // both ways writes with the linker's key: it needs write access
   const paintHint = () => { hint.textContent = t(dir.value === 'both' ? 'zotero.directionBothHint' : 'zotero.directionPullHint') + (link.can_push ? '' : ' ' + t('zotero.directionNoWrite')) }
   dir.onchange = paintHint; paintHint()
-  dirWrap.append(dirLb, dir, hint); box.appendChild(dirWrap)
+  if (from === 'zotero') dirWrap.append(dirLb, dir); else hint.textContent = t('zotero.directionPullHint') // Mendeley only fills the file
+  dirWrap.append(hint); box.appendChild(dirWrap)
   dir.disabled = !mine
   auto.disabled = !mine
   if (!mine) box.appendChild(el('p', 'sub', t('zotero.settingsOwnerOnly', { name: link.linked_by })))
@@ -450,7 +454,7 @@ async function openZoteroSyncSettings(projectId, path) { // how one linked file 
   const change = { ...(auto.checked !== !!link.auto_sync && { auto_sync: auto.checked }), ...(dir.value !== (link.direction || 'pull') && { direction: dir.value }) }
   if (!choice || !mine || !Object.keys(change).length) return
   try {
-    await api('PATCH', `/api/projects/${projectId}/zotero/link`, { path, ...change })
+    await api('PATCH', `/api/projects/${projectId}/${from}/link`, { path, ...change })
     await sidebarFresh()
     window.syncZoteroToolbarState?.()
     toast(t('zotero.settingsSaved'))
@@ -458,11 +462,11 @@ async function openZoteroSyncSettings(projectId, path) { // how one linked file 
 }
 window.openZoteroSyncSettings = openZoteroSyncSettings
 window.zoteroMenuItems = (projectId, path) => { // the Zotero actions of a linked file besides the sync itself (its own button)
-  const link = projectZoteroLink(projectId, path)
+  const link = projectZoteroLink(projectId, path), from = bibFrom(link)
   return link ? [
-    { label: t('zotero.forceSync'), title: t('zotero.forceSyncHint'), run: () => syncZoteroFile(projectId, path, true) },
+    { label: bibText(from, 'zotero.forceSync'), title: bibText(from, 'zotero.forceSyncHint'), run: () => syncZoteroFile(projectId, path, true) },
     { label: t('zotero.syncSettings'), title: t('zotero.syncSettingsHint'), run: () => openZoteroSyncSettings(projectId, path) },
-    { label: t('zotero.unlinkAction'), title: t('zotero.unlinkHint'), run: () => unlinkZoteroFile(projectId, path) },
+    { label: bibText(from, 'zotero.unlinkAction'), title: bibText(from, 'zotero.unlinkHint'), run: () => unlinkZoteroFile(projectId, path) },
   ] : []
 }
 
@@ -559,7 +563,7 @@ function collectLocalCiteEntries() {
 }
 
 async function addZoteroSource(item) { // the server takes Zotero's own key and looks through every .bib and .yaml of the project first
-  const res = await api('POST', `/api/projects/${docProject}/zotero/cite`, { library_type: item.library_type, library_id: item.library_id, item_key: item.item_key, bib_path: defaultCiteBibPath() })
+  const res = await api('POST', `/api/projects/${docProject}/${bibFrom(item)}/cite`, { library_type: item.library_type, library_id: item.library_id, item_key: item.item_key, bib_path: defaultCiteBibPath() })
   if (res.added) { filesDirty = true; await loadProjectFiles(true); sidebarFresh().catch(() => {}) }
   return { ...res, message: t(res.added ? 'zotero.citedAdded' : 'zotero.citedExisting', { key: res.key, path: res.bib_path }) }
 }
@@ -620,13 +624,13 @@ async function openCitePicker() {
 }
 window.openCitePicker = openCitePicker
 
-async function mountZoteroSearchPane(pane, { dlg, state, onPick }) {
+async function mountZoteroSearchPane(pane, { dlg, state, onPick, from = 'zotero' }) {
   pane.replaceChildren()
-  const st = await loadZoteroStatus(false)
+  const st = await (from === 'mendeley' ? loadMendeleyStatus() : loadZoteroStatus(false))
   if (!st?.connected) {
     const box = el('div', 'citeDisconnected')
-    box.appendChild(el('p', null, t('zotero.notConnectedHint')))
-    const go = el('button', 'btn', t('zotero.openSettings'))
+    box.appendChild(el('p', null, bibText(from, 'zotero.notConnectedHint')))
+    const go = el('button', 'btn', bibText(from, 'zotero.openSettings'))
     go.type = 'button'
     go.onclick = () => { dlg.close(); window.openSettingsCategory?.('integrations') }
     box.appendChild(go)
@@ -646,10 +650,10 @@ async function mountZoteroSearchPane(pane, { dlg, state, onPick }) {
   const inp = el('input', 'citeSearch')
   inp.type = 'search'
   inp.value = state.query
-  inp.placeholder = t('zotero.searchZoteroPh')
+  inp.placeholder = bibText(from, 'zotero.searchZoteroPh')
   inp.setAttribute('aria-label', inp.placeholder)
   const list = el('div', 'citeList')
-  pane.append(controls, inp, list)
+  pane.append(...from === 'zotero' ? [controls] : [], inp, list) // Mendeley has no search inside a group
 
   const populateLibs = libs => {
     libSel.replaceChildren()
@@ -663,8 +667,8 @@ async function mountZoteroSearchPane(pane, { dlg, state, onPick }) {
       libSel.appendChild(opt)
     }
   }
-  if (zoteroLibsCache) populateLibs(zoteroLibsCache)
-  else {
+  if (from === 'zotero' && zoteroLibsCache) populateLibs(zoteroLibsCache)
+  else if (from === 'zotero') {
     api('GET', '/api/zotero/libraries')
       .then(r => { zoteroLibsCache = r.libraries || []; populateLibs(zoteroLibsCache) })
       .catch(() => {})
@@ -677,20 +681,20 @@ async function mountZoteroSearchPane(pane, { dlg, state, onPick }) {
     state.query = q
     clearTimeout(searchTimer)
     if (!q) {
-      list.replaceChildren(el('div', 'citeEmpty', t('zotero.typeToSearch')))
+      list.replaceChildren(el('div', 'citeEmpty', bibText(from, 'zotero.typeToSearch')))
       return
     }
     const seq = ++searchSeq
-    list.replaceChildren(el('div', 'citeEmpty', t('zotero.searching')))
+    list.replaceChildren(el('div', 'citeEmpty', bibText(from, 'zotero.searching')))
     const [lt, lid] = (libSel.value || 'all:').split(':')
     const qs = new URLSearchParams({ q, library_type: lt || 'all', library_id: lid || '', limit: '25' })
     try {
-      const r = await api('GET', '/api/zotero/search?' + qs.toString())
+      const r = await api('GET', `/api/${from}/search?` + qs.toString())
       if (seq !== searchSeq) return
       const hits = r.items || []
       list.replaceChildren()
       if (!hits.length) {
-        list.appendChild(el('div', 'citeEmpty', t('zotero.noZoteroHits')))
+        list.appendChild(el('div', 'citeEmpty', bibText(from, 'zotero.noZoteroHits')))
         return
       }
       for (const item of hits) {
@@ -727,8 +731,8 @@ async function mountZoteroSearchPane(pane, { dlg, state, onPick }) {
   inp.oninput = () => { // old hits and in-flight answers belong to the previous query: Enter must not pick them
     clearTimeout(searchTimer)
     ++searchSeq
-    if (!inp.value.trim()) { state.query = ''; list.replaceChildren(el('div', 'citeEmpty', t('zotero.typeToSearch'))); return }
-    list.replaceChildren(el('div', 'citeEmpty', t('zotero.searching')))
+    if (!inp.value.trim()) { state.query = ''; list.replaceChildren(el('div', 'citeEmpty', bibText(from, 'zotero.typeToSearch'))); return }
+    list.replaceChildren(el('div', 'citeEmpty', bibText(from, 'zotero.searching')))
     searchTimer = setTimeout(runSearch, 300)
   }
   inp.onkeydown = e => {
@@ -740,27 +744,28 @@ async function mountZoteroSearchPane(pane, { dlg, state, onPick }) {
     }
   }
   if (state.query) runSearch()
-  else list.appendChild(el('div', 'citeEmpty', t('zotero.typeToSearch')))
+  else list.appendChild(el('div', 'citeEmpty', bibText(from, 'zotero.typeToSearch')))
   setTimeout(() => inp.focus(), 20)
 }
 
-async function openZoteroBibImport(bibPath) { // into the open global module
+async function openZoteroBibImport(bibPath, from = 'zotero') { // into the open global module
   if (!bibPath || !cm.state.facet(EditorView.editable)) return
   const snap = { doc: docId, project: docProject, resource: tplName, file: bibPath, epoch: openN }
   const isStillCurrent = () => docId === snap.doc && docProject === snap.project && tplName === snap.resource && openN === snap.epoch
-  if (await zoteroNeedsConnect() || !isStillCurrent()) return
+  if (await zoteroNeedsConnect(from) || !isStillCurrent()) return
   const body = el('div', 'mBody citePicker')
   const pane = el('div', 'citePane')
   body.appendChild(pane)
   let dismissed = false
   const dlg = openZoteroModal(t('zotero.importCitationTitle', { path: bibPath }), body, { wide: true, onClose: () => { dismissed = true } })
   const state = { libVal: 'all:', bibPath, query: '' }
-  const ref = item => [item.library_type, item.library_id, item.item_key].map(encodeURIComponent).join('/')
+  const ref = item => (from === 'zotero' ? [item.library_type, item.library_id, item.item_key] : [item.item_key]).map(encodeURIComponent).join('/')
   await mountZoteroSearchPane(pane, {
     dlg,
     state,
+    from,
     onPick: async item => {
-      const res = await api('GET', '/api/zotero/items/' + ref(item))
+      const res = await api('GET', `/api/${from}/items/` + ref(item))
       if (dismissed) return
       dlg.close()
       if (!isStillCurrent() || !cm.state.facet(EditorView.editable)) return

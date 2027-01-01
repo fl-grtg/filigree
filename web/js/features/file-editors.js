@@ -459,7 +459,7 @@ function paintBib() {
   const formInner = el('div', 'bibFormInner'); form.append(formInner)
   const entry = entries[bibSelected]
   if (!entry) { const empty = el('div', 'bibEmpty'); empty.append(el('p', null, t('editor.emptyEntries'))); if (editable && (tplName || !window.projectZoteroLink?.(docProject, activeFile))) { const find = el('button', 'btn', t(alone ? 'sources.addSource' : 'cite.title')); find.onclick = () => alone ? openPaperSearch() : openCiteLookup(); empty.append(find) } formInner.append(empty); return }
-  if (locked) formInner.append(el('p', 'bibLocked', t('sources.ofZotero')))
+  if (locked) formInner.append(el('p', 'bibLocked', bibText(bibFrom(window.projectZoteroLink?.(docProject, activeFile)), 'sources.ofZotero')))
   if (entry.invalid || alone && (bibAsText || bibDraft(entry))) { bibEntryText(formInner, entry, editable); return }
   const labels = bibLabels = new Map([
     ['title', t('editor.field_title')], ['author', t('editor.field_author')], ['year', t('editor.field_year')], ['date', t('editor.field_date')],
@@ -883,16 +883,17 @@ function paintFileExtras() {
     } catch (e) { fileStatus.textContent = t('editor.invalidData', { msg: e.message }); fileStatus.classList.add('invalid') }
   }, 250)
 }
-const bibTools = el('span', 'fmt fileTools'), bibSwitch = el('button'), bibNew = el('button'), bibLookup = el('button'), bibZoteroAdd = el('button'), bibSync = el('button'), bibZoteroMenu = el('button')
+const bibTools = el('span', 'fmt fileTools'), bibSwitch = el('button'), bibNew = el('button'), bibLookup = el('button'), bibZoteroAdd = el('button'), bibMendeleyAdd = el('button'), bibSync = el('button'), bibZoteroMenu = el('button')
 bibSwitch.onclick = () => { bibRaw = !bibRaw; bibModes.set(bibIdentity, bibRaw); bibSource = null; paintBib(); syncFileToolbar('bib') }
 bibNew.onclick = () => bibAddEntry?.()
 bibLookup.onclick = () => openCiteLookup()
 bibZoteroAdd.onclick = () => { if (tplName) window.openZoteroBibImport?.(tplName) }
-bibZoteroAdd.hidden = true
+bibMendeleyAdd.onclick = () => { if (tplName) window.openZoteroBibImport?.(tplName, 'mendeley') }
+bibZoteroAdd.hidden = bibMendeleyAdd.hidden = true
 bibSync.onclick = () => { if (docProject && activeFile) window.syncZoteroFile?.(docProject, activeFile) }
 bibZoteroMenu.onclick = e => { e.stopPropagation(); if (docProject && activeFile) window.showMenuAt(bibZoteroMenu, window.zoteroMenuItems?.(docProject, activeFile) || [], 'left') }
 bibSync.hidden = bibZoteroMenu.hidden = true
-bibTools.append(bibSwitch, bibNew, bibLookup, bibZoteroAdd, bibSync, bibZoteroMenu); $('tools').insertBefore(bibTools, $('reviewGroup'))
+bibTools.append(bibSwitch, bibNew, bibLookup, bibZoteroAdd, bibMendeleyAdd, bibSync, bibZoteroMenu); $('tools').insertBefore(bibTools, $('reviewGroup'))
 const gridTools = el('span', 'fmt fileTools gridTools'), gridSwitch = el('button'), gridClear = el('button')
 gridSwitch.onclick = () => { csvRaw = !csvRaw; csvSource = null; paintCsv(); if (!csvRaw) { csvWindow = ''; csvRender() } syncFileToolbar((tplName || tabName(activeFile)).split('.').pop()) }
 gridClear.onmousedown = e => e.preventDefault()
@@ -903,6 +904,7 @@ const zoteroIcon = d => { // the plain glyph with a small red Z laid over its co
   const id = 'zoteroCut' + ++zoteroCutN, z = 'M11,11h4l-4,4h4'
   return `<mask id="${id}"><rect width="16" height="16" fill="#fff"/><path d="${z}" stroke="#000" stroke-width="3.5"/></mask><g mask="url(#${id})">${d}</g><path class="zoteroMark" d="${z}"/>`
 }
+const mendeleyIcon = d => zoteroIcon(d).replaceAll('M11,11h4l-4,4h4', 'M10.500,15v-4l2.250,2.500l2.250,-2.500v4').replace('"zoteroMark"', '"mendeleyMark"')
 const TOOL_ICONS = {
   source: '<path d="M5 4L1 8l4 4M11 4l4 4-4 4M9 2L7 14"/>',
   cells: '<rect x="2" y="2" width="12" height="12" rx="1"/><path d="M2 6h12M2 10h12M6 2v12M10 2v12"/>',
@@ -912,7 +914,10 @@ const TOOL_ICONS = {
   clear: '<path d="M6 3l7 7-3 3H6L2 9zM6 13h8"/>',
   get zotero() { return zoteroIcon('<path d="M8 3v10M3 8h10"/>') },
   get sync() { return zoteroIcon('<path class="zoteroSpin" d="M13 8a5 5 0 0 1-8.5 3.5M3 8a5 5 0 0 1 8.5-3.5M12 2.5v3h-3M4 13.5v-3h3"/>') },
-  get zoteroMenu() { return zoteroIcon('<path d="M2.5 4h11M2.5 8h11M2.5 12h6"/>') }
+  get zoteroMenu() { return zoteroIcon('<path d="M2.5 4h11M2.5 8h11M2.5 12h6"/>') },
+  get mendeley() { return mendeleyIcon('<path d="M8 3v10M3 8h10"/>') },
+  get mendeleySync() { return mendeleyIcon('<path class="zoteroSpin" d="M13 8a5 5 0 0 1-8.5 3.5M3 8a5 5 0 0 1 8.5-3.5M12 2.5v3h-3M4 13.5v-3h3"/>') },
+  get mendeleyMenu() { return mendeleyIcon('<path d="M2.5 4h11M2.5 8h11M2.5 12h6"/>') }
 }
 function toolIcon(button, key, icon) {
   if (button.dataset.icon !== icon) { button.innerHTML = svgI(TOOL_ICONS[icon]); button.dataset.icon = icon }
@@ -945,15 +950,18 @@ function syncFileToolbar(ext) {
     toolIcon(bibZoteroAdd, 'zotero.importCitation', 'zotero')
     bibZoteroAdd.disabled = !editable
   }
+  bibMendeleyAdd.hidden = bibZoteroAdd.hidden || !mendeleyOn
+  if (!bibMendeleyAdd.hidden) { toolIcon(bibMendeleyAdd, 'mendeley.importCitation', 'mendeley'); bibMendeleyAdd.disabled = !editable }
   toolIcon(bibLookup, 'cite.title', 'lookup'); bibLookup.disabled = !editable; bibLookup.hidden = alone || !tplName && !!window.projectZoteroLink?.(docProject, activeFile)
   bibSync.hidden = bibZoteroMenu.hidden = !zlink
   if (zlink) {
     const busy = !!window.isZoteroSyncing?.(docProject, activeFile)
-    if (bibSync.dataset.icon !== 'sync') { bibSync.innerHTML = svgI(TOOL_ICONS.sync); bibSync.dataset.icon = 'sync' }
-    const label = busy ? t('zotero.syncing') : t('zotero.syncNow') + ' · ' + (window.zoteroLinkTitle?.(zlink) || '')
+    const from = bibFrom(zlink), icon = from === 'mendeley' ? 'mendeleySync' : 'sync'
+    if (bibSync.dataset.icon !== icon) { bibSync.innerHTML = svgI(TOOL_ICONS[icon]); bibSync.dataset.icon = icon }
+    const label = busy ? bibText(from, 'zotero.syncing') : t('zotero.syncNow') + ' · ' + (window.zoteroLinkTitle?.(zlink) || '')
     bibSync.title = label; bibSync.setAttribute('aria-label', label)
     bibSync.disabled = !editable || busy
-    toolIcon(bibZoteroMenu, 'zotero.toolbarMenu', 'zoteroMenu'); bibZoteroMenu.setAttribute('aria-haspopup', 'menu'); bibZoteroMenu.disabled = !editable
+    toolIcon(bibZoteroMenu, from === 'mendeley' ? 'mendeley.toolbarMenu' : 'zotero.toolbarMenu', from + 'Menu'); bibZoteroMenu.setAttribute('aria-haspopup', 'menu'); bibZoteroMenu.disabled = !editable
     bibSync.classList.toggle('spinning', busy)
     bibSync.classList.toggle('warn', !busy && !!zlink.last_error)
   } else {

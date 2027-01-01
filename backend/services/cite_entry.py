@@ -224,7 +224,7 @@ def _build(kind: str, title: str, creators: list[dict[str, Any]], fields: dict[s
             values[role] = names + (" and others" if role in cut else "")
     for name, value in fields.items():
         if value:
-            values[name] = re.sub(r"[\s{}\\]", "", value) if name == "doi" else escape(value)
+            values[name] = re.sub(r"[\s{}\\]", "", value) if name in ("doi", "url") else escape(value)
     biblatex = f"@{kind}{{{key},\n" + "".join(f"  {name} = {{{value}}},\n" for name, value in values.items()) + "}"
     zotero_bib.parse(biblatex, strict=True)  # a mistake in here must not reach a project file
     return {"key": key, "type": kind, "biblatex": biblatex, "title": title, "year": year, "creators": creators,
@@ -377,6 +377,42 @@ def from_open_library(book: dict[str, Any], isbn: str) -> dict[str, Any]:
     fields = {"date": year.group(0) if year else "", "publisher": clean(publishers[0].get("name")) if publishers else "",
               "location": clean(places[0].get("name")) if places else "", "isbn": isbn}
     return _build("book", _with_subtitle(clean(book.get("title")), clean(book.get("subtitle"))), [c for c in creators if c], fields)
+
+
+_MENDELEY_TYPES = {
+    "journal": "article", "magazine_article": "article", "newspaper_article": "article", "book": "book", "book_section": "incollection",
+    "encyclopedia_article": "incollection", "conference_proceedings": "inproceedings", "working_paper": "report", "report": "report",
+    "thesis": "thesis", "web_page": "online", "patent": "patent", "computer_program": "software"}
+
+
+def from_mendeley(doc: dict[str, Any]) -> dict[str, Any]:
+    """Entry of a Mendeley document (view=bib). Abstract, keywords and notes stay there."""
+    kind = _MENDELEY_TYPES.get(str(doc.get("type")), "misc")
+    people = [c for role, name in (("author", "authors"), ("editor", "editors"), ("translator", "translators"))
+              for p in _dicts(doc.get(name), MAX_CREATORS + 1) if (c := _creator(role, p.get("last_name") or "", p.get("first_name") or "", literal=not p.get("first_name")))]
+    held = doc.get("identifiers")
+    ids: dict[str, Any] = held if isinstance(held, dict) else {}
+    source, publisher, institution = clean(doc.get("source")), clean(doc.get("publisher")), clean(doc.get("institution"))
+    number = clean(doc.get("issue")) or (clean(doc.get("revision")) if kind in ("report", "patent") else "")
+    fields = {"date": _date({"date-parts": [[doc.get("year"), doc.get("month"), doc.get("day")]]}), "shorttitle": clean(doc.get("short_title")),
+              {"article": "journaltitle", "incollection": "booktitle", "inproceedings": "booktitle", "online": "organization"}.get(kind, "howpublished"): source,
+              "series": clean(doc.get("series")), "volume": clean(doc.get("volume")), "number": number, "pages": _pages(clean(doc.get("pages"))),
+              "chapter": clean(doc.get("chapter")), "edition": clean(doc.get("edition"))}
+    if kind in ("thesis", "report"):
+        fields["type"], fields["institution"] = clean(doc.get("genre")), institution or publisher
+    else:
+        fields["publisher"] = publisher or institution
+    fields["location"], fields["language"] = clean(doc.get("city")), clean(doc.get("language"))
+    fields["isbn" if kind != "article" else "issn"] = clean(ids.get("isbn" if kind != "article" else "issn"))
+    fields["doi"] = _doi_text(ids.get("doi"))
+    if arxiv := re.sub(r"^arxiv:\s*", "", clean(ids.get("arxiv")), flags=re.IGNORECASE):
+        fields["eprint"], fields["eprinttype"] = arxiv, "arxiv"
+    links = doc.get("websites")
+    # Raw: clean() would read "_" or "%" of an address as markup.
+    url = next((u.strip()[:2000] for u in links[:MAX_ROWS] if isinstance(u, str) and re.match(r"https?://[!-~]+$", u.strip())), "") if isinstance(links, list) else ""
+    if url:
+        fields["url"], fields["urldate"] = url, _date(doc.get("accessed"))
+    return _build(kind, clean(doc.get("title")), people, fields)
 
 
 _OPENALEX_TYPES = {"article": "journal-article", "review": "journal-article", "letter": "journal-article", "preprint": "posted-content", "book-chapter": "book-chapter",

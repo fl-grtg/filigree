@@ -3,7 +3,7 @@ document.body.appendChild($('setPop'))
 $('userMain').onclick = e => {
   e.stopPropagation()
   if (showPop('setPop')) {
-    apiKeys = null; sessList = null; gitTokenForget = false; gitHostDraft = null; window.zoteroResetSettings?.()
+    apiKeys = null; sessList = null; gitTokenForget = false; gitHostDraft = null; window.zoteroResetSettings?.(); window.mendeleyResetSettings?.()
     $('setPop').classList.remove('setDetail')
     renderSettings()
   }
@@ -22,7 +22,7 @@ const SETTINGS_IN = { // settings the command search finds by their own name
   account: ['settings.changeAvatar', 'settings.changeName', 'settings.changePassword'],
   appearance: ['settings.language', 'settings.theme', 'settings.palette', 'settings.uiSize'],
   editor: ['settings.lineWrap', 'editor.spell', 'settings.editorFontSize', 'settings.tabWidth', 'settings.previewZoom'],
-  integrations: ['settings.gitGroup', 'zotero.title'], api: ['settings.keys'], storage: ['settings.backup'],
+  integrations: ['settings.gitGroup', 'zotero.title', 'mendeley.title'], api: ['settings.keys'], storage: ['settings.backup'],
 }
 const settingsIcons = {
   account: '<circle cx="8" cy="5.2" r="2.9"/><path d="M2.5 14c.5-3 2.6-4.6 5.5-4.6s5 1.6 5.5 4.6"/>',
@@ -515,7 +515,7 @@ function closeSettingsMenu() {
   if (settingsMenuOpen()) window.closeMenu(false)
 }
 let settingsMenuWait = null
-window.__setIdle = () => !sessLoading && !apiKeysLoading && !zoteroStatusLoading // test hook: every answer the dialog redraws itself for has arrived
+window.__setIdle = () => !sessLoading && !apiKeysLoading && !zoteroStatusLoading && !mendeleyStatusLoading // test hook: every answer the dialog redraws itself for has arrived
 function renderLoadedSettings() { // data arrived in the background: never close the menu the user just opened
   if ($('setPop').querySelector('input[type="range"]:active')) { // nor replace the slider under the pointer: the drag would be lost
     for (const end of ['pointerup', 'pointercancel']) addEventListener(end, () => setTimeout(renderLoadedSettings), { once: true })
@@ -775,6 +775,7 @@ function renderSettings() {
   put('integrations', integrationGroup(t('settings.gitGroup'), gitHelp, t('settings.gitDescription'), gr))
   paintGitEmail()
   put('integrations', typeof zoteroSettingsView === 'function' ? zoteroSettingsView(fieldValues.get('zoteroApiKey')) : el('div'))
+  if (mendeleyOn) put('integrations', mendeleySettingsView())
   const activateSettingsCategory = id => {
     if (settingsCategory !== id) {
       content.scrollTop = 0 // a new category starts at its own top, not the previous scroll position

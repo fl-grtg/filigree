@@ -89,6 +89,16 @@ async def plan(project_id: str, q: str, target: str, title: str = "", wanted: st
     """wanted: the key of an entry made from the title; refused when it is taken, as the user chose it."""
     found, known = await _find(q, title)
     used = set() if known else await asyncio.to_thread(sources.keys, project_id)
+    return _picker(found, known, target, used, wanted)
+
+
+async def add(project_id: str, user: str, found: dict[str, Any], path: str) -> dict[str, Any]:
+    """An entry from the reference manager of a member."""
+    target = bib_append.bib_path(path)
+    return await bib_append.add_entry(project_id, user, target, _picker(found, True, target))
+
+
+def _picker(found: dict[str, Any], known: bool, target: str, used: set[str] | frozenset[str] = frozenset(), wanted: str = "") -> bib_append.Pick:
     parsed = zotero_bib.parse(found["biblatex"])[0]
 
     def pick(files: dict[str, bytes]) -> tuple[str, str, str | None]:

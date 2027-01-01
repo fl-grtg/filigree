@@ -152,7 +152,7 @@ test('silent cross-project transfers keep folder paths, same-project root drops 
 })
 
 test('copy and move menu entries follow role and change-session limits', () => {
-  const c = projectCtx({ window: {} })
+  const c = projectCtx({ window: {}, bibLinkOf: () => null })
   const actions = [
     { dataset: { menuKey: 'rename', menuLabel: 'rename' }, title: 'rename', disabled: false },
     { dataset: { menuKey: 'trash', menuLabel: 'trash' }, title: 'trash', disabled: false },

@@ -125,9 +125,8 @@ def _loopback(url: str) -> bool:
         return False
 
 
-def redirect_uri(req: Request, cfg: config.Config) -> str:
-    if cfg.OIDC_REDIRECT_URI:
-        return _validate_endpoint_url(cfg.OIDC_REDIRECT_URI, allow_http=True, name="redirect_uri")
+def origin(req: Request) -> str:
+    """Scheme and host the browser sees, for callback URLs."""
     proto = (req.url.scheme or "http").lower()
     if proto not in ("http", "https"):
         raise OidcError("failed", "Invalid request scheme")
@@ -143,7 +142,13 @@ def redirect_uri(req: Request, cfg: config.Config) -> str:
         host = req.url.netloc
     if not _valid_host(host):
         raise OidcError("failed", "Invalid host header")
-    return f"{proto}://{host}/api/oidc/callback"
+    return f"{proto}://{host}"
+
+
+def redirect_uri(req: Request, cfg: config.Config) -> str:
+    if cfg.OIDC_REDIRECT_URI:
+        return _validate_endpoint_url(cfg.OIDC_REDIRECT_URI, allow_http=True, name="redirect_uri")
+    return origin(req) + "/api/oidc/callback"
 
 
 def _sign_state(payload: dict[str, Any]) -> str:

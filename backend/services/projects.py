@@ -156,12 +156,16 @@ def payload(con, project_id: str, user: str) -> dict:
         "SELECT username, access FROM zotero_accounts WHERE username IN (SELECT linked_by FROM zotero_links WHERE project_id=?)", (project_id,))}
     links = {r["path"]: {**{k: r[k] for k in cols}, "can_push": zotero_client.can_write(access.get(r["linked_by"]), r["library_type"], r["library_id"])}
              for r in con.execute(f"SELECT path,library_id,{','.join(cols)} FROM zotero_links WHERE project_id=?", (project_id,))}
+    mendeley = {r["path"]: {"provider": "mendeley", "direction": "pull", **{k: r[k] for k in cols if k != "direction"}}
+                for r in con.execute("SELECT * FROM mendeley_links WHERE project_id=?", (project_id,))}
     files = []
     for f in project_files.listing(con, project_id):
         if allowed is None or f["path"] in allowed:
             entry = {k: f[k] for k in ("path", "size", "version")}
             if f["path"] in links:
                 entry["zotero"] = links[f["path"]]
+            elif f["path"] in mendeley:
+                entry["mendeley"] = mendeley[f["path"]]
             files.append(entry)
     folders = [x[0] for x in con.execute("SELECT path FROM project_folders WHERE project_id=? ORDER BY path", (project_id,))] if r != "guest" else []
     shared = r != "owner" or bool(con.execute(

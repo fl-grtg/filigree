@@ -9,7 +9,7 @@ from collections.abc import Callable
 from fastapi import HTTPException
 
 from backend import db, sync
-from backend.services import project_files, projects, quota, zotero_bib
+from backend.services import bib_links, project_files, projects, quota, zotero_bib
 from backend.services.docfiles import check_depth
 
 BIB_SUFFIX = (".bib", ".yaml", ".yml")
@@ -60,8 +60,7 @@ def _state(con: sqlite3.Connection, project_id: str) -> dict[str, tuple]:
 
 
 def _refuse_linked(con: sqlite3.Connection, project_id: str, target: str) -> None:
-    if con.execute("SELECT 1 FROM zotero_links WHERE project_id=? AND path=?", (project_id, target)).fetchone():
-        raise HTTPException(409, "This .bib mirrors a Zotero library: add the item there, or cite into another .bib")
+    bib_links.refuse(con, project_id, target, "Add the item there, or cite into another .bib")
 
 
 def _unchanged(before: dict[str, tuple], now: dict[str, tuple], key: str, typing: bool) -> bool:

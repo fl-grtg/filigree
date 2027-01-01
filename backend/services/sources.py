@@ -21,7 +21,7 @@ from typing import Any
 from fastapi import HTTPException
 
 from backend import config, db, deps, sync
-from backend.services import cite_lookup, project_files, projects, quota, source_fetch, trash, zotero_bib
+from backend.services import bib_links, cite_lookup, project_files, projects, quota, source_fetch, trash, zotero_bib
 from backend.services.docfiles import store
 from backend.services.sidebar import notify_sidebar
 
@@ -257,7 +257,7 @@ def rekeyed(texts: dict[str, str], docs: dict[str, str], linked: set[str], path:
     if len(twins) > len(set(twins)) or any(e["key"] == key and p != path and not cite_project.same_work(e, own) and e["fields"] != own["fields"] for p, e in entries):
         raise HTTPException(409, {"code": "key_twice", "message": f"Two works use the key {key}"})
     if linked & set(twins):
-        raise HTTPException(409, "This file follows a Zotero library. Change the key there.")
+        raise HTTPException(409, "This key is in a file that follows a Zotero or Mendeley library. Change it there.")
     files = {p: _cites(t, key, new) if not p.lower().endswith(".bib") else zotero_bib.set_key(t, key, new) if p in twins else t for p, t in texts.items()}
     named = {i: _cites(t, key, new) for i, t in docs.items()}
     return {p: t for p, t in files.items() if t != texts[p]}, {i: t for i, t in named.items() if t != docs[i]}, set(twins)
@@ -275,7 +275,7 @@ async def rekey(project_id: str, user: str, path: str, key: str, new: str) -> di
             _require_bib(con, project_id, path)
             texts = project_files.texts(con, project_id, (".typ", ".bib"))
             docs = {d["id"]: project_files.doc_text(d["id"], d["content"] or "") for d in con.execute("SELECT id,content FROM docs WHERE project_id=? AND trashed=0", (project_id,))}
-            linked = {r[0] for r in con.execute("SELECT path FROM zotero_links WHERE project_id=?", (project_id,))}
+            linked = bib_links.paths(con, project_id)
         finally:
             con.close()
         changed, named, twins = rekeyed(texts, docs, linked, path, key, new)
@@ -402,9 +402,7 @@ def _require_bib(con: sqlite3.Connection, project_id: str, path: str, *, mirror:
     """mirror: also one that writes its changes back to Zotero."""
     if not path.lower().endswith(".bib") or not con.execute("SELECT 1 FROM project_files WHERE project_id=? AND path=?", (project_id, path)).fetchone():
         raise HTTPException(404, f"{path} is not in the project")
-    link = con.execute("SELECT direction FROM zotero_links WHERE project_id=? AND path=?", (project_id, path)).fetchone()
-    if link and not (mirror and link["direction"] == "both"):
-        raise HTTPException(409, "This file follows a Zotero library. Change the entry there.")
+    bib_links.refuse(con, project_id, path, "Change the entry there.", mirror=mirror)
 
 
 def _trash_changed(project_id: str, user: str) -> None:

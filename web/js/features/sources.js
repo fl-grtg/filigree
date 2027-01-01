@@ -204,7 +204,7 @@ function srcRow(item) { // a click opens the PDF, or else the entry, and unfolds
   }
   top.append(el('b', null, item.name))
   if (link) {
-    const mark = el('span', 'srcZ' + (link.last_error ? ' bad' : ''), 'Z')
+    const mark = el('span', 'srcZ' + (link.last_error ? ' bad' : ''), bibFrom(link) === 'mendeley' ? 'M' : 'Z')
     mark.title = window.zoteroLinkTitle(link); top.append(mark)
   }
   if (item.state) {
@@ -291,7 +291,7 @@ function srcMenuItems(entry, pdf, row = null) { // one menu for the row (row), t
     const from = all[0], near = srcMayAdd() ? srcBibs().filter(p => !all.some(e => e.path === p)) : [], away = window.changeSession ? [] : projects.filter(p => p.id !== docProject && projectEditable(p))
     const goals = run => { // the other .bib files here, then the other projects; one with several .bib files asks which
       const list = [...near.map(to => ({ label: to, run: () => run({ to }) })), ...near.length && away.length ? [{ sep: true }] : [], ...away.map(p => {
-        const bibs = (p.files || []).filter(f => /\.bib$/i.test(f.path) && !f.zotero).map(f => f.path), go = to => run({ to_project: p.id, to }, p.title)
+        const bibs = (p.files || []).filter(f => /\.bib$/i.test(f.path) && !bibLinkOf(f)).map(f => f.path), go = to => run({ to_project: p.id, to }, p.title)
         return bibs.length > 1 ? { label: p.title, submenu: [{ scroll: bibs.map(to => ({ label: to, run: () => go(to) })) }] } : { label: p.title, run: () => go('') }
       })]
       return list.length ? [{ scroll: list }] : []
@@ -466,6 +466,7 @@ function openPaperSearch(q = '') {
   const current = () => { if (docProject === project) return true; dlg.close(); return false }
   const pane = mountPaperFind(body, { state, entries: () => srcProjectEntries(), canAdd: srcMayAdd, upload: srcMayAttach() ? files => { if (files) { dlg.close(); dropSourceFiles(files) } else pickSourcePdf(null, dlg.close) } : null,
     connect: srcMayAdd() ? () => { dlg.close(); window.openZoteroImport?.(projects.find(p => p.id === project)) } : null,
+    connectMendeley: srcMayAdd() && mendeleyOn ? () => { dlg.close(); window.openZoteroImport?.(projects.find(p => p.id === project), '', null, 'mendeley') } : null,
     paste: async text => { if (current()) { await pasteSources(text); dlg.close() } },
     zotero: async item => { if (!current()) return; const res = await addZoteroSource(item); showNewSources([res.key]); toast(res.message, null, null, 3500); await loadSources() },
     own: async (title, key) => { if (!current()) return; await writeOwnSource(title, key); dlg.close(); bibPanel.querySelector('.bibPiece[data-field="author"]')?.focus() },
