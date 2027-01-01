@@ -35,7 +35,8 @@ let data = null, view = 'all', query = '', sort = { by: 'name', down: false }, p
 async function api(method, path, body) {
   const r = await fetch(path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body) })
   if (r.ok) return r.json()
-  const known = { 401: 'admin.signedOutT', 404: 'admin.gone', 409: 'admin.lastAdmin', 429: 'admin.busy' }[r.status]
+  const locked = r.status === 409 && String((await r.json().catch(() => ({}))).detail).startsWith('Unblock')
+  const known = { 401: 'admin.signedOutT', 404: 'admin.gone', 409: locked ? 'admin.unblockFirst' : 'admin.lastAdmin', 429: 'admin.busy' }[r.status]
   throw Object.assign(new Error(t(known || 'admin.failed')), { status: r.status })
 }
 const big = text => text.split(/(∞)/).map(x => x === '∞' ? h('span', { className: 'inf' }, x) : x)
@@ -66,9 +67,9 @@ function face(name, picture) {
   return n
 }
 const userOf = name => data.users.find(u => u.name === name)
-const tags = u => {
+const tags = (u, since) => {
   const role = [u.name === data.me && t('admin.you'), u.admin && t('admin.admin')].filter(Boolean).join(', ')
-  return [role && h('small', {}, role), u.blocked && h('small', { className: 'bad' }, t('admin.blocked'))]
+  return [role && h('small', {}, role), u.blocked && h('small', { className: 'bad' }, since ? `${t('admin.blockedSince')} ${day(u.blocked)}` : t('admin.blocked'))]
 }
 const method = u => t(u.password && u.sso ? 'admin.pwSso' : u.sso ? 'admin.sso' : 'admin.pw')
 const button = (text, onclick, className = 'btn') => h('button', { type: 'button', className, onclick }, text)
@@ -114,7 +115,7 @@ function choice(options, change) { // the dropdown of the editor's settings. A <
   return b
 }
 
-// --- one account: the panel beside the list ---
+// --- one account: the panel over the edge of the list ---
 const act = (name, path, body = {}) => api('POST', `/api/admin/users/${encodeURIComponent(name)}/${path}`, body)
 async function finish(text) { $('ask').close(); await load().catch(e => { text += ' ' + e.message }); say(text) }
 const LINKS = {
@@ -166,38 +167,34 @@ const LINKS = {
       run: async () => { await act(name, 'delete', { confirm: name }); picked = ''; await finish(t('admin.delOk', { name })) } })
   },
 }
-function action(u, key, pic, title, bad) {
-  return h('button', { type: 'button', className: 'mgItem act' + (bad ? ' danger' : ''), id: 'act-' + key, onclick: async e => {
+function action(u, key, pic, title, { bad, off } = {}) {
+  return h('button', { type: 'button', disabled: !!off, className: 'mgItem act' + (bad ? ' danger' : ''), id: 'act-' + key, onclick: async e => {
     const b = e.currentTarget
     b.disabled = true
     try { await LINKS[key](u.name) } catch (x) { say(x.message) } finally { b.disabled = false }
   } }, icon(pic), title)
 }
 function info(u) {
-  const me = u.name === data.me, access = [], account = []
-  if (!me && !u.blocked) {
-    if (u.password && data.password_login) access.push(action(u, 'reset', 'key', t('admin.reset')))
-    access.push(action(u, 'out', 'out', t('admin.out')))
-    account.push(action(u, 'block', 'block', t('admin.block')))
-  }
-  if (!me && u.two_factor) access.push(action(u, 'tf', 'shieldOff', t('admin.tfReset')))
-  if (u.blocked) access.push(action(u, 'unblock', 'open', t('admin.unblock')))
-  if (u.admin) access.push(action(u, 'drop', 'shieldOff', t('admin.drop')))
-  else if (!u.blocked) access.push(action(u, 'make', 'shield', t('admin.make')))
-  if (!me) account.push(action(u, 'del', 'trash', t('admin.del'), true))
+  const me = u.name === data.me
+  const acts = [ // the same lines for everybody, so that nothing moves from one account to the next. The server says when one has to be unblocked first
+    action(u, 'reset', 'key', t('admin.reset'), { off: me || !u.password || !data.password_login }),
+    action(u, 'out', 'out', t('admin.out'), { off: me }),
+    action(u, 'tf', 'shieldOff', t('admin.tfReset'), { off: me || !u.two_factor }),
+    action(u, 'limit', 'disk', t('admin.limit')),
+    u.admin ? action(u, 'drop', 'shieldOff', t('admin.drop')) : action(u, 'make', 'shield', t('admin.make')),
+    u.blocked ? action(u, 'unblock', 'open', t('admin.unblock')) : action(u, 'block', 'block', t('admin.block'), { off: me }),
+    action(u, 'del', 'trash', t('admin.del'), { bad: true, off: me }),
+  ]
   const fact = (name, value, bad) => [h('dt', {}, name), h('dd', { className: bad ? 'bad' : '' }, big(String(value)))]
   return h('aside', { className: 'mgInfo', 'aria-label': u.name },
     h('div', { className: 'bar' }, h('button', { type: 'button', className: 'ibtn', title: t('common.close'), 'aria-label': t('common.close'), onclick: () => pick('') }, icon('close'))),
-    h('div', { className: 'id' + (u.blocked ? ' off' : '') }, face(u.name, u.avatar), h('h2', {}, u.name), h('div', {}, tags(u))),
-    h('h3', {}, t('admin.use')),
-    h('dl', {}, fact(t('admin.seen'), ago(u.seen)), fact(t('admin.since'), u.created ? day(u.created) : t('admin.unknown')), u.blocked && fact(t('admin.blockedSince'), day(u.blocked)),
+    h('div', { className: 'id' + (u.blocked ? ' off' : '') }, face(u.name, u.avatar), h('h2', {}, u.name), h('div', {}, tags(u, true))),
+    h('dl', {}, fact(t('admin.seen'), ago(u.seen)), fact(t('admin.since'), u.created ? day(u.created) : t('admin.unknown')),
       fact(t('admin.projects'), u.shared ? `${u.projects} (${t('admin.shared', { n: u.shared })})` : u.projects),
-      fact(t('admin.storage'), t('admin.of', { a: size(u.storage), b: size(u.limit) }), u.storage >= u.limit * .9)),
-    h('div', { className: 'acts' }, action(u, 'limit', 'disk', t('admin.limit'))),
-    h('h3', {}, t('admin.access')),
-    h('dl', {}, fact(t('admin.signIn'), method(u)), fact(t('admin.devices'), u.sessions), fact(t('admin.keys'), u.keys)),
-    access.length > 0 && h('div', { className: 'acts' }, access),
-    me ? h('p', { className: 'hint' }, t('admin.self')) : [h('h3', {}, t('admin.account')), h('div', { className: 'acts' }, account)])
+      fact(t('admin.storage'), t('admin.of', { a: size(u.storage), b: size(u.limit) }), u.storage >= u.limit * .9),
+      fact(t('admin.signIn'), method(u)), fact(t('admin.devices'), u.sessions), fact(t('admin.keys'), u.keys)),
+    h('div', { className: 'acts' }, acts),
+    me && h('p', { className: 'hint' }, t('admin.self')))
 }
 function pick(name) {
   const was = picked
@@ -209,24 +206,27 @@ function pick(name) {
 // --- lists ---
 const SORT = {
   name: (a, b) => a.name.localeCompare(b.name, langCur, { sensitivity: 'base' }),
-  signIn: (a, b) => method(a).localeCompare(method(b), langCur),
   seen: (a, b) => (b.seen || '').localeCompare(a.seen || ''), // first click: who was here last
-  projects: (a, b) => b.projects - a.projects, storage: (a, b) => b.storage - a.storage,
+  storage: (a, b) => b.storage - a.storage,
 }
 const FILTER = { all: () => true, admins: u => u.admin, blocked: u => u.blocked }
 const none = (pic, text, more) => h('div', { className: 'mgNone' }, icon(pic), text, more)
 function userTable() {
   const rows = data.users.filter(u => FILTER[view](u) && u.name.toLowerCase().includes(query.trim().toLowerCase())).sort((a, b) => (sort.down ? -1 : 1) * SORT[sort.by](a, b) || SORT.name(a, b))
   if (!rows.length) return none('search', t(query ? 'admin.noHits' : 'admin.noBlocked'))
-  const className = { signIn: 'hide1', projects: 'num hide1', storage: 'num hide2' } // the columns that give way on a narrow page
-  const up = by => (by === 'name' || by === 'signIn') !== sort.down // the others start with the newest or largest
+  const className = { storage: 'num hide2' } // the column that gives way on a narrow page
+  const up = by => (by === 'name') !== sort.down // the others start with the newest or largest
   const head = (by, text) => h('th', { scope: 'col', className: className[by] || '', 'aria-sort': sort.by === by ? (up(by) ? 'ascending' : 'descending') : null },
     h('button', { type: 'button', id: 'sort-' + by, onclick: () => { sort = { by, down: sort.by === by && !sort.down }; paint() } }, text, icon('up')))
-  return h('table', { className: 'mgTable' },
-    h('thead', {}, h('tr', {}, head('name', t('admin.name')), head('signIn', t('admin.signIn')), head('seen', t('admin.seen')), head('projects', t('admin.projects')), head('storage', t('admin.storage')))),
+  const box = h('div', { className: 'mgScroll' }, h('table', { className: 'mgTable' },
+    h('thead', {}, h('tr', {}, head('name', t('admin.name')), head('seen', t('admin.seen')), head('storage', t('admin.storage')))),
     h('tbody', {}, rows.map(u => h('tr', { className: (u.name === picked ? 'on' : '') + (u.blocked ? ' off' : ''), onclick: () => pick(u.name) },
       h('td', {}, h('div', { className: 'who' }, face(u.name, u.avatar), h('button', { type: 'button', 'data-user': u.name, 'aria-pressed': String(u.name === picked) }, u.name), tags(u))),
-      h('td', { className: 'hide1' }, method(u)), h('td', {}, ago(u.seen)), h('td', { className: 'num hide1' }, String(u.projects)), h('td', { className: 'num hide2' }, size(u.storage))))))
+      h('td', {}, ago(u.seen)), h('td', { className: 'num hide2' }, size(u.storage)))))))
+  const fade = () => box.classList.toggle('more', box.scrollHeight - box.clientHeight - box.scrollTop > 1)
+  box.onscroll = fade
+  new ResizeObserver(fade).observe(box)
+  return box
 }
 const inviteState = i => i.used_at ? 'used' : new Date(i.expires_at) < new Date() ? 'old' : 'open'
 function newInvite() {
@@ -290,33 +290,42 @@ function readPlace() { // the address names the list and the account: it can be 
   query = ''
 }
 addEventListener('popstate', () => { if (data) { readPlace(); history.replaceState(null, '', place()); paint() } })
-const setView = v => { view = v; picked = ''; query = ''; paint(); document.querySelector('.mgMain').scrollTop = 0 }
-function paint() {
-  if (location.pathname !== place()) history.pushState(null, '', place())
-  const keep = document.activeElement?.id || '', user = document.activeElement?.dataset?.user, scroll = document.querySelector('.mgMain')?.scrollTop || 0, infoScroll = document.querySelector('.mgInfo')?.scrollTop || 0
-  const u = picked && FILTER[view] ? userOf(picked) : null, blocked = data.users.filter(FILTER.blocked).length
-  const item = (id, pic, text, n) => h('button', { type: 'button', className: 'mgItem', id: 'nav-' + id, 'aria-current': id === view ? 'page' : null, onclick: () => setView(id) }, icon(pic), text, n != null && h('span', { className: 'n' }, String(n)))
-  const heads = { all: t('admin.all'), admins: t('admin.admins'), blocked: t('admin.blockedOnes'), invites: t('admin.invites'), log: t('admin.log') }
-  const list = h('div', { id: 'list' }, FILTER[view] ? userTable() : view === 'invites' ? inviteList() : logList())
-  const typed = text => { query = text; list.replaceChildren(userTable()) }
+const setView = v => { view = v; picked = ''; query = ''; document.querySelectorAll('.mgMain, .mgScroll').forEach(n => { n.scrollTop = 0 }); paint() }
+const inviteButton = () => data.can_invite && h('button', { type: 'button', className: 'save primary', id: 'invite', onclick: newInvite }, icon('plus'), t('admin.invite'))
+function usersPage() {
+  const list = h('div', { id: 'list', className: 'mgList' }), typed = text => { query = text; list.replaceChildren(userTable()) }
   const field = h('input', { type: 'search', id: 'search', placeholder: t('admin.search'), 'aria-label': t('admin.search'), value: query, oninput: e => typed(e.target.value) })
   const clear = h('button', { type: 'button', className: 'ibtn', title: t('admin.clearSearch'), 'aria-label': t('admin.clearSearch'), onclick: e => { if (!field.value) return e.currentTarget.blur(); field.value = ''; typed(''); field.focus() } }, icon('close'))
-  const search = FILTER[view] && h('div', { className: 'mgSearch' }, icon('search'), field, clear)
-  $('shell').replaceChildren(h('div', { className: `frame ${view}${u ? ' open' : ''}` },
+  const chip = (id, text) => h('button', { type: 'button', className: 'mgItem', id: 'filter-' + id, 'aria-pressed': String(id === view), onclick: () => { view = id; picked = ''; document.querySelector('.mgScroll')?.scrollTo(0, 0); paint() } },
+    text, h('span', { className: 'n' }, String(data.users.filter(FILTER[id]).length)))
+  typed(query)
+  return [
+    h('div', { className: 'mgHead' }, h('h1', {}, t('admin.all')), h('div', { className: 'mgTools' },
+      data.password_login && h('button', { type: 'button', className: 'btn', id: 'create', onclick: newAccount }, t('admin.create')),
+      inviteButton())),
+    h('div', { className: 'mgBar' }, h('div', { className: 'mgChips' }, chip('all', t('admin.filterAll')), chip('admins', t('admin.admins')), chip('blocked', t('admin.blockedOnes'))),
+      h('div', { className: 'mgSearch' }, icon('search'), field, clear)),
+    list]
+}
+const invitesPage = () => [
+  h('div', { className: 'mgHead' }, h('h1', {}, t('admin.invites')), h('div', { className: 'mgTools' }, inviteButton())),
+  !data.can_invite && h('p', { className: 'mgHint' }, t('admin.inviteOff')), inviteList()]
+const logPage = () => [h('div', { className: 'mgHead' }, h('h1', {}, t('admin.log'))), logList()]
+const SCROLLS = ['.mgMain', '.mgScroll', '.mgInfo']
+function paint() {
+  if (location.pathname !== place()) history.pushState(null, '', place())
+  const keep = document.activeElement?.id || '', user = document.activeElement?.dataset?.user, scrolled = SCROLLS.map(s => document.querySelector(s)?.scrollTop || 0)
+  const u = picked && FILTER[view] ? userOf(picked) : null
+  const item = (id, pic, text, n) => h('button', { type: 'button', className: 'mgItem', id: 'nav-' + id, 'aria-current': (FILTER[view] ? 'all' : view) === id ? 'page' : null, onclick: () => setView(id) }, icon(pic), text, n != null && h('span', { className: 'n' }, String(n)))
+  $('shell').replaceChildren(h('div', { className: 'frame ' + view },
     h('nav', { className: 'mgSide', 'aria-label': t('shell.admin') },
       h('div', { className: 'mgBrand' }, h('img', { src: '/icon.svg?v=3', alt: '' }), t('shell.admin')),
-      h('div', { className: 'mgNav' }, h('div', { className: 'mgCap' }, t('admin.accounts')), item('all', 'users', t('admin.all'), data.users.length), item('admins', 'shield', t('admin.admins'), data.users.filter(FILTER.admins).length), item('blocked', 'block', t('admin.blockedOnes'), blocked),
-        h('div', { className: 'mgCap' }, t('admin.server')), item('invites', 'mail', t('admin.invites'), data.invites.filter(i => inviteState(i) === 'open').length || null), item('log', 'log', t('admin.log'))),
+      h('div', { className: 'mgNav' }, item('all', 'users', t('admin.all')), item('invites', 'mail', t('admin.invites'), data.invites.filter(i => inviteState(i) === 'open').length || null), item('log', 'log', t('admin.log'))),
       h('div', { className: 'mgFoot' }, h('a', { className: 'mgItem', href: '/' }, icon('back'), t('admin.back')),
-        h('div', { className: 'mgMe' }, face(data.me, userOf(data.me)?.avatar), h('span', {}, data.me), h('button', { type: 'button', className: 'ibtn', id: 'theme', title: t('shell.railTheme'), 'aria-label': t('shell.railTheme'), onclick: flipTheme }, icon('theme'))))),
-    h('main', { className: 'mgMain' }, h('div', { className: 'mgInner' },
-      h('div', { className: 'mgHead' }, h('div', {}, h('h1', {}, heads[view]), view === 'invites' && !data.can_invite && h('p', {}, t('admin.inviteOff'))),
-        h('div', { className: 'mgTools' }, search, data.password_login && view === 'all' && h('button', { type: 'button', className: 'btn', id: 'create', onclick: newAccount }, t('admin.create')), data.can_invite && (view === 'all' || view === 'invites') && h('button', { type: 'button', className: 'save primary', id: 'invite', onclick: newInvite }, icon('plus'), t('admin.invite')))), list)),
+        h('button', { type: 'button', className: 'ibtn', id: 'theme', title: t('shell.railTheme'), 'aria-label': t('shell.railTheme'), onclick: flipTheme }, icon('theme')))),
+    h('main', { className: 'mgMain' }, h('div', { className: 'mgInner' }, FILTER[view] ? usersPage() : view === 'invites' ? invitesPage() : logPage())),
     u && info(u)))
-  document.querySelector('.mgMain').scrollTop = scroll
-  const nav = document.querySelector('.mgNav'), on = $('nav-' + view) // a phone shows them in one row that scrolls
-  nav.scrollLeft = on.offsetLeft + on.offsetWidth / 2 - nav.clientWidth / 2
-  if (u) document.querySelector('.mgInfo').scrollTop = infoScroll
+  SCROLLS.forEach((s, i) => { const n = document.querySelector(s); if (n) n.scrollTop = scrolled[i] })
   if (user) document.querySelector(`[data-user="${CSS.escape(user)}"]`)?.focus({ preventScroll: true })
   else if (keep) $(keep)?.focus({ preventScroll: true })
 }
