@@ -61,7 +61,7 @@ def _http_client(api_key: str) -> httpx.AsyncClient:
         headers={
             "Zotero-API-Version": "3",
             "Zotero-API-Key": api_key,
-            "User-Agent": "typst-editor",
+            "User-Agent": "filigree",
         },
         timeout=20.0,
         follow_redirects=False,

@@ -52,7 +52,7 @@ def _folder() -> Path:
 
 def _client() -> httpx.AsyncClient:
     # identity: the size cap counts the bytes we store, a compressed reply could expand past it
-    return httpx.AsyncClient(headers={"User-Agent": "typst-editor", "Accept-Encoding": "identity"},
+    return httpx.AsyncClient(headers={"User-Agent": "filigree", "Accept-Encoding": "identity"},
                              timeout=httpx.Timeout(20.0, connect=8.0), follow_redirects=False)
 
 

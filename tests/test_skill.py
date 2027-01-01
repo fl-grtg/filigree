@@ -5,7 +5,7 @@ from pathlib import Path
 
 from backend.mcp_server import mcp
 
-SKILL = Path(__file__).resolve().parent.parent / "skills" / "typst-editor" / "SKILL.md"
+SKILL = Path(__file__).resolve().parent.parent / "skills" / "filigree" / "SKILL.md"
 
 
 def test_skill_names_the_registered_tools_and_their_parameters():

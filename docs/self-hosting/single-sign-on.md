@@ -2,7 +2,7 @@
 
 [Back to the documentation index](../README.md)
 
-Typst Editor can sign users in through any OpenID Connect provider, for example Authentik, Authelia or Kanidm. It uses the Authorization Code Flow with PKCE and works with both confidential clients (with a client secret) and public clients (PKCE only).
+filigree can sign users in through any OpenID Connect provider, for example Authentik, Authelia or Kanidm. It uses the Authorization Code Flow with PKCE and works with both confidential clients (with a client secret) and public clients (PKCE only).
 
 ## 1. Register a client at your provider
 
@@ -21,7 +21,7 @@ Add to `.env` (or `config.toml`):
 
 ```dotenv
 OIDC_ISSUER_URL=https://auth.example.com/application/o/typst/
-OIDC_CLIENT_ID=typst-editor
+OIDC_CLIENT_ID=filigree
 OIDC_CLIENT_SECRET=
 OIDC_REDIRECT_URI=https://typst.example.com/api/oidc/callback
 OIDC_PROVIDER_NAME=Authentik

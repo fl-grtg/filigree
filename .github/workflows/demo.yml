@@ -20,7 +20,7 @@ jobs:
           ref: main
       - name: Pin the stable image
         run: |
-          image="ghcr.io/${GITHUB_REPOSITORY,,}:stable"
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/filigree:stable"
           digest=$(docker buildx imagetools inspect "$image" --format '{{json .Manifest}}' | jq -er .digest)
           sed -i "s|^FROM .*|FROM $image@$digest|" docker/demo/Dockerfile
           grep -Fx "FROM $image@$digest" docker/demo/Dockerfile

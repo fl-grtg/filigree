@@ -51,7 +51,7 @@ make dev      # http://127.0.0.1:8978, data in ./data, registration open
 | `tools/cm-build/`, `web/static/vendor-cm.js` | CodeMirror bundle and its build. |
 | `vendor/` | Pinned third-party assets and fonts served by the app. |
 | `scripts/` | Backup, vendoring and maintenance scripts. |
-| `skills/typst-editor/` | Skill for MCP agents. |
+| `skills/filigree/` | Skill for MCP agents. |
 | `tests/`, `e2e/` | Backend tests and browser smoke tests. |
 
 ## Frontend changes
@@ -73,7 +73,7 @@ pytest e2e -q -n 4                          # browser tests, need internet for t
 ## Building the image
 
 ```bash
-docker build -t typst-editor:dev .
+docker build -t filigree:dev .
 ```
 
 The Dockerfile installs the pinned Typst CLI for `amd64` and `arm64`.

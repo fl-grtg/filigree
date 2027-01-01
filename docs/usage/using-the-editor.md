@@ -200,7 +200,7 @@ You can also paste the identifier or its link straight into the text of a `.typ`
 
 ## Zotero
 
-[Zotero](https://www.zotero.org/) is a free tool to collect and organize research sources. Typst Editor reads your Zotero libraries through the Zotero Web API, and writes to them only for files you sync both ways. This is not an official Zotero integration.
+[Zotero](https://www.zotero.org/) is a free tool to collect and organize research sources. filigree reads your Zotero libraries through the Zotero Web API, and writes to them only for files you sync both ways. This is not an official Zotero integration.
 
 - **Connect**: under Settings → Integrations, choose *Read* or *Read and write* next to **OAuth sign-in** and then **Sign in**. Confirm the access on zotero.org; you come back to the settings. Both choices include your group libraries, and you need *Read and write* only for two-way sync (below). To change the access later, disconnect and connect again. **Disconnect** removes the key here; to delete it at Zotero too, open [zotero.org/settings/keys](https://www.zotero.org/settings/keys).
 - **Connect with a key**: this always works, also if your server does not offer the sign-in. Create a private key on [zotero.org/settings/keys/new](https://www.zotero.org/settings/keys/new) and paste it under Settings → Integrations. Read access to your library and groups is enough, unless you want two-way sync (below). Your Zotero user ID is detected automatically. The key is stored encrypted and never sent back to the browser; every Zotero request goes through the server. If Zotero rejects the key later, the settings say so.

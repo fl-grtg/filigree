@@ -51,7 +51,7 @@ age --encrypt -r <recipient> -o app.db.age typst-backup/app-20260101-030000.db
 Run the script from the host's cron or a systemd timer, for example nightly at 03:00:
 
 ```cron
-0 3 * * * cd /srv/typst-editor && docker compose exec -T app python scripts/backup.py --keep 14
+0 3 * * * cd /srv/filigree && docker compose exec -T app python scripts/backup.py --keep 14
 ```
 
 ## Restoring a backup
@@ -76,7 +76,14 @@ Test a restore on a separate volume from time to time, so you know the backups w
 
 ## Upgrading
 
-**Already using `:main`?** Your existing Compose file keeps following development builds. The new file defaults to `stable`. To stay on the rolling channel, set `TYPST_EDITOR_TAG=nightly` in `.env` before adopting the new file. Do not switch to a stable release older than your running build.
+**Already using `:main`?** Your existing Compose file keeps following development builds. The new file defaults to `stable`. To stay on the rolling channel, set `FILIGREE_TAG=nightly` in `.env` before adopting the new file. Do not switch to a stable release older than your running build.
+
+**Coming from Typst Editor?** That is the former name of filigree. Your data, settings, accounts and API keys stay as they are.
+
+- **Nothing breaks if you do nothing:** every new version is still published as `ghcr.io/fl-grtg/typst-editor` too.
+- **To switch to the new image name**, change only `image:` in your `compose.yml` to `ghcr.io/fl-grtg/filigree` and run the usual update. The new Compose file reads `FILIGREE_TAG` and still accepts `TYPST_EDITOR_TAG`.
+- **Do not rename the folder that holds `compose.yml`.** Compose names the data volume after it, so a renamed folder starts with an empty one. If you want another folder name, set `COMPOSE_PROJECT_NAME` in `.env` to the old one first.
+- **Agents** keep working with the MCP configuration they have. The skill moved to [`skills/filigree`](../../skills/filigree/SKILL.md): replace the old folder when you update it.
 
 Before changing [channels](installation.md#docker-channels), keep your current Compose files, settings and exact image reference. Pause writes, back up the data and copy the backup off the host:
 
@@ -92,7 +99,7 @@ docker compose cp app:/app/data/backup ./typst-backup
 **Upgrading from a one-service Compose file?** Pulling the image alone keeps local compilation. To enable compiler isolation, download the current file alongside yours and compare them once:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/fl-grtg/typst-editor/main/compose.yml -o compose.new.yml
+curl -fsSL https://raw.githubusercontent.com/fl-grtg/filigree/main/compose.yml -o compose.new.yml
 diff -u compose.yml compose.new.yml
 ```
 

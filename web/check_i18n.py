@@ -83,7 +83,7 @@ ALLOW_EXACT = {
     # shortcut search aliases: matched against the query, never rendered
     "ctrl control cmd meta mod", "ctrl control", "alt option", "shift",
     # brand
-    "Typst Editor",
+    "filigree",
     # agent brand labels and name-match keywords (locale-independent, matched, not translated)
     "Muse Code", "open code", "anti gravity", "pi agent", "le chat", "deep seek",
 }
@@ -93,7 +93,7 @@ ALLOW_EXACT |= {
     '#set page(paper: "presentation-16-9", margin: 1.5cm)\n#set text(size: 20pt)\n\n= Slide 1\n\n- First point\n- Second point\n\n#pagebreak()\n\n= Slide 2\n\nText here …\n',
 }
 # The copied setup prompt is addressed to the agent, not UI chrome.
-ALLOW_EXACT.add("This setup prompt was copied from Typst Editor, a web app for Typst documents. The user may not have read it. Explain in their language what access the API key grants, then set up MCP for them.")
+ALLOW_EXACT.add("This setup prompt was copied from filigree, a web app for Typst documents. The user may not have read it. Explain in their language what access the API key grants, then set up MCP for them.")
 ALLOW_RES = [
     re.compile(r"^[#=$/`+<@]"),  # Typst/HTML/code inserts ('#fig', '= x', '<p ..>', ...)
     re.compile(r"^\s+[a-z][\w-]*\s*$"),  # CSS class fragments (' on', ' cur')
@@ -116,7 +116,7 @@ FORBIDDEN_SINGLE = {
     "Abbrechen", "Schließen", "Löschen", "Speichern", "Teilen", "Dokument",
     "Vorlage", "Fehler",
 }
-SHELL_ALLOW_TEXT = {"Typst Editor", ".typ", ".pdf", ".png", ".svg"}
+SHELL_ALLOW_TEXT = {"filigree", ".typ", ".pdf", ".png", ".svg"}
 
 
 DOTTED_KEY = re.compile(r"[a-z]\w*\.[A-Za-z][\w.]*\Z")

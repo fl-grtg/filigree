@@ -1,5 +1,5 @@
 [project]
-name = "typst-editor"
+name = "filigree"
 version = "0.3.0"
 license = "Apache-2.0" # SPDX (PEP 639), must match LICENSE
 

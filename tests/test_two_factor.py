@@ -80,7 +80,7 @@ def test_setup_needs_password_and_counts_only_after_a_code(c, clock):
     assert c.post("/api/me/two-factor/setup", json={"password": "wrong-one"}).status_code == 401
     assert c.post("/api/me/two-factor/enable", json={"code": "123456"}).status_code == 409  # nothing was set up
     data = c.post("/api/me/two-factor/setup", json={"password": PW}).json()
-    assert data["uri"] == f"otpauth://totp/Typst%20Editor:alice?secret={data['secret']}&issuer=Typst%20Editor"
+    assert data["uri"] == f"otpauth://totp/filigree:alice?secret={data['secret']}&issuer=filigree"
     assert c.get("/api/me").json()["two_factor"] is False
     wrong = f"{(int(code(data['secret'], clock)) + 1) % 1_000_000:06d}"
     assert reason(c.post("/api/me/two-factor/enable", json={"code": wrong})) == "two_factor_wrong"

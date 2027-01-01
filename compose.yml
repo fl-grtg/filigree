@@ -1,8 +1,8 @@
 services:
   app:
-    image: &image ghcr.io/fl-grtg/typst-editor:${TYPST_EDITOR_TAG:-stable}
+    image: &image ghcr.io/fl-grtg/filigree:${FILIGREE_TAG:-${TYPST_EDITOR_TAG:-stable}}
     depends_on: [compiler]
-    container_name: typst-editor
+    container_name: filigree
     restart: unless-stopped
     stop_grace_period: 15s
     env_file:

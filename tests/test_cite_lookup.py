@@ -292,7 +292,7 @@ def test_request_is_pinned_generic_and_capped(monkeypatch):
     monkeypatch.setattr(project_git, "_address", lambda _u: "93.184.215.14")
     assert asyncio.run(cite_lookup._fetch("https://doi.org/10.1/x", "application/json"))[2] == b"x" * 50
     req = seen[0]
-    assert (req.url.host, req.headers["host"], req.extensions["sni_hostname"], req.headers["user-agent"]) == ("93.184.215.14", "doi.org", "doi.org", "typst-editor")
+    assert (req.url.host, req.headers["host"], req.extensions["sni_hostname"], req.headers["user-agent"]) == ("93.184.215.14", "doi.org", "doi.org", "filigree")
     assert "cookie" not in req.headers and "from" not in req.headers
     monkeypatch.setattr(cite_lookup, "MAX_BYTES", 10)
     with pytest.raises(HTTPException) as e:

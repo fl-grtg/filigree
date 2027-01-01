@@ -926,8 +926,8 @@ function openHelp(anchor) {
   const list = el('div', 'helpMenu')
   const icon = (svg, cls = 'helpIco') => { const s = el('span', cls); s.innerHTML = svg; return s }
   for (const [href, label, svg] of [
-    ['https://github.com/fl-grtg/typst-editor', t('menu.source'), SC_ICON_GITHUB],
-    ['https://github.com/fl-grtg/typst-editor/issues', t('menu.issues'), SC_ICON_ISSUE],
+    ['https://github.com/fl-grtg/filigree', t('menu.source'), SC_ICON_GITHUB],
+    ['https://github.com/fl-grtg/filigree/issues', t('menu.issues'), SC_ICON_ISSUE],
   ]) {
     const a = el('a', 'helpItem')
     a.href = href; a.target = '_blank'; a.rel = 'noopener'

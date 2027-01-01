@@ -28,7 +28,7 @@ AUTHORIZE_URL = "https://www.zotero.org/oauth/authorize"
 ACCESS_URL = "https://www.zotero.org/oauth/access"
 CALLBACK_PATH = "/api/zotero/oauth/callback"
 FLOW_TTL = 600
-KEY_NAME = "Typst Editor"
+KEY_NAME = "filigree"
 _MAX_RESPONSE_BYTES = 65_536
 _TOKEN_RE = re.compile(r"[\x21-\x7e]{1,200}")
 
@@ -120,7 +120,7 @@ def startup_check(cfg: config.Config) -> None:
 
 
 def _http_client() -> httpx.AsyncClient:
-    return httpx.AsyncClient(headers={"User-Agent": "typst-editor"}, timeout=20.0, follow_redirects=False)
+    return httpx.AsyncClient(headers={"User-Agent": "filigree"}, timeout=20.0, follow_redirects=False)
 
 
 def _enc(value: str) -> str:

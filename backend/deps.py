@@ -61,11 +61,11 @@ TEXT_SUFFIX = {".typ", ".bib", ".csv", ".tsv", ".json", ".yaml", ".yml", ".toml"
 
 
 # Long-cached shell assets. Immutable only where the URL carries a
-# ?v= cache-buster (vendor-cm.js?v=9, manifest.json?v=2, icons, icon.svg?v=3);
+# ?v= cache-buster (vendor-cm.js?v=9, manifest.json?v=3, icons, icon.svg?v=4);
 # keep ?v in sync on redeploy or a stale bundle lingers in HTTP cache
 # (content-hashed filenames = proper fix).
 # sw.js is gone (worker dropped 2026-10-03): .js stays no-store for future scripts.
-IMMUTABLE_SHELL = frozenset({"vendor-cm.js", "manifest.json", "icon-192.png", "icon-512.png", "icon.svg"})
+IMMUTABLE_SHELL = frozenset({"vendor-cm.js", "manifest.json", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "icon.svg"})
 
 
 def _load_vendor_manifest() -> frozenset[str]:

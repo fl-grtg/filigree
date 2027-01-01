@@ -360,7 +360,7 @@ function paint() {
   const item = (id, pic, text, n) => h('button', { type: 'button', className: 'mgItem', id: 'nav-' + id, 'aria-current': (FILTER[view] ? 'all' : view) === id ? 'page' : null, onclick: () => setView(id) }, icon(pic), text, n != null && h('span', { className: 'n' }, String(n)))
   $('shell').replaceChildren(h('div', { className: 'frame ' + view },
     h('nav', { className: 'mgSide', 'aria-label': t('shell.admin') },
-      h('div', { className: 'mgBrand' }, h('img', { src: '/icon.svg?v=3', alt: '' }), t('shell.admin')),
+      h('div', { className: 'mgBrand' }, h('img', { src: '/icon.svg?v=4', alt: '' }), t('shell.admin')),
       h('div', { className: 'mgNav' }, item('all', 'users', t('admin.all')), item('invites', 'mail', t('admin.invites'), data.invites.filter(i => inviteState(i) === 'open').length || null), item('integrations', 'plug', t('admin.integrations')), item('log', 'log', t('admin.log'))),
       h('div', { className: 'mgFoot' }, h('a', { className: 'mgItem', href: '/' }, icon('back'), t('admin.back')),
         h('button', { type: 'button', className: 'ibtn', id: 'theme', title: t('shell.railTheme'), 'aria-label': t('shell.railTheme'), onclick: flipTheme }, icon('theme')))),
@@ -388,7 +388,7 @@ async function load() {
 addEventListener('keydown', e => { if (e.key === 'Escape' && picked && !$('ask').open) pick('') })
 
 // --- pages without data ---
-const solo = (title, text, ...more) => $('shell').replaceChildren(h('main', { className: 'solo' }, h('img', { src: '/icon.svg?v=3', alt: '' }), h('h1', {}, title), h('p', {}, text), more))
+const solo = (title, text, ...more) => $('shell').replaceChildren(h('main', { className: 'solo' }, h('img', { src: '/icon.svg?v=4', alt: '' }), h('h1', {}, title), h('p', {}, text), more))
 const editorLink = () => h('a', { className: 'save primary', href: '/' }, t('admin.toEditor'))
 function setPassword() {
   const token = location.hash.slice(1)

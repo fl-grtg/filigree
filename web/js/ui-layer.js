@@ -175,8 +175,8 @@
         it(t('menu.shortcuts'), function () { if (window.openShortcutSettings) window.openShortcutSettings(); else click('helpBtn') }, { kbd: scKey('openHelp') }),
         it(t('menu.agent'), function () { if (window.openSettingsCategory) window.openSettingsCategory('api'); else click('userMain') }),
         SEP,
-        it(t('menu.source'), null, { href: 'https://github.com/fl-grtg/typst-editor', ext: true }),
-        it(t('menu.issues'), null, { href: 'https://github.com/fl-grtg/typst-editor/issues', ext: true })
+        it(t('menu.source'), null, { href: 'https://github.com/fl-grtg/filigree', ext: true }),
+        it(t('menu.issues'), null, { href: 'https://github.com/fl-grtg/filigree/issues', ext: true })
       ]
     },
     font: fontItems, // toolbar font button: one slider in place of the old size steps

@@ -2,7 +2,7 @@
 
 [Back to the documentation index](../README.md)
 
-Typst Editor ships as a single container image: `ghcr.io/fl-grtg/typst-editor:stable`. It contains the Python backend, the prebuilt frontend, the Typst CLI used for server-side rendering and export, and `git` for projects that save their versions as Git commits. All state (SQLite database, uploaded files, invite code) lives in one data directory, `/app/data` inside the container.
+filigree ships as a single container image: `ghcr.io/fl-grtg/filigree:stable`. It contains the Python backend, the prebuilt frontend, the Typst CLI used for server-side rendering and export, and `git` for projects that save their versions as Git commits. All state (SQLite database, uploaded files, invite code) lives in one data directory, `/app/data` inside the container.
 
 ## Requirements
 
@@ -15,7 +15,7 @@ Typst Editor ships as a single container image: `ghcr.io/fl-grtg/typst-editor:st
 Download the shipped [`compose.yml`](../../compose.yml) and start it:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/fl-grtg/typst-editor/main/compose.yml
+curl -fsSLO https://raw.githubusercontent.com/fl-grtg/filigree/main/compose.yml
 docker compose up -d
 ```
 
@@ -29,20 +29,20 @@ What the Compose file does:
 
 ### Docker channels
 
-Compose uses `stable` unless you set `TYPST_EDITOR_TAG` in `.env` next to `compose.yml`. Both services use the same image. With plain Docker, replace `:stable` in the command below instead.
+Compose uses `stable` unless you set `FILIGREE_TAG` in `.env` next to `compose.yml`. Both services use the same image. With plain Docker, replace `:stable` in the command below instead.
 
 | Tag | What you get |
 |---|---|
-| `stable` (default) or `latest` | Most recent [stable release](https://github.com/fl-grtg/typst-editor/releases/latest). |
+| `stable` (default) or `latest` | Most recent [stable release](https://github.com/fl-grtg/filigree/releases/latest). |
 | `nightly` or `main` | Rolling builds after successful `main` CI, not a scheduled nightly build. |
 | `0.2` | Updates within the 0.2 series. |
 | `0.2.1` | A specific release, without the Git tag's `v` prefix. |
 | `sha-14d8a5b` | Example of a specific main build. |
 
-To pin a release, set `TYPST_EDITOR_TAG=0.2.1`. To follow development instead, use:
+To pin a release, set `FILIGREE_TAG=0.2.1`. To follow development instead, use:
 
 ```dotenv
-TYPST_EDITOR_TAG=nightly
+FILIGREE_TAG=nightly
 ```
 
 Changing the tag does not update a running installation. Follow the [upgrade steps](backup-and-upgrades.md#upgrading). Moving from nightly to an older stable image is a downgrade.
@@ -60,18 +60,18 @@ When [upgrading an existing installation](backup-and-upgrades.md#upgrading), upd
 [`compose.hardened.yml`](../../docker/compose.hardened.yml) is an overlay that adds a read-only root filesystem, a `tmpfs` for `/tmp`, `cap_drop: ALL`, `no-new-privileges` and a PID limit. Download it next to `compose.yml` and start both:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/fl-grtg/typst-editor/main/docker/compose.hardened.yml
+curl -fsSLO https://raw.githubusercontent.com/fl-grtg/filigree/main/docker/compose.hardened.yml
 docker compose -f compose.yml -f compose.hardened.yml up -d
 ```
 
 ## Option 2: docker run
 
 ```bash
-docker run -d --name typst-editor \
+docker run -d --name filigree \
   --restart unless-stopped \
   -p 127.0.0.1:8978:8978 \
   -v typst-data:/app/data \
-  ghcr.io/fl-grtg/typst-editor:stable
+  ghcr.io/fl-grtg/filigree:stable
 ```
 
 Pass settings with `-e NAME=value` or `--env-file .env`.
@@ -82,7 +82,7 @@ Registration is invite-only by default. As long as there is no account, the serv
 
 ```bash
 docker compose logs app | grep invite          # Compose
-docker logs typst-editor 2>&1 | grep invite    # docker run
+docker logs filigree 2>&1 | grep invite    # docker run
 ```
 
 Open it and choose a name and password. From another machine, replace `http://127.0.0.1:8978` with the address of your server. This first account is the administrator, and the link stops working. There is no setup link with `REGISTRATION=open` or `closed`, or if only single sign-on is allowed: choose the administrator [on the command line](#managing-accounts) there. Invite everybody else from the [administration page](#managing-accounts).
@@ -183,8 +183,8 @@ The entrypoint exits with a clear message if the data directory is not writable.
 You can run the backend directly with Python 3.14 or newer:
 
 ```bash
-git clone https://github.com/fl-grtg/typst-editor.git
-cd typst-editor
+git clone https://github.com/fl-grtg/filigree.git
+cd filigree
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements/app.txt
 python web/build.py                  # builds the frontend (index.html)

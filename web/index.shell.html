@@ -3,22 +3,22 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<link rel="manifest" href="/manifest.json?v=2">
+<link rel="manifest" href="/manifest.json?v=3">
 <!-- theme_color light/dark: keep in sync with manifest.json theme_color -->
 <meta name="theme-color" content="#f7f7f8">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111214">
 <meta name="description" content="Collaborative Typst editor with live preview – self-hostable">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta property="og:title" content="Typst Editor">
+<meta property="og:title" content="filigree">
 <meta property="og:description" content="Collaborative Typst editor with live preview – self-hostable">
 <meta property="og:type" content="website">
 <meta property="og:image" content="./.github/screenshot.png">
-<link rel="icon" href="/icon.svg?v=3" type="image/svg+xml">
-<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=2">
-<link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png?v=2">
-<link rel="apple-touch-icon" href="/icon-192.png?v=2">
-<title>Typst Editor</title>
+<link rel="icon" href="/icon.svg?v=4" type="image/svg+xml">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=3">
+<link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png?v=3">
+<link rel="apple-touch-icon" href="/icon-192.png?v=3">
+<title>filigree</title>
 <script>try { var r = document.documentElement; if (localStorage.getItem('typst_in')) { r.classList.add('resume'); setTimeout(function () { r.classList.remove('resume') }, 5000) } var th = localStorage.getItem('typst_theme'), pal = localStorage.getItem('typst_palette'), code = localStorage.getItem('typst_code'), ui = +localStorage.getItem('typst_ui'); if (th === 'light' || th === 'dark') r.setAttribute('data-theme', th); if (/^(paper|sage|slate|teal|ink)$/.test(pal)) r.setAttribute('data-palette', pal); if (code) r.setAttribute('data-code', code); if (ui && ui !== 100) r.style.fontSize = Math.max(75, Math.min(150, Math.round(ui / 5) * 5)) * .16 + 'px' } catch (e) {}</script>
 @@i18n@@
 <style>
@@ -290,7 +290,7 @@ document.addEventListener('submit', function (e) { // form is parsed below: capt
 </script>
 
 <form id="login">
-  <div class="brand"><img src="/icon.svg?v=3" alt="" width="32" height="32" onerror="this.remove()"><h2>Typst Editor</h2></div>
+  <div class="brand"><img src="/icon.svg?v=4" alt="" width="32" height="32" onerror="this.remove()"><h2>filigree</h2></div>
   <p class="joinNote" id="joinNote" role="status" hidden data-i18n="login.joinNote">You have been invited to a project. Sign in or create an account to join.</p>
   <div id="oidcBox" style="display:none">
     <a id="oidcBtn" class="btn oidcBtn" href="/api/oidc/login" data-i18n="login.signInSso">Sign in with SSO</a>
@@ -314,7 +314,7 @@ document.addEventListener('submit', function (e) { // form is parsed below: capt
     <aside id="side" aria-label="Sidebar" data-i18n-aria="shell.sideAria" data-mtab="all">
     <div class="sbRail" aria-label="Navigation" data-i18n-aria="shell.railCollapsed">
       <button id="drawerClose" aria-label="Close" data-i18n-aria="common.close"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button>
-      <button class="mark" data-rail="toggle" aria-label="Toggle sidebar" data-i18n-aria="shell.navToggle" title="Toggle sidebar" data-i18n-title="shell.navToggle"><img src="/icon.svg?v=3" alt="" width="32" height="32" draggable="false"></button>
+      <button class="mark" data-rail="toggle" aria-label="Toggle sidebar" data-i18n-aria="shell.navToggle" title="Toggle sidebar" data-i18n-title="shell.navToggle"><img src="/icon.svg?v=4" alt="" width="32" height="32" draggable="false"></button>
       <button data-rail="docs" aria-label="All projects" data-i18n-aria="shell.railDocs" title="All projects" data-i18n-title="shell.railDocs"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.4v11.2M6.2 2.4v11.2"/><path d="M9.2 3.6l3-.9 2 10.6-3 .9z"/></svg></button>
       <button data-rail="ws" aria-label="Current project" data-i18n-aria="shell.railWs" title="Current project" data-i18n-title="shell.railWs"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12.6V3.8a1 1 0 0 1 1-1h2.6l1.2 1.3h4.2a1 1 0 0 1 1 1V6"/><path d="M2 12.6l1.5-5.3a1 1 0 0 1 1-.7h9.2a.8.8 0 0 1 .8 1l-1.3 4.6a1 1 0 0 1-1 .7H3a1 1 0 0 1-1-.3z"/></svg></button>
       <button id="reviewRail" data-rail="review" aria-label="Project comments" data-i18n-aria="comments.projectTitle" title="Project comments" data-i18n-title="comments.projectTitle"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11H3a1 1 0 0 1-1-1V3.5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1V10a1 1 0 0 1-1 1H8l-4 3zM5 5.5h6M5 8h4"/></svg><span id="reviewCount" hidden></span></button>
@@ -390,7 +390,7 @@ document.addEventListener('submit', function (e) { // form is parsed below: capt
   <div id="sideSplit" role="separator" tabindex="0" aria-label="Sidebar width (arrows)" data-i18n-aria="shell.sideWidth" aria-orientation="vertical" aria-valuemin="240" aria-valuemax="480" aria-valuenow="300"></div>
   <main aria-label="Editor and preview" data-i18n-aria="shell.main">
     <header>
-      <span id="mobileBrand">Typst Editor</span>
+      <span id="mobileBrand">filigree</span>
       <div class="hl">
         <button id="navToggle" aria-label="Toggle sidebar" data-i18n-aria="shell.navToggle" aria-pressed="false" title="Toggle sidebar" data-i18n-title="shell.navToggle"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M6 3v10"/></svg></button>
         <div id="menubar" role="menubar" aria-label="Menu" data-i18n-aria="shell.menuMore"><button data-menu="file" aria-haspopup="menu" aria-expanded="false" data-i18n="shell.menuFile">File</button><button data-menu="edit" aria-haspopup="menu" aria-expanded="false" data-i18n="shell.menuEdit">Edit</button><button data-menu="view" aria-haspopup="menu" aria-expanded="false" data-i18n="shell.menuView">View</button><button data-menu="help" aria-haspopup="menu" aria-expanded="false" data-i18n="shell.menuHelp">Help</button></div>
@@ -503,7 +503,7 @@ document.addEventListener('submit', function (e) { // form is parsed below: capt
     <svg class="wOrnament" aria-hidden="true" viewBox="-50 0 580 180" fill="currentColor">
       <defs>
         <mask id="wMonogram" maskUnits="userSpaceOnUse" x="182" y="5" width="116" height="170">
-          <image href="/icon-512.png?v=2" x="137" y="-15" width="205" height="205"/>
+          <image href="/icon-512.png?v=3" x="137" y="-15" width="205" height="205"/>
         </mask>
         <linearGradient id="wGuide">
           <stop stop-color="currentColor" stop-opacity="0"/>
@@ -516,15 +516,15 @@ document.addEventListener('submit', function (e) { // form is parsed below: capt
         <g opacity=".52">
           <path stroke="url(#wGuide)" d="M-38 26H518M-38 151H518"/>
           <path stroke="url(#wGuide)" stroke-dasharray="3 5" d="M-38 60H518M-38 101H518"/>
-          <path d="M225.5 9V169M249.5 9V169"/>
+          <path d="M235 9V169M250 9V169"/>
         </g>
-        <path d="M32 101L110 26 186 46M293 120L370 151 448 60" opacity=".8"/>
-        <path d="M32 101Q110 26 186 46M293 120Q370 151 448 60" stroke-width="2"/>
+        <path d="M32 101L110 26 206 46M273 120L370 151 448 60" opacity=".8"/>
+        <path d="M32 101Q110 26 206 46M273 120Q370 151 448 60" stroke-width="2"/>
         <circle cx="110" cy="26" r="3.5" fill="currentColor"/>
         <circle cx="370" cy="151" r="3.5" fill="currentColor"/>
       </g>
       <rect width="480" height="180" mask="url(#wMonogram)"/>
-      <path d="M28 97h8v8h-8zM182 42h8v8h-8zM289 116h8v8h-8zM444 56h8v8h-8z" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/>
+      <path d="M28 97h8v8h-8zM202 42h8v8h-8zM269 116h8v8h-8zM444 56h8v8h-8z" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/>
     </svg>
   </template>
   </main>

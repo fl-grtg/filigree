@@ -88,5 +88,5 @@ def test_text_limit_is_the_same_in_browser_messages_and_docs():
             for key in keys:
                 assert label in texts[key], (lang.name, name, key)
     for page in ("docs/self-hosting/configuration.md", "docs/usage/agents-and-mcp.md", "docs/usage/using-the-editor.md",
-                 "skills/typst-editor/SKILL.md"):
+                 "skills/filigree/SKILL.md"):
         assert MAX_TXT_LABEL in (root / page).read_text(encoding="utf-8"), page

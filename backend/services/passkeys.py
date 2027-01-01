@@ -30,7 +30,7 @@ from backend.schemas import PasskeyAnswer, PasskeyNew
 
 log = logging.getLogger("typst.accounts")
 
-APP = "Typst Editor"
+APP = "filigree"
 PROMPT = 300  # seconds the browser shows its prompt
 TTL = 2 * PROMPT  # a challenge outlives its prompt, which may be opened a second time
 MAX_OPEN = 10_000  # challenges waiting for an answer, all clients together

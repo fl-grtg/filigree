@@ -23,7 +23,7 @@ from backend.services import project_git
 
 log = logging.getLogger("typst.accounts")
 
-ISSUER = "Typst Editor"
+ISSUER = "filigree"
 STEP = 30  # seconds one code is shown
 DRIFT = 1  # a clock may be off by this many steps
 BACKUP_CODES = 10

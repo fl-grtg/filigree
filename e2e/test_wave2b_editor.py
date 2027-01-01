@@ -40,8 +40,8 @@ def test_9_format_shortcut_preview_shortcuts_spell(page):
     expect(page.locator("#helpCard")).to_contain_text("Keyboard shortcuts")
     expect(page.locator("#helpCard")).to_contain_text("Connect your agent")
     expect(page.locator("#helpCard .helpTips")).to_have_count(0)  # no keyboard tips block anymore
-    github = page.locator('#helpCard a[href="https://github.com/fl-grtg/typst-editor"]')
-    issues = page.locator('#helpCard a[href="https://github.com/fl-grtg/typst-editor/issues"]')
+    github = page.locator('#helpCard a[href="https://github.com/fl-grtg/filigree"]')
+    issues = page.locator('#helpCard a[href="https://github.com/fl-grtg/filigree/issues"]')
     expect(github.locator(".helpExt svg")).to_have_count(1)  # external links carry a right-edge marker
     expect(issues.locator(".helpExt svg")).to_have_count(1)
     label_box = github.locator(".helpLb").bounding_box()
