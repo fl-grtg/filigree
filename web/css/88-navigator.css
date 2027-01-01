@@ -30,10 +30,10 @@ aside .pinBtn.pinned svg { fill: var(--acc-soft); }
 .navHead { padding: 10px 8px 9px 10px; margin: 0; }
 .navHead button { width: 28px; height: 28px; padding: 0; }
 .navField { display: flex; position: relative; align-items: center; min-width: 0; flex: 1; }
-.navField .navIcon { position: absolute; left: 10px; pointer-events: none; }
+.navField > .navIcon { position: absolute; left: 10px; pointer-events: none; }
 .navigator .navField input { padding-left: 30px; background: var(--field); border-color: var(--line-2); }
 .navigator .navField input:focus { background: var(--field); border-color: var(--acc); }
-.navField:focus-within .navIcon { color: var(--acc); }
+.navField:focus-within > .navIcon { color: var(--acc); }
 .navList { overflow: auto; padding: 5px 6px 7px; overscroll-behavior: contain; scrollbar-width: thin; max-height: min(55dvh, 410px); scroll-padding-block: 22px; }
 .navList.moreAbove { --fadeTop: 22px; }
 .navList.moreBelow { --fadeBottom: 22px; }
@@ -59,7 +59,12 @@ aside .pinBtn.pinned svg { fill: var(--acc-soft); }
 .projectSearch .navHead { padding: 10px 14px 0; border: 0; }
 .navFields { flex-wrap: wrap; gap: 8px; padding: 8px 14px 14px; }
 .navFields input, .searchToggle { font-size: 13px; line-height: 18px; }
-.navFields .navField:last-child:not(:first-child) { flex-basis: 100%; }
+.navFields .navField:not(:first-child) { flex-basis: 100%; }
+.navigator .navField .searchQuery { padding-right: 116px; }
+.searchOptions { position: absolute; right: 4px; display: flex; gap: 1px; }
+.searchOptions .ibtn { width: 26px; height: 24px; min-height: 0; padding: 0; border-radius: var(--r-xs); font: 500 12px/1 var(--mono); }
+.searchOptions .navIcon { color: inherit; }
+.searchOptions .ibtn[aria-pressed=true] { background: var(--active-bg); color: var(--active-fg); }
 .searchToggle { min-height: 32px; padding: 0 10px; background: var(--hover); font-weight: 500; }
 .searchToggle:not(:disabled):hover { background: var(--press); }
 .searchToggle[aria-expanded=true] { color: var(--active-fg); background: var(--active-bg); }
@@ -129,6 +134,7 @@ aside .pinBtn.pinned svg { fill: var(--acc-soft); }
 @media (pointer: coarse), (max-width: 480px) {
   .navRow, .navHit .navRow, .searchGroupHead button, .navHead button, .searchToggle { min-height: 36px; }
   .navigator input:not([type=checkbox]) { font-size: 16px; }
+  .navFields .navField { flex-basis: 100%; }
   .navigator { margin-top: 3dvh; max-height: min(90dvh, var(--visible-height, 100dvh) - 6dvh); }
 }
 .chgHead .chgModes { position: absolute; top: 50%; right: 37.875rem; transform: translateY(-50%); z-index: 2; } /* 565px at 100%, scales with UI size: always just left of the pair + close */

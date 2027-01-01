@@ -41,3 +41,15 @@ html.resume #login { visibility: hidden; } /* signed in last time: no flash of t
 .sessionBox .vp b { display: block; color: var(--text); font-weight: 600; }
 .sessionErr { font-size: 12.5px; color: var(--danger); }
 .sessionErr:empty { display: none; }
+/* Two-factor sign-in (js/features/two-factor.js) */
+.tfBox { width: min(360px, 94vw); max-height: calc(100dvh - 24px); overflow: auto; }
+.tfBox form { padding: 18px; }
+.tfBox .mCloseX { top: 12px; }
+:is(#login, .tfBox) form h2 { font-size: 16px; letter-spacing: -.01em; } /* the sizes of #mCard, not of the sign-in card */
+.tfBox .primary { align-self: flex-end; min-height: 30px; padding: 5px 12px; font-size: 12.5px; border-radius: var(--r-sm); }
+:is(#login, .tfBox) form input[type] { min-height: 38px; padding-block: 8px; }
+.tfQr svg { display: block; width: 190px; height: 190px; margin: 0 auto; border-radius: var(--r-sm); }
+.tfCopy { display: flex; align-items: center; gap: 8px; font: 12px/1.8 var(--mono); }
+.tfCopy button { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: var(--r-sm); background: none; box-shadow: none; color: var(--sub); }
+.tfCopy button:hover { background: var(--hover); color: var(--text); }
+.tfCodes { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, auto)); flex: 0 1 286px; column-gap: 12px; margin: 0; padding: 0; list-style: none; }

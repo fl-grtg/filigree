@@ -3,17 +3,18 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 
 const source = fs.readFileSync('web/js/features/doc-import.js', 'utf8')
-const names = 'IMPORT_GROUPS, IMPORT_ONCE, IMPORT_ERRORS, IMPORT_MB, importable, importZipTexts, mainFileChoice, importNote, importError, importGroups, importStored, keepImport'
+const names = 'IMPORT_GROUPS, IMPORT_ONCE, IMPORT_ERRORS, IMPORT_MB, importable, importAsks, importZipTexts, mainFileChoice, importNote, importError, importGroups, importStored, keepImport'
 const load = (ready, storage) => new Function('window', 't', 'expMsg', 'localStorage', `${source}\nimportReady = ${ready}\nreturn { ${names} }`)({}, key => key, raw => 'plain ' + raw, storage)
 const app = load(true)
 const read = path => fs.readFileSync('backend/' + path, 'utf8')
 
 test('every issue and error code of the server has its text, and none is left over', () => {
   const lua = fs.readdirSync('backend/pandoc_filter').map(f => read('pandoc_filter/' + f)).join('\n')
+  const odt = read('odt/reader.py')
   const py = read('convert.py') + read('convert_tex.py') + read('services/doc_import.py') + read('pandoc.py')
   const all = (text, ...patterns) => new Set(patterns.flatMap(p => [...text.matchAll(p)].map(m => m[1])))
   const tex = read('latex/rewrite.py') + py
-  const issues = new Set([...all(lua.match(/local ISSUES = .*/)[0], /= '(\w+)'/g), ...all(tex, /count\("(\w+)"\)/g, /issues\["(\w+)"/g, /; ?", "(\w+)"\)/g), ...all(lua, /issue\('(\w+)'/g, /'((?:image|too_many)_\w+)'/g), ...all(py, /(?:found|issues)\["(\w+)"\]/g, /return \{"(\w+)": (?:max|1)/g, /b"\w+:\w+ ": "(\w+)"/g)])
+  const issues = new Set([...all(lua.match(/local ISSUES = .*/)[0], /= '(\w+)'/g), ...all(tex, /count\("(\w+)"\)/g, /issues\["(\w+)"/g, /; ?", "(\w+)"\)/g), ...all(lua, /issue\('(\w+)'/g, /'((?:image|too_many)_\w+)'/g), ...all(py, /(?:found|issues)\["(\w+)"\]/g, /return \{"(\w+)": (?:max|1)/g, /b"\w+:\w+ ": "(\w+)"/g), ...all(odt, /issues\["(\w+)"\]/g)])
   const known = app.IMPORT_GROUPS.flatMap(([, codes]) => Object.keys(codes))
   assert.deepEqual([...known].sort(), [...issues].sort()) // sorted lists: also no code in two groups
   assert.ok(app.IMPORT_ONCE.every(code => issues.has(code)))
@@ -30,12 +31,18 @@ test('the summary groups issues, keeps their order and hides numbers that say no
   assert.deepEqual(app.importGroups([]), [])
 })
 
-test('only a server that can convert offers Word, Markdown and LaTeX', () => {
-  for (const name of ['a.docx', 'A.DOCX', 'a.md', 'a.markdown', 'a.tex']) {
+test('only a server that can convert offers Word, OpenDocument, Markdown and LaTeX', () => {
+  for (const name of ['a.docx', 'A.DOCX', 'a.odt', 'a.md', 'a.markdown', 'a.tex']) {
     assert.equal(app.importable(name), true)
     assert.equal(load(false).importable(name), false)
   }
-  for (const name of ['a.doc', 'a.typ', 'a.zip', 'docx', 'a.md.txt']) assert.equal(app.importable(name), false)
+  for (const name of ['a.doc', 'a.typ', 'a.zip', 'docx', 'a.ods', 'a.md.txt']) assert.equal(app.importable(name), false)
+})
+
+test('a file put into a project is converted only when one says so, and Markdown is stored without a question', () => {
+  for (const name of ['a.docx', 'A.ODT', 'a.tex']) assert.equal(app.importAsks(name), true)
+  for (const name of ['a.md', 'a.markdown', 'a.typ', 'a.png']) assert.equal(app.importAsks(name), false)
+  assert.equal(load(false).importAsks('a.odt'), false)
 })
 
 test('a ZIP is converted when it has a LaTeX document or one Markdown file, and no Typst file', () => {
@@ -49,7 +56,9 @@ test('a ZIP is converted when it has a LaTeX document or one Markdown file, and 
   assert.deepEqual(load(false).importZipTexts([], ['a.md'], 1, ['a.tex']), [])
 })
 
-test('the note before the import names what LaTeX needs', () => {
+test('the note before the import names the program and what LaTeX needs', () => {
+  assert.equal(app.importNote({ name: 'a.docx' }), 'import.noteWord')
+  assert.equal(app.importNote({ name: 'a.ODT' }), 'import.noteOdt')
   assert.equal(app.importNote({ name: 'a.TEX' }), 'import.noteLatex')
   assert.equal(app.importNote({ name: 'a.zip' }, 'x/main.tex'), 'import.noteLatexZip')
   assert.equal(app.importNote({ name: 'a.zip' }, 'x/a.md'), 'import.noteZip')

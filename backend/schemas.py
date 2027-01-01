@@ -9,6 +9,12 @@ from backend.constants import AUTO_SNAP_KEEP_RANGE, AUTO_SNAP_MINUTES_RANGE, MAX
 class Login(BaseModel):
     username: str = Field(max_length=20)
     password: str = Field(max_length=200)
+    code: str = Field(default="", max_length=40)  # second step: from the authenticator app, or a backup code
+
+
+class TwoFactor(BaseModel):
+    password: str = Field(default="", max_length=200)
+    code: str = Field(default="", max_length=40)
 
 
 class Register(BaseModel):
@@ -24,6 +30,10 @@ class AdminSwitch(BaseModel):
 class ZoteroApp(BaseModel):
     client_key: str = Field(min_length=1, max_length=200, pattern=r"^[\x21-\x7e]+$")
     client_secret: str = Field(min_length=1, max_length=200, pattern=r"^[\x21-\x7e]+$")
+
+
+class Limit(BaseModel):
+    limit: int | None = Field(strict=True, ge=1_048_576, le=2**50)  # bytes, null = server configuration, 2**50 = unlimited
 
 
 class AdminSignOut(BaseModel):

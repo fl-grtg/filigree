@@ -87,6 +87,8 @@ def test_invite_block_and_delete_somebody(boss, other):
     boss.locator("#act-block").click()
     boss.locator("#ask .danger").click()
     expect(boss.locator("#act-unblock")).to_be_visible()
+    boss.locator("#act-reset").click()  # a blocked account keeps its actions
+    expect(boss.locator("#note")).to_have_text("Unblock the account first.")
     other.goto("/")
     other.fill("#u", "ad_cleo")
     other.fill("#p", "pass1234pass")
@@ -149,7 +151,7 @@ def test_sorting_moves_no_column(boss):
     columns = "() => [...document.querySelectorAll('.mgTable th')].map(th => th.getBoundingClientRect().x)"
     expect(boss.locator("[data-user=ad_boss]")).to_be_visible()
     before = boss.evaluate(columns)
-    for by in ("signIn", "seen", "projects", "storage", "storage"):
+    for by in ("seen", "storage", "storage"):
         boss.locator(f"#sort-{by}").click()
         expect(boss.locator("th[aria-sort] button")).to_have_id(f"sort-{by}")
         assert boss.evaluate(columns) == before
@@ -172,11 +174,10 @@ def test_the_search_can_be_cleared(boss):
 
 def test_the_lists_end_where_the_search_does(boss):
     boss.goto("/admin")
-    boss.locator("#nav-admins").click()
+    boss.locator("#filter-admins").click()
     right = "e => Math.round(e.getBoundingClientRect().right)"
     edge = boss.locator("#search").evaluate(right)
-    if boss.locator("#invite").count():
-        edge = boss.locator("#invite").evaluate(right)
+    assert boss.locator("#invite").evaluate(right) == edge
     assert boss.locator(".mgTable").evaluate(right) == boss.locator("#sort-storage").evaluate(right) == edge
     cells = "row => [...row.cells].map(cell => Math.round(cell.getBoundingClientRect().right))"
     assert boss.locator("thead tr").evaluate(cells) == boss.locator("tbody tr").first.evaluate(cells)
@@ -226,3 +227,79 @@ def test_integrations_are_switched_for_everybody(boss, other):
     finally:
         for name in ("git", "zotero"):
             assert boss.request.post(f"/api/admin/integrations/{name}", data={"on": True}).ok
+
+
+def test_nothing_moves_between_the_accounts(boss):
+    user = {"admin": False, "blocked": "", "created": "", "seen": "", "projects": 0, "shared": 0, "storage": 0, "limit": 1000, "own_limit": None, "two_factor": False, "password": True, "sso": False, "sessions": 0, "keys": 0, "avatar": False}
+    special = {0: {"admin": True}, 1: {"admin": True}, 2: {"blocked": "2026-01-01T00:00:00+00:00"}, 3: {"password": False, "sso": True}, 4: {"two_factor": True}}
+    users = [{**user, "name": f"u{i:02}", **special.get(i, {})} for i in range(14)]
+    boss.route("**/api/admin", lambda route: route.fulfill(json={"me": "u00", "users": users, "invites": [], "log": [], "limit": 1000, "password_login": True, "can_invite": True}))
+    place = "e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round) }"
+    boss.goto("/admin")
+    before = boss.locator(".mgTable").evaluate(place)
+    seen = set()
+    for name in ("u00", "u01", "u02", "u03", "u04"):
+        boss.locator(f"[data-user={name}]").focus()
+        boss.keyboard.press("Enter")
+        expect(boss.get_by_role("complementary", name=name)).to_be_visible()
+        assert boss.locator(".mgTable").evaluate(place) == before
+        seen.add(str([boss.locator(".mgInfo dl").evaluate(place), boss.locator(".mgInfo .act").evaluate_all(f"list => list.map({place})")]))
+    assert len(seen) == 1, seen
+    boss.keyboard.press("Escape")
+    boss.locator("[data-user=u13]").click()
+    assert boss.locator(".mgScroll").evaluate("e => e.scrollTop") > 0  # more than ten rows scroll, and stay where they were
+    boss.locator("#filter-blocked").click()
+    expect(boss.locator("tbody tr")).to_have_count(1)
+    boss.locator("#nav-log").click()
+    expect(boss.get_by_role("heading", name="Log")).to_be_visible()
+
+
+def test_the_address_names_the_list_and_the_account(boss):
+    boss.goto("/admin/log")
+    expect(boss.locator("#nav-log")).to_have_attribute("aria-current", "page")
+    boss.locator("#nav-all").click()
+    expect(boss).to_have_url("/admin")
+    boss.locator("[data-user=ad_bea]").click()
+    expect(boss).to_have_url("/admin/all/ad_bea")
+    boss.reload()
+    expect(boss.get_by_role("complementary", name="ad_bea")).to_be_visible()
+    boss.go_back()
+    expect(boss.get_by_role("complementary", name="ad_bea")).to_be_hidden()
+    expect(boss).to_have_url("/admin")
+
+
+def test_a_storage_limit_below_the_use_is_announced(boss, other):
+    register(other, "ad_lim")
+    _open(boss, "ad_lim")
+    info = boss.get_by_role("complementary", name="ad_lim")
+
+    def choose(kind):
+        boss.locator("#act-limit").click()
+        boss.locator("#ask .choice").click()
+        box = boss.locator("#ask").bounding_box()
+        boss.get_by_role("menuitem", name=kind).click()
+        assert boss.locator("#ask").bounding_box() == box  # nothing moves
+
+    choose("Unlimited")
+    expect(boss.locator("#ask input")).to_be_hidden()
+    boss.locator("#ask .primary").click()
+    expect(info).to_contain_text("of ∞")
+    open_settings(other)
+    other.locator('.setNavItem[data-category="storage"]').click()
+    expect(other.locator(".storageUsage")).to_contain_text("of ∞")
+
+    def much_in_use(route):
+        body = route.fetch().json()
+        route.fulfill(json={**body, "users": [{**u, "storage": 3 * 1024**3} for u in body["users"]]})
+
+    boss.route("**/api/admin", much_in_use)
+    choose("Own limit")
+    boss.locator("#ask input").fill("5")
+    expect(boss.locator("#ask [role=status]")).to_be_hidden()
+    boss.locator("#ask input").fill("2.5")
+    expect(boss.locator("#ask [role=status]")).to_be_visible()
+    expect(boss.locator("#ask [role=status]")).to_contain_text("nothing new is saved")
+    boss.locator("#ask .primary").click()
+    expect(info).to_contain_text("3 GB of 2.5 GB")
+    boss.locator("#nav-log").click()
+    expect(boss.get_by_role("listitem").filter(has_text="ad_boss set the storage limit of ad_lim to 2.5 GB")).to_be_visible()

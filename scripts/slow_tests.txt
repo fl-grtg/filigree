@@ -14,6 +14,7 @@
 10 e2e/test_wave2b_editor.py::test_11_shortcut_settings_conflict_reset
 10 tests/test_mcp_sources.py::test_notes
 9 tests/test_sources.py::test_search_in_all_pdfs
+9 e2e/test_two_factor.py::test_signed_out_while_working_asks_for_the_code_too
 8 e2e/test_clean_editor.py::test_hover_preview_never_stacks_with_an_open_comment_card
 8 e2e/test_overhaul_preview.py::test_pv3_long_doc_virtualized_anchor_and_follow
 8 e2e/test_presence_edges.py::test_session_ended_elsewhere_keeps_the_text
@@ -85,6 +86,7 @@
 5 tests/test_latex.py::test_hostile_input_ends_soon[environments]
 5 tests/test_latex.py::test_hostile_input_ends_soon[spaces]
 5 tests/test_textdiff.py::test_a_merge_is_the_one_difflib_alone_gives
+5 e2e/test_two_factor.py::test_turn_on_sign_in_and_turn_off
 4 tests/test_backup.py::test_backup_cli_no_include_files
 4 tests/test_cite_lookup.py::test_big_answers_do_not_stop_the_server
 4 tests/test_doc_import.py::test_a_hostile_word_file_needs_little_memory

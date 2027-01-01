@@ -209,8 +209,8 @@ async def export(path: str, format: str = "pdf", pdf_standard: str = "none", pag
 
 
 @mcp.tool()
-async def upload(path: str, package: str = "", convert: Literal["", "docx", "md", "tex", "zip"] = "", main: str = "") -> dict:
-    """Get a one-time upload url for a file of up to 10 MB: curl -T <local-file> <url> writes it to path (document, file or template, new or existing; replaces it). Use this instead of content_base64 for anything big. convert=<type of the local file> imports a Word, Markdown or LaTeX file (or a ZIP with one and its files, up to 32 MB) as the new project path=/Title; main names the LaTeX document in a ZIP with several."""
+async def upload(path: str, package: str = "", convert: Literal["", "docx", "odt", "md", "tex", "zip"] = "", main: str = "") -> dict:
+    """Get a one-time upload url for a file of up to 10 MB: curl -T <local-file> <url> writes it to path (document, file or template, new or existing; replaces it). Use this instead of content_base64 for anything big. convert=<type of the local file> imports a Word, OpenDocument, Markdown or LaTeX file (or a ZIP with one and its files, up to 32 MB) as the new project path=/Title; main names the LaTeX document in a ZIP with several."""
     return await _run("upload", path, lambda c, b: mcp_render.upload(c, path, b, package, convert, main))
 
 

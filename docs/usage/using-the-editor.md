@@ -8,7 +8,7 @@ The editor shows the Typst source on one side and the compiled PDF on the other.
 
 Errors and warnings of the Typst compiler appear next to the document title and on their lines. A warning, for example for a font that is not installed, does not stop the PDF. Select the counter to see all of them. Hover over a marked line to read the message and, for common mistakes, apply a fix.
 
-If you are signed out while you work, for example because the session was ended on another device, the editor asks for your password on top of the page. Your text stays where it is and is saved after you sign in.
+If you are signed out while you work, for example because the session was ended on another device, the editor asks for your password (and your code, with [two-factor sign-in](#two-factor-sign-in)) on top of the page. Your text stays where it is and is saved after you sign in.
 
 ### Typst navigation
 
@@ -26,9 +26,18 @@ The **Insert** menu and quick search write the code for a table, a figure with a
 
 ## Projects, documents and files
 
+Until you have your first project, your own or one shared with you, **Getting started** on the start page offers ways to begin: write a paper or thesis, import existing work, create a presentation, work with others or learn Typst. Each choice opens the matching dialog or the tutorial. **Hide** removes the list in this browser.
+
 Choose **New project** to start blank or from a template. **More templates** searches the templates of Typst Universe and shows author and license before you create the project. To start from your own work, choose **Upload a file** or drop a `.typ` file or project ZIP anywhere on the dialog. For a ZIP, select which Typst files should open as documents. The rest stay in the project as files.
 
-The same dialog imports a Word file (`.docx`), a LaTeX file (`.tex`) or a Markdown file (`.md`) and converts it to an editable Typst document. To include the pictures of a Markdown file, choose a ZIP with the file and its pictures. Headings, lists, tables, pictures, equations, footnotes, links and citations are kept. Fonts, colors, margins and page layout are not. If something was left out or needs a check, a message says so after the import, and **Show** lists the places. The same list is under **Import summary** in the **File** menu of the same browser. A Word, LaTeX or Markdown file chosen with **Upload file** in the **File** menu is always converted into a new project. To keep it unchanged, drop it on a project or folder in the sidebar: files dropped there are never converted. A ZIP with Git history is not converted either, it becomes a project that keeps the history.
+The same dialog imports a Word file (`.docx`), an OpenDocument text (`.odt`, for example from LibreOffice Writer), a LaTeX file (`.tex`) or a Markdown file (`.md`) and converts it to an editable Typst document. To include the pictures of a Markdown file, choose a ZIP with the file and its pictures. Headings, lists, tables, pictures, equations, footnotes, links and citations are kept. Fonts, colors, margins and page layout are not. If something was left out or needs a check, a message says so after the import, and **Show** lists the places. In a Word or OpenDocument file, text boxes follow the paragraph they belong to. The same list is under **Import summary** in the **File** menu of the same browser. A Word, OpenDocument, LaTeX or Markdown file chosen with **Upload file** in the **File** menu is always converted into a new project. A ZIP with Git history is not converted, it becomes a project that keeps the history.
+
+To put such a file into a project you already have, drop it on the project or on one of its folders in the sidebar, or choose **Upload file** in the **+** menu there. Dropping it on the editor puts it into the folder of the open document. For a Word, OpenDocument or LaTeX file the editor asks what to do:
+
+- **Convert to Typst** adds a new document and its pictures to that project or folder. Nothing is overwritten: if a name is taken, the new one gets a number. A LaTeX file finds the pictures and sources the project already has.
+- **Keep unchanged** stores the file as it is.
+
+Markdown files are stored without a question. The editor cannot show the content of these files, so a stored one opens as its name and size with the buttons **Convert to Typst** and **Download**.
 
 For a LaTeX project with several files, choose a ZIP with all of them, for example the one that Overleaf offers with **Download source**. The result is one Typst document with your pictures and a cleaned `references.bib` that holds only the sources you cite. If the ZIP has several documents and it is not clear which one is the main one, the dialog asks.
 
@@ -72,11 +81,29 @@ The last row searches inside all files. Headings of other files appear once the 
 
 The search box at the top of the sidebar matches names and file contents. A number next to a row counts the hits inside it; clicking the row opens it with the first hit selected. The filter icon next to the box chooses where to search: projects, modules, shared projects, trash, the outline of the open document and file contents.
 
+**Ctrl+Shift+F** (Cmd+Shift+F on macOS), or the button beside the search box of a project, opens the search through all text files of the project. It lists every match with its file and line; a click goes there. The buttons in the search field turn these options on:
+
+- **Match case** (`Aa`) and **Whole word** (`ab`).
+- **Regular expression** (`.*`): the syntax of [JavaScript](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_expressions). `^` and `$` stand for the start and end of a line. Matches without any text are left out. An expression that takes longer than three seconds is stopped.
+- **Filter files** (folder icon): patterns for the paths to search, separated by commas. `?` stands for one character, `*` for any part of a name, `**` for any folders and files below. `!` leaves files out: `**/*.typ,!vendor/**` searches all Typst files except those in `vendor`. Documents count as `.typ` files.
+
+**Replace** adds a field for the new text and shows each change before it is made. Untick a match or a file to keep it, then choose **Replace selected**. With a regular expression, `$1` inserts what the first pair of brackets matched, `$&` the whole match and `$$` a dollar sign. A search shows at most 10,000 matches, and only those are replaced.
+
 ### Tables from a spreadsheet
 
 Copy cells in Excel, LibreOffice Calc or Google Sheets and paste them into a Typst file: they become a `#table` with merged cells, line breaks and bold text. Columns of numbers are aligned right. Tables from Word, web pages and mails are pasted as text. Press Ctrl+Z once to get the plain text instead, or paste with Ctrl+Shift+V (Cmd+Shift+V on macOS). In formulas, comments, strings and raw text, and for more than 10,000 cells, the text is pasted as it is.
 
-### Links
+### Links to a place in the editor
+
+The address bar always shows what is open: a document, a file, a module or a settings page. Copy the address to bookmark the place or send it to someone. The Back and Forward buttons of the browser go through the places you opened.
+
+A link gives nobody access. Whoever opens it signs in and needs a role in the project (see [Roles](#roles)), otherwise the editor says that it is not shared with them. To invite someone, use **Share**.
+
+- A link to a document still works after the document, its folder or the project was renamed or moved.
+- A link to another project file, for example a picture or a `.bib` file, contains its path. After the file was renamed, the link opens the project.
+- The names of projects and files in a link end up in the browser history, and in the access log of the server or proxy if it keeps one.
+
+### Web links
 
 Select a word and paste a web link: the word becomes a `#link` with that address. Press Ctrl+Z once to get the plain address instead.
 
@@ -207,7 +234,7 @@ It is not printed. With these packages, the animation steps of a slide count as 
 
 ## Export
 
-- A single document as `.typ`, PDF, SVG or PNG.
+- A single document as `.typ`, PDF, SVG or PNG. PDF standard, PNG resolution and selected pages are remembered per document and format, for everyone who opens it. An export by an owner or editor saves them; a reviewer's choice counts only for that export.
 - A single document as Word (`.docx`) or LaTeX (`.tex`, or a ZIP with its pictures and `references.bib`), to continue the work in another program. The layout is approximate: fonts, colors and page layout are not carried over. Headings, lists, tables, notes, equations, citations and references stay editable, with the numbers from the PDF.
   - Drawings made with packages such as cetz become pictures. If something could not be exported, a message says what is missing or different in the file. The export also compares its text with the document and tells you when words are missing.
   - Numbers that Word or LaTeX cannot count themselves, for example "Step 1" or a list that counts down, are plain text. A note inside a note follows the text of the outer note. Page numbers in the text and your own citation style (`.csl`, LaTeX only) are not carried over.
@@ -230,9 +257,23 @@ Pictures and PDF/A can only be checked once the document has no errors. Vector p
 
 ## Account settings
 
+**Settings > Editor > Color theme** changes the colors of the source text and its background: VS Code, GitHub, One, Catppuccin or Solarized, each in a light and a dark version that follows the theme under **Appearance**. **Default** takes the colors of the palette. The choice is remembered in this browser.
+
 Under **Settings > Appearance > Language**, choose Deutsch, English, Español, Français, Italiano, Nederlands or Polski. The editor starts in your browser language if supported, otherwise in English. Changes take effect immediately and are remembered in this browser. The spell-check language is a separate account setting that uses your browser's dictionaries. For grammar and commas, install the browser extension [LanguageTool](https://languagetool.org/). It works in the editor; by default it sends the text to the servers of LanguageTool. With the spell check set to **Off** the extension stays off too.
 
 In the settings you can change your password (if you forgot it, your administrator can send you a link to choose a new one), upload an avatar, manage API keys for agents (see [Agents and MCP](agents-and-mcp.md)) and adjust editor preferences such as the spell-check language. A new password signs out your other devices. If you have API keys, the editor asks whether to revoke them too.
+
+### Two-factor sign-in
+
+With two-factor sign-in, your password alone is not enough to sign in: the editor also asks for a 6-digit code from an authenticator app on your phone. Any app for time-based codes (TOTP) works.
+
+1. Open **Settings > Account > Two-factor sign-in**, choose **Turn on** and confirm your password.
+2. Scan the QR code with the app, or type in the key, and enter the code the app shows. Only then is it on. Your other devices are signed out.
+3. Copy or download the ten backup codes and keep them somewhere other than your phone. They are shown only once.
+
+Every code works once. If you just used one, wait for the next. Without your phone, enter a backup code instead. After ten wrong app codes the account accepts only backup codes for up to an hour. Creating new backup codes, which replace the old ones, and turning two-factor sign-in off both ask for your password and a code.
+
+If you lose the phone and the backup codes, ask your administrator to turn it off for you. A new password does not turn it off. API keys and agents keep working without a code. If you sign in through a provider (single sign-on), the provider is responsible for the second step.
 
 Administrators see your name, storage, number of projects and when you were last active, but not the titles or contents of your projects.
 

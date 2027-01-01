@@ -55,9 +55,11 @@ def login(b: Login, res: Response, req: Request) -> dict:
     if config.load().DISABLE_PASSWORD_LOGIN:
         raise HTTPException(403, "Password login disabled")
     try:
-        token = auth.create_session(name, b.password, auth.detect_os(req.headers))
+        token = auth.create_session(name, b.password, auth.detect_os(req.headers), b.code)
     except auth.Blocked:
         raise HTTPException(403, "This account is blocked. Ask your administrator.") from None
+    except auth.CodeNeeded:  # an error, not a success: no client may take this for being signed in
+        raise HTTPException(401, {"code": "two_factor", "message": "Enter the code from your authenticator app"}) from None
     if not token:
         log.warning("login failed")
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid login")
@@ -80,7 +82,11 @@ def login_with_token(b: LoginToken, res: Response, req: Request) -> dict:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid login")
     user = hit["username"]
     if current != user:
-        set_cookie(res, req, auth.mint(user, auth.detect_os(req.headers)))
+        try:
+            token = auth.mint(user, auth.detect_os(req.headers), single_step=True)
+        except auth.CodeNeeded:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid login") from None
+        set_cookie(res, req, token)
     return {"user": user}
 
 
@@ -323,6 +329,7 @@ def get_me(req: Request, user: str = Depends(deps.me)) -> dict:
                 "git_email": r["git_email"] if r else "",
                 "has_git_token": bool(r and r["git_token"]),
                 "git_host": r["git_host"] if r else "",
+                "two_factor": auth.two_factor_on(con, user),
                 "storage": {"used": quota_svc.user_bytes(user, con), "limit": quota_svc.user_cap(user, con),
                             "migration_allowance": quota_svc.migration_allowance(user, con)}}
     finally:
@@ -593,7 +600,7 @@ async def rename_me(b: NameChange, req: Request, user: str = Depends(deps.me)) -
     try:
         with db.tx() as con:
             row = con.execute(
-                "SELECT hash, avatar, oidc_issuer, oidc_sub, migration_bytes, spell_language, git_email, git_token, git_host, is_admin, created_at, last_seen, blocked_at FROM users WHERE name=?",
+                "SELECT hash, avatar, oidc_issuer, oidc_sub, migration_bytes, spell_language, git_email, git_token, git_host, is_admin, created_at, last_seen, blocked_at, storage_limit FROM users WHERE name=?",
                 (user,),
             ).fetchone()
             if not row:
@@ -606,10 +613,10 @@ async def rename_me(b: NameChange, req: Request, user: str = Depends(deps.me)) -
             con.execute("UPDATE users SET oidc_issuer='', oidc_sub='' WHERE name=?", (user,))
             con.execute(
                 "INSERT INTO users (name, hash, avatar, oidc_issuer, oidc_sub, migration_bytes, spell_language, git_email, git_token, git_host, "
-                "is_admin, created_at, last_seen) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "is_admin, created_at, last_seen, storage_limit) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (new, row["hash"], row["avatar"], row["oidc_issuer"], row["oidc_sub"],
                  row["migration_bytes"], row["spell_language"], row["git_email"], row["git_token"], row["git_host"],
-                 row["is_admin"], row["created_at"], row["last_seen"]),
+                 row["is_admin"], row["created_at"], row["last_seen"], row["storage_limit"]),
             )
             con.execute("UPDATE sessions SET username=? WHERE username=?", (new, user))
             con.execute("UPDATE docs SET owner=? WHERE owner=?", (new, user))
@@ -620,6 +627,8 @@ async def rename_me(b: NameChange, req: Request, user: str = Depends(deps.me)) -
             con.execute("UPDATE api_keys SET username=? WHERE username=?", (new, user))
             con.execute("UPDATE login_tokens SET username=? WHERE username=?", (new, user))
             con.execute("UPDATE password_resets SET username=? WHERE username=?", (new, user))
+            con.execute("UPDATE two_factor SET username=? WHERE username=?", (new, user))  # a new name must not shed the second step
+            con.execute("UPDATE backup_codes SET username=? WHERE username=?", (new, user))
             con.execute("UPDATE password_resets SET created_by=? WHERE created_by=?", (new, user))
             con.execute("UPDATE signup_invites SET used_by=? WHERE used_by=?", (new, user))
             con.execute("UPDATE signup_invites SET created_by=? WHERE created_by=?", (new, user))

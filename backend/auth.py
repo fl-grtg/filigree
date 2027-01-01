@@ -38,6 +38,14 @@ class Blocked(Exception):
     """The password was right, but an administrator blocked the account."""
 
 
+class CodeNeeded(Exception):
+    """The password was right, but the account asks for a second step and got no code."""
+
+
+def two_factor_on(con: _sqlite3.Connection, username: str) -> bool:
+    return con.execute("SELECT 1 FROM two_factor WHERE username=? AND enabled_at<>''", (username,)).fetchone() is not None
+
+
 def provision_user(
     con: _sqlite3.Connection,
     name: str,
@@ -272,7 +280,9 @@ def detect_os(headers: Mapping[str, str] | None) -> str:
     return ""
 
 
-def mint(username: str, os_name: str = "", *, inherit_device_from: str = "") -> str:
+def mint(username: str, os_name: str = "", *, inherit_device_from: str = "", single_step: bool = False) -> str:
+    """A new session. single_step: only a password or a login link was shown, which is no longer enough
+    if two-factor sign-in was turned on meanwhile (raises CodeNeeded)."""
     token = secrets.token_urlsafe(32)
     try:
         seconds = int(config.load().SESSION_SECONDS)
@@ -285,6 +295,9 @@ def mint(username: str, os_name: str = "", *, inherit_device_from: str = "") -> 
     con = db.connect()
     try:
         # Password rotation can evict the old session at the 20-session limit.
+        con.execute("BEGIN IMMEDIATE")
+        if single_step and two_factor_on(con, username):
+            raise CodeNeeded
         con.execute("INSERT INTO sessions (token_hash, username, expires, os, device_name) "
                     "VALUES (?,?,?,?,COALESCE((SELECT device_name FROM sessions WHERE username=? AND token_hash=?), ''))",
                     (sha(token), username, expires, (os_name or "")[:40], username, inherit_device_from))
@@ -325,7 +338,7 @@ def verify_login_token(token: str) -> dict | None:
         row = con.execute("SELECT t.id, t.username FROM login_tokens t JOIN users u ON u.name=t.username "
                           "WHERE t.token_hash=? AND u.blocked_at=''",
                           (sha(token),)).fetchone()
-        if not row:
+        if not row or two_factor_on(con, row["username"]):  # a link alone would skip the second step
             return None
         try:
             con.execute("UPDATE login_tokens SET last_used=? WHERE id=?",
@@ -376,7 +389,8 @@ def revoke_login_token(tid: str, username: str = "") -> bool:
             log.warning("revoke_login_token close failed: %s", e)
 
 
-def create_session(username: str, password: str, os_name: str = "") -> str | None:
+def create_session(username: str, password: str, os_name: str = "", code: str = "") -> str | None:
+    """The only way from a password to a session. None = wrong name or password."""
     con = db.connect()
     try:
         row = con.execute("SELECT name, hash, blocked_at FROM users WHERE name=? COLLATE NOCASE", (username,)).fetchone()
@@ -396,13 +410,19 @@ def create_session(username: str, password: str, os_name: str = "") -> str | Non
                 con.commit()
             except Exception as e:
                 log.warning("create_session rehash failed for %s: %s", canonical, e)
+        second_step = two_factor_on(con, canonical)
         # No expired-session DELETE here (background job owns cleanup).
     finally:
         try:
             con.close()
         except Exception as e:
             log.warning("create_session close failed: %s", e)
-    return mint(canonical, os_name)
+    if second_step:
+        from backend.services import two_factor  # imports this module
+        if not code.strip():
+            raise CodeNeeded
+        two_factor.require(canonical, code)
+    return mint(canonical, os_name, single_step=not second_step)
 
 
 def verify_session(token: str) -> str | None:

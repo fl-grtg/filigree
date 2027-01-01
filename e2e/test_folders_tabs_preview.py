@@ -154,9 +154,8 @@ def test_open_tabs_survive_reload_and_module_edit_updates_preview(page):
     page.locator("aside .doc.sub", has_text="style.typ").click()
     expect(page.locator("#tabs button.tab")).to_have_count(2)
     page.reload()
-    expect(page.locator("#title")).to_have_text("Main")
+    expect(page.locator("#title")).to_have_text("lib/style.typ")  # the file in the address is open again
     expect(page.locator("#tabs button.tab")).to_have_count(2)
-    page.locator("#tabs button.tab", has_text="style.typ").click()
     expect(page.locator("#cm .cm-content")).to_have_text("#let accent = red")  # the module text is in before it is replaced
     type_source(page, "#let accent = blue")
     expect(page.locator("#preview .pvPage").first).to_be_visible()

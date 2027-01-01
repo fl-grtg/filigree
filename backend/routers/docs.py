@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import shutil
 import sqlite3
@@ -102,13 +103,15 @@ def import_zip(req: Request, f: UploadFile, name: str = Form(""), documents: str
 
 
 @router.post("/api/docs/import-file")
-def import_file(req: Request, f: UploadFile, name: str = Form(""), main: str = Form(""), lang: str = Form("en"), user: str = Depends(deps.me)) -> dict:
-    """A new project called `name` (default: the file's name) from a Word, Markdown or LaTeX file (see services/doc_import.py). Errors carry {code, message}."""
+def import_file(req: Request, f: UploadFile, name: str = Form(""), main: str = Form(""), lang: str = Form("en"),
+                project_id: str = Form(""), folder: str = Form(""), user: str = Depends(deps.me)) -> dict:
+    """A new project called `name` (default: the file's name) from a Word, OpenDocument, Markdown or LaTeX file, or a new document of that name in `folder`
+    of the project `project_id` (see services/doc_import.py). Errors carry {code, message}."""
     from backend.services import doc_import
 
     with doc_import.coded():
         deps.limited(req, "import", key=user)
-        return doc_import.import_file(user, f.filename or "", f.file, title=name, main=main, lang=lang)
+        return doc_import.import_file(user, f.filename or "", f.file, title=name, main=main, lang=lang, project_id=project_id, folder=folder)
 
 
 @router.post("/api/zip-preview")
@@ -126,12 +129,12 @@ def get_doc(doc_id: str, req: Request, user: str = Depends(deps.me)) -> dict:
     r = deps.need_access(user, doc_id)
     con = db.connect()
     try:
-        d = con.execute("SELECT id, owner, title, content, folder, project_id, trashed, updated_at FROM docs WHERE id=?",
+        d = con.execute("SELECT id, owner, title, content, folder, project_id, trashed, updated_at, export_settings FROM docs WHERE id=?",
                         (doc_id,)).fetchone()
         if not d:
             raise HTTPException(404, "Doc gone")
         users = con.execute("SELECT username, role FROM shares WHERE doc_id=?", (doc_id,)).fetchall()
-        return {**dict(d), "role": r, "shares": [dict(u) for u in users]}
+        return {**dict(d), "export_settings": json.loads(d["export_settings"]), "role": r, "shares": [dict(u) for u in users]}
     finally:
         con.close()
 
@@ -321,7 +324,7 @@ def duplicate_doc(doc_id: str, req: Request, user: str = Depends(deps.me)) -> di
                 # connection before inserting (role may change in the gap).
                 if deps._tx_role(con, user, doc_id) not in ("owner", "editor"):
                     raise HTTPException(403, "Reviewer can only comment")
-                d = con.execute("SELECT title, content, folder, trashed, owner, project_id FROM docs WHERE id=?",
+                d = con.execute("SELECT title, content, folder, trashed, owner, project_id, export_settings FROM docs WHERE id=?",
                                 (doc_id,)).fetchone()
                 if not d:
                     raise HTTPException(404, "Doc gone")
@@ -356,9 +359,9 @@ def duplicate_doc(doc_id: str, req: Request, user: str = Depends(deps.me)) -> di
                     for path in sorted(reached):
                         project_files.put(con, new_pid, path, project_files.read(pid, path), backups)
                     pid = new_pid
-                con.execute("INSERT INTO docs (id, owner, title, content, folder, project_id, created_at, updated_at) "
-                            "VALUES (?,?,?,?,?,?,?,?)",
-                            (nid, target_owner, title, text, d["folder"], pid, now, now))
+                con.execute("INSERT INTO docs (id, owner, title, content, folder, project_id, created_at, updated_at, export_settings) "
+                            "VALUES (?,?,?,?,?,?,?,?,?)",
+                            (nid, target_owner, title, text, d["folder"], pid, now, now, d["export_settings"]))
                 if not pid:  # a document from before projects: its copy gets one, with the templates it uses
                     pid = projects.attach_doc(con, nid)
                 quota_svc.check_quota(target_owner, 0, con)

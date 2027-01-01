@@ -1,4 +1,4 @@
-"""File import in the compiler worker: a Word or Markdown file in, plain Typst and its images out.
+"""File import in the compiler worker: a Word, OpenDocument or Markdown file in, plain Typst and its images out.
 
 Everything here handles hostile input next to the Typst compiles, not in the app. Pandoc parses the file
 (backend/pandoc.py limits it), our filter in pandoc_filter/ writes the Typst.
@@ -7,10 +7,13 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import posixpath
 import re
 import secrets
+import sys
 import tempfile
+import time
 import zipfile
 from collections import Counter
 from collections.abc import Iterator
@@ -21,6 +24,8 @@ from backend import config, pandoc, render
 from backend.constants import EXPORT_MAX, MAX_TXT, UPLOAD_MAX
 from backend.pandoc import problem
 
+log = logging.getLogger("typst.import")
+
 FILTER = Path(__file__).with_name("pandoc_filter") / "main.lua"
 # A new format needs its reader here, a branch in convert() if the file must be checked first, and a file name
 # ending in services/doc_import.py.
@@ -30,9 +35,14 @@ READERS = {
     "markdown": "markdown+lists_without_preceding_blankline-blank_before_header-blank_before_blockquote+autolink_bare_uris"
                 "+emoji+alerts+mark+tex_math_single_backslash"
                 "-raw_attribute",  # `code`{=typst} would run as soon as the import is checked
+    "odt": "commonmark",  # an empty text: backend/odt reads the file, pandoc_filter/odt.lua takes the result
 }
-SKIPPED_PARTS = ("word/embeddings/", "word/fonts/")  # never read, may be large
-XML_MAX = 20 * 1024 * 1024  # one XML part of a Word file. The text of a document is far smaller.
+# Parts of a Word or OpenDocument file that are never read and may be large.
+SKIPPED_PARTS = ("word/embeddings/", "word/fonts/", "Thumbnails/", "Configurations2/", "Basic/", "Fonts/")
+XML_MAX = 20 * 1024 * 1024  # one XML part. The text of a document is far smaller.
+ODT_PARTS_MAX = 10_000  # every formula is a part, or three with its settings and preview
+ODT_READER = Path(__file__).with_name("odt") / "project.py"
+TOO_COMPLEX, INVALID = 3, 4  # exit codes of the reader
 LANG_RE = re.compile(rb'<w:lang\b[^<>]{0,200}?\bw:val="([A-Za-z]{2,3}(?:-[A-Za-z]{2,8})?)"')
 
 
@@ -43,17 +53,20 @@ def convert(kind: str, data: bytes, info: dict[str, Any]) -> dict[str, Any]:
     info = {**info, "kind": kind, "mark": f"x{secrets.token_hex(12)}x", "image_max": UPLOAD_MAX, "images_max": config.load().MAX_FILES_PER_DOC - 1}
     pandoc.command()  # a clear error before any work
     with render._compile_slot(), tempfile.TemporaryDirectory(prefix="import-") as tmp:
-        root = Path(tmp)
+        root, end = Path(tmp), time.monotonic() + pandoc.TIMEOUT_S
         if kind == "docx":
             lang = _check_docx(data, root / "input", issues)
             if lang:
                 info["lang"] = lang
+        elif kind == "odt":
+            info["key"] = info["mark"]
+            _read_odt(data, root)
         else:
             (root / "input").write_bytes(_plain_fences(data))
         (root / "images").mkdir()
         (root / "input.json").write_text(json.dumps(info), encoding="utf-8")
         pandoc.run(["-f", READERS[kind], "-t", "typst+smart", "--wrap=none", "--quiet", "--lua-filter", str(FILTER),
-                    "-o", "main.typ", "input"], root)
+                    "-o", "main.typ", "input"], root, max(end - time.monotonic(), 1))
         result = root / "main.typ"
         if result.stat().st_size > MAX_TXT:
             raise problem(413, "document_too_long", "The converted document is longer than a document can be")
@@ -64,19 +77,55 @@ def convert(kind: str, data: bytes, info: dict[str, Any]) -> dict[str, Any]:
 
 
 def _check_docx(data: bytes, target: Path, issues: Counter[str]) -> str:
-    """Copy the parts of a Word file into a new, uncompressed archive, so that Pandoc sees exactly the bytes that
-    were counted here. Counts what Pandoc leaves out without a word; returns the document's language."""
-    lang, total, seen = "", 0, set()
+    """Counts what Pandoc leaves out of a Word file without a word; returns the document's language."""
+    lang, seen = "", set()
     pictures: list[str] = []
+    for name, part in _unpacked(data, target, config.load().MAX_FILES_PER_DOC + 1):
+        seen.add(name.casefold())
+        if part and name.startswith("word/"):
+            if name == "word/styles.xml":  # the default language stands at the start
+                found = LANG_RE.search(part[:65536])
+                lang = found[1].decode() if found else ""
+            issues.update(_left_out(name, part))
+            if name == "word/_rels/document.xml.rels":
+                pictures = [m[1].decode("utf-8", "replace") for r in _pictures(part)
+                            if b'TargetMode="External"' not in r and (m := re.search(rb'\sTarget="([^"]*)"', r))]
+    if "word/document.xml" not in seen:
+        raise problem(400, "invalid_file", "Not a Word file (.docx)")
+    if missing := sum(posixpath.normpath(posixpath.join("/word", path)).lstrip("/").casefold() not in seen for path in pictures):
+        issues["image_missing"] += missing
+    return lang
+
+
+def _read_odt(data: bytes, root: Path) -> None:
+    """Leaves the document and its pictures in `root` for pandoc_filter/odt.lua."""
+    names = [name for name, _ in _unpacked(data, root / "package.zip", ODT_PARTS_MAX)]
+    if "content.xml" not in names:
+        raise problem(400, "invalid_file", "Not an OpenDocument text (.odt)")
+    code = pandoc.limited([sys.executable, "-I", str(ODT_READER)], root, pandoc.TIMEOUT_S)
+    if code == INVALID:
+        raise problem(400, "invalid_file", "Not an OpenDocument text (.odt), or it is damaged or has a password")
+    if code == TOO_COMPLEX or code < 0:  # below zero: stopped by a signal, here one of the limits
+        raise problem(422, "too_complex", "The file needs too much memory or time to convert")
+    if code:
+        log.warning("odt reader exit %d: %s", code, (root / "stderr.txt").read_bytes()[-2000:].decode("utf-8", "replace"))
+        raise problem(422, "conversion_failed", "The file could not be read")
+    (root / "input").write_bytes(b"")
+
+
+def _unpacked(data: bytes, target: Path, most: int) -> Iterator[tuple[str, bytes]]:
+    """Copy the parts of a file into a new, uncompressed archive, so that its reader sees exactly the bytes that were
+    counted here. Yields each name, with the content of XML parts."""
+    total, seen = 0, set()
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as source, zipfile.ZipFile(target, "w", zipfile.ZIP_STORED) as out:
             entries = [e for e in source.infolist() if not e.is_dir() and not e.filename.startswith(SKIPPED_PARTS)]
-            if len(entries) > config.load().MAX_FILES_PER_DOC + 1:
-                raise problem(413, "too_large_unpacked", "The Word file has too many parts")
+            if len(entries) > most:
+                raise problem(413, "too_large_unpacked", "The file has too many parts")
             for e in entries:
                 name = e.filename
                 if name.startswith("/") or "\\" in name or ".." in PurePosixPath(name).parts or name.casefold() in seen:
-                    raise problem(400, "invalid_file", "The Word file is damaged")
+                    raise problem(400, "invalid_file", "The file is damaged")
                 seen.add(name.casefold())
                 xml = name.casefold().endswith((".xml", ".rels"))
                 limit = min(XML_MAX if xml else EXPORT_MAX, EXPORT_MAX - total)
@@ -85,22 +134,10 @@ def _check_docx(data: bytes, target: Path, issues: Counter[str]) -> str:
                     copy.write(part)
                     total += len(part) or _copy(stream, copy, limit)
                 if total > EXPORT_MAX or len(part) > XML_MAX:
-                    raise problem(413, "too_large_unpacked", "The Word file is too large when unpacked (max 100 MB)")
-                if name.startswith("word/") and xml:
-                    if name == "word/styles.xml":  # the default language stands at the start
-                        found = LANG_RE.search(part[:65536])
-                        lang = found[1].decode() if found else ""
-                    issues.update(_left_out(name, part))
-                    if name == "word/_rels/document.xml.rels":
-                        pictures = [m[1].decode("utf-8", "replace") for r in _pictures(part)
-                                    if b'TargetMode="External"' not in r and (m := re.search(rb'\sTarget="([^"]*)"', r))]
+                    raise problem(413, "too_large_unpacked", "The file is too large when unpacked (max 100 MB)")
+                yield name, part
     except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError, EOFError) as e:
-        raise problem(400, "invalid_file", "Not a Word file (.docx), or it is damaged or has a password") from e
-    if "word/document.xml" not in seen:
-        raise problem(400, "invalid_file", "Not a Word file (.docx)")
-    if missing := sum(posixpath.normpath(posixpath.join("/word", path)).lstrip("/").casefold() not in seen for path in pictures):
-        issues["image_missing"] += missing
-    return lang
+        raise problem(400, "invalid_file", "Not a Word or OpenDocument file, or it is damaged or has a password") from e
 
 
 def _copy(source: IO[bytes], target: IO[bytes], limit: int) -> int:

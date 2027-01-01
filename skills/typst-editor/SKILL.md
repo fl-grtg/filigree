@@ -1,6 +1,6 @@
 ---
 name: typst-editor
-description: Writes, edits and reviews documents in the user's self-hosted Typst editor through its MCP server. Covers theses, papers, reports, slides and .typ files; chapters, figures, citations, bibliographies, source PDFs and Zotero; proofreading, comments and proposals; versions; PDF, Word and LaTeX export; Word, LaTeX and Markdown import. Use when the user mentions their thesis, paper, report, bibliography or a Typst project, asks to proofread, cite, restructure or export it, or names the typst-editor server.
+description: Writes, edits and reviews documents in the user's self-hosted Typst editor through its MCP server. Covers theses, papers, reports, slides and .typ files; chapters, figures, citations, bibliographies, source PDFs and Zotero; proofreading, comments and proposals; versions; PDF, Word and LaTeX export; Word, OpenDocument, LaTeX and Markdown import. Use when the user mentions their thesis, paper, report, bibliography or a Typst project, asks to proofread, cite, restructure or export it, or names the typst-editor server.
 ---
 
 # Typst Editor (MCP)
@@ -28,7 +28,7 @@ Not connected? Ask the user for the server address and an API key (Settings → 
 2. `read(path, outline="only")`, then only the part you need with `offset` and `limit`. In a long document, `search(query, path)` lists every matching line.
 3. `edit` with exact text, all changes of one text in one call, and `check=<document>` to compile it. `write` is for new texts; replacing one needs `base_version`.
 4. Fix every error (`render` shows them again), then look at the changed pages: `render(pages="3-4")`.
-5. `export` gives a link for curl. `upload` takes local files; with `convert` it imports Word, LaTeX or Markdown as a new project.
+5. `export` gives a link for curl. `upload` takes local files; with `convert` it imports Word, OpenDocument (`odt`), LaTeX or Markdown as a new project.
 
 ## Recipes
 

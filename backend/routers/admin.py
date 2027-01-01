@@ -14,6 +14,7 @@ from backend.schemas import (
     AdminSignOut,
     AdminSwitch,
     InviteCreate,
+    Limit,
     PasswordReset,
     ZoteroApp,
 )
@@ -78,6 +79,13 @@ async def set_blocked(name: str, b: AdminSwitch, req: Request, admin: str = Depe
     return {"ok": True}
 
 
+@router.post("/api/admin/users/{name}/storage-limit")
+def set_limit(name: str, b: Limit, req: Request, admin: str = Depends(deps.admin)) -> dict:
+    deps.limited(req, "auth")
+    accounts.set_limit(admin, name, b.limit)
+    return {"ok": True}
+
+
 @router.post("/api/admin/users/{name}/sign-out")
 async def sign_out(name: str, req: Request, b: AdminSignOut | None = None, admin: str = Depends(deps.admin)) -> dict:
     deps.limited(req, "auth")
@@ -97,6 +105,14 @@ def reset_link(name: str, req: Request, admin: str = Depends(deps.admin)) -> dic
     if config.load().DISABLE_PASSWORD_LOGIN:
         raise HTTPException(403, "Password login disabled")
     return accounts.reset_link(admin, name)
+
+
+@router.post("/api/admin/users/{name}/reset-two-factor")
+def reset_two_factor(name: str, req: Request, admin: str = Depends(deps.admin)) -> dict:
+    deps.limited(req, "auth")
+    _other(admin, name)  # the own one needs password and code, see the settings
+    accounts.reset_two_factor(admin, name)
+    return {"ok": True}
 
 
 @router.get("/api/admin/users/{name}/delete")

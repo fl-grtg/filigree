@@ -64,6 +64,12 @@ local function image_path(src)
     if data then return store_image(src, data) end
     return nil, src:match('^%a[%w+.-]*:') and 'image_remote' or 'image_missing'
   end
+  if input.kind == 'odt' then  -- backend/odt has put the pictures of the file there
+    if images[src] then return images[src] end
+    local f = src:match('^image%d+$') and io.open('media/' .. src, 'rb')
+    if f then local data = f:read('a'); f:close(); return store_image(src, data) end
+    return nil, src:match('^%a[%w+.-]*:') and 'image_remote' or 'image_missing'
+  end
   if src:match('^%a[%w+.-]*:') or src:match('^//') then return nil, 'image_remote' end
   return zip_image(src)
 end

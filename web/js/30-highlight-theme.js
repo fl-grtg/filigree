@@ -1,9 +1,10 @@
 // Var-driven token colors: one HighlightStyle for both modes (light/dark differ only
 // via --tok-*). Prec.high beats the two highlighters baked into typstSupport
 // (vendor Typst style + CM default), which were designed for light backgrounds.
-// heading/strong/emphasis still fall back to the CM default; link/invalid are
+// strong/emphasis still fall back to the CM default; link/invalid are
 // intentionally overridden here (CM default: underline-only link, #f00 invalid).
 const typstTheme = HighlightStyle.define([
+  { tag: tags.heading, color: 'var(--tok-heading)' }, // first: code inside a heading keeps its own colors
   { tag: tags.comment, color: 'var(--tok-comment)', fontStyle: 'italic' },
   { tag: tags.monospace, color: 'var(--tok-raw)' },
   { tag: [tags.keyword, tags.atom, tags.bool, tags.null], color: 'var(--tok-keyword)' },
