@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from backend import auth, config, deps, sync
 from backend.constants import MAX_PW, MIN_PW, NAME_RE
 from backend.routers import transfer
-from backend.schemas import AccountCreate, AdminDelete, AdminSignOut, AdminSwitch, InviteCreate, PasswordReset
+from backend.schemas import AccountCreate, AdminDelete, AdminSignOut, AdminSwitch, InviteCreate, Limit, PasswordReset
 from backend.services import accounts, quota
 
 router = APIRouter()
@@ -56,6 +56,13 @@ async def set_blocked(name: str, b: AdminSwitch, req: Request, admin: str = Depe
     accounts.set_blocked(admin, name, b.on)
     transfer.drop(name)
     await sync.kick_all(name)
+    return {"ok": True}
+
+
+@router.post("/api/admin/users/{name}/storage-limit")
+def set_limit(name: str, b: Limit, req: Request, admin: str = Depends(deps.admin)) -> dict:
+    deps.limited(req, "auth")
+    accounts.set_limit(admin, name, b.limit)
     return {"ok": True}
 
 

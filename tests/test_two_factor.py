@@ -287,11 +287,14 @@ def test_administrator_resets_it_with_a_log_entry(alice):
     assert [u["two_factor"] for u in c.get("/api/admin").json()["users"]] == [True, False]
     assert c.post("/api/admin/users/bob/reset-two-factor").status_code == 409  # the own one: settings
     assert c.post("/api/admin/users/nobody/reset-two-factor").status_code == 404
+    while ratelimit.allow("two-factor:alice", two_factor.WRONG_CODES, two_factor.WRONG_WINDOW):
+        pass  # alice has tried too many codes
     for _ in range(2):  # the second time there is nothing left to do, nor to log
         assert c.post("/api/admin/users/alice/reset-two-factor").status_code == 200
     log = [(e["actor"], e["action"], e["target"]) for e in c.get("/api/admin").json()["log"]]
     assert log.count(("bob", "two_factor_off", "alice")) == 1
     assert rows("SELECT * FROM backup_codes") == []
+    assert ratelimit.allow("two-factor:alice", 1, two_factor.WRONG_WINDOW)  # and a new setup is not locked
     assert sign_in(c).status_code == 200
 
 

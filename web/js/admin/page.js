@@ -22,6 +22,7 @@ const PATHS = {
   trash: '<path d="M2.5 4.2h11M6.2 4.2V2.6h3.6v1.6M4.2 4.2l.7 9.2h6.2l.7-9.2M6.6 6.8v3.8M9.4 6.8v3.8"/>',
   hand: '<path d="M2 5.2h9.4M8.8 2.6l2.8 2.6-2.8 2.6M14 10.8H4.6M7.2 8.2l-2.8 2.6 2.8 2.6"/>',
   plus: '<path d="M8 3v10M3 8h10"/>', close: '<path d="M4 4l8 8M12 4l-8 8"/>', up: '<path d="M3 10.5L8 5.5l5 5"/>',
+  disk: '<path d="M1 9 3 3h10l2 6"/><rect x="1" y="9" width="14" height="5" rx="1.5"/><path d="M4 11.5h.1M7 11.5h.1"/>',
   theme: '<path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8 5.6 5.6 0 1 0 13.2 9.6z"/>',
 }
 const icon = name => { // only our own fixed paths
@@ -37,10 +38,13 @@ async function api(method, path, body) {
   const known = { 401: 'admin.signedOutT', 404: 'admin.gone', 409: 'admin.lastAdmin', 429: 'admin.busy' }[r.status]
   throw Object.assign(new Error(t(known || 'admin.failed')), { status: r.status })
 }
-const say = text => { $('note').textContent = text; clearTimeout(noteT); noteT = setTimeout(() => { $('note').textContent = '' }, 4000) }
+const big = text => text.split(/(∞)/).map(x => x === '∞' ? h('span', { className: 'inf' }, x) : x)
+const say = text => { $('note').replaceChildren(...big(text)); clearTimeout(noteT); noteT = setTimeout(() => { $('note').textContent = '' }, 4000) }
 const day = iso => new Date(iso).toLocaleDateString(langCur, { dateStyle: 'medium' })
 const moment = iso => new Date(iso).toLocaleString(langCur, { dateStyle: 'medium', timeStyle: 'short' })
+const NO_LIMIT = 2 ** 50
 const size = n => {
+  if (n >= NO_LIMIT) return '∞'
   let i = 0
   while (n >= 1000 && i < 3) { n /= 1024; i++ }
   return n.toLocaleString(langCur, { maximumFractionDigits: n < 10 && i ? 1 : 0 }) + '\u00a0' + ['B', 'KB', 'MB', 'GB'][i]
@@ -96,6 +100,19 @@ function showLink(title, text, url) { // one line, or several to pass on togethe
 }
 const para = text => h('p', {}, text)
 const field = (text, input) => h('label', { className: 'field' }, text, input)
+function choice(options, change) { // the dropdown of the editor's settings. A <select> opens the system's own menu in some browsers
+  const b = h('button', { type: 'button', className: 'choice', 'aria-haspopup': 'menu' })
+  const items = options.map(([value, text]) => h('button', { type: 'button', role: 'menuitem', value, onclick: () => { menu.hidePopover(); b.set(value) } }, text))
+  const menu = h('div', { className: 'choices', role: 'menu', popover: 'auto', ontoggle: e => e.newState === 'open' && items.find(x => x.value === b.value).focus(),
+    onbeforetoggle: () => { const r = b.getBoundingClientRect(); Object.assign(menu.style, { left: r.left + 'px', top: r.bottom + 4 + 'px', width: r.width + 'px' }) },
+    onkeydown: e => {
+      const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
+      if (step) { e.preventDefault(); items.at((items.indexOf(document.activeElement) + step) % items.length).focus() }
+    } }, items)
+  b.set = value => { b.value = value; b.textContent = items.find(x => x.value === value).textContent; change() }
+  b.popoverTargetElement = b.menu = menu
+  return b
+}
 
 // --- one account: the panel beside the list ---
 const act = (name, path, body = {}) => api('POST', `/api/admin/users/${encodeURIComponent(name)}/${path}`, body)
@@ -114,6 +131,24 @@ const LINKS = {
   block: name => ask({ title: t('admin.blockQ', { name }), body: [para(t('admin.blockQT'))], ok: t('admin.blockB'), bad: true,
     run: async () => { await act(name, 'block', { on: true }); await finish(t('admin.blockOk', { name })) } }),
   unblock: async name => { await act(name, 'block', { on: false }); await finish(t('admin.unblockOk', { name })) },
+  limit: async name => {
+    await load() // how much is in use may have changed since the page was opened
+    const u = userOf(name), GB = 1024 ** 3
+    if (!u) return
+    const gb = h('input', { type: 'number', min: .01, max: 100000, step: 'any', required: true, 'aria-label': t('admin.limitOwn'), value: +((u.own_limit < NO_LIMIT && u.own_limit || data.limit) / GB).toFixed(2) })
+    const unit = h('div', { className: 'gb' }, gb), use = para(''), over = h('p', { className: 'err', role: 'status' }, t('admin.limitOver', { size: size(u.storage) }))
+    const wanted = () => ({ none: NO_LIMIT, own: Math.round(gb.value * GB) })[kind.value] ?? null
+    const fit = () => {
+      const cap = wanted() ?? (u.own_limit ? data.limit : u.limit), full = u.storage > cap
+      unit.hidden = gb.disabled = kind.value !== 'own'
+      use.replaceChildren(...big(t('admin.of', { a: size(u.storage), b: size(cap) })))
+      use.style.visibility = full ? 'hidden' : ''; over.style.visibility = full ? '' : 'hidden' // both keep their place: nothing moves
+    }
+    const kind = choice([['default', t('admin.limitDefault', { size: size(data.limit) })], ['own', t('admin.limitOwn')], ['none', t('admin.limitNone')]], fit)
+    kind.set(!u.own_limit ? 'default' : u.own_limit < NO_LIMIT ? 'own' : 'none')
+    ask({ title: t('admin.limitQ', { name }), body: h('div', { className: 'limit', oninput: fit }, h('div', {}, kind, kind.menu, unit), h('div', {}, use, over)), ok: t('common.save'),
+      run: async () => { const limit = wanted(); await act(name, 'storage-limit', { limit }); await finish(`${t('admin.limitQ', { name })}: ${size(limit ?? data.limit)}`) } })
+  },
   make: name => ask({ title: t('admin.makeQ', { name }), body: [para(t('admin.makeQT'))], ok: t('admin.make'),
     run: async () => { await act(name, 'admin', { on: true }); await finish(t('admin.makeOk', { name })) } }),
   drop: name => ask({ title: t('admin.dropQ', { name }), body: [para(t(name === data.me ? 'admin.dropSelf' : 'admin.dropQT'))], ok: t('admin.drop'),
@@ -150,14 +185,15 @@ function info(u) {
   if (u.admin) access.push(action(u, 'drop', 'shieldOff', t('admin.drop')))
   else if (!u.blocked) access.push(action(u, 'make', 'shield', t('admin.make')))
   if (!me) account.push(action(u, 'del', 'trash', t('admin.del'), true))
-  const fact = (name, value, bad) => [h('dt', {}, name), h('dd', { className: bad ? 'bad' : '' }, String(value))]
+  const fact = (name, value, bad) => [h('dt', {}, name), h('dd', { className: bad ? 'bad' : '' }, big(String(value)))]
   return h('aside', { className: 'mgInfo', 'aria-label': u.name },
     h('div', { className: 'bar' }, h('button', { type: 'button', className: 'ibtn', title: t('common.close'), 'aria-label': t('common.close'), onclick: () => pick('') }, icon('close'))),
     h('div', { className: 'id' + (u.blocked ? ' off' : '') }, face(u.name, u.avatar), h('h2', {}, u.name), h('div', {}, tags(u))),
     h('h3', {}, t('admin.use')),
     h('dl', {}, fact(t('admin.seen'), ago(u.seen)), fact(t('admin.since'), u.created ? day(u.created) : t('admin.unknown')), u.blocked && fact(t('admin.blockedSince'), day(u.blocked)),
       fact(t('admin.projects'), u.shared ? `${u.projects} (${t('admin.shared', { n: u.shared })})` : u.projects),
-      fact(t('admin.storage'), t('admin.of', { a: size(u.storage), b: size(data.limit) }), u.storage >= data.limit * .9)),
+      fact(t('admin.storage'), t('admin.of', { a: size(u.storage), b: size(u.limit) }), u.storage >= u.limit * .9)),
+    h('div', { className: 'acts' }, action(u, 'limit', 'disk', t('admin.limit'))),
     h('h3', {}, t('admin.access')),
     h('dl', {}, fact(t('admin.signIn'), method(u)), fact(t('admin.devices'), u.sessions), fact(t('admin.keys'), u.keys)),
     access.length > 0 && h('div', { className: 'acts' }, access),
@@ -232,22 +268,31 @@ function inviteList() {
 }
 const LOG = {
   admin_on: 'admin.logAdminOn', admin_off: 'admin.logAdminOff', block: 'admin.logBlock', unblock: 'admin.logUnblock', sign_out: 'admin.logOut', reset_link: 'admin.logReset', reset_used: 'admin.logResetUsed',
-  create: 'admin.logCreate', invite: 'admin.logInvite', joined: 'admin.logJoined', invite_off: 'admin.logInviteOff', delete: 'admin.logDelete', handover: 'admin.logHandover', rename: 'admin.logRename', two_factor_off: 'admin.logTwoFactor',
+  create: 'admin.logCreate', invite: 'admin.logInvite', joined: 'admin.logJoined', invite_off: 'admin.logInviteOff', delete: 'admin.logDelete', handover: 'admin.logHandover', rename: 'admin.logRename', storage_limit: 'admin.logLimit', two_factor_off: 'admin.logTwoFactor',
 }
 function logList() {
   if (!data.log.length) return none('log', t('admin.noLog'))
   const year = new Date().getFullYear()
   return h('ul', { className: 'mgRows log' }, data.log.map(e => {
-    const names = { actor: e.actor || t('admin.server'), target: e.target || t('admin.noNote'), detail: e.detail }, at = new Date(e.at)
-    const text = t(e.action === 'sign_out' && e.detail === 'keys' ? 'admin.logOutKeys' : LOG[e.action] || 'admin.failed').split(/\{(\w+)\}/).map((x, i) => i % 2 ? h('b', {}, names[x]) : x)
+    const names = { actor: e.actor || t('admin.server'), target: e.target || t('admin.noNote'), detail: e.action !== 'storage_limit' ? e.detail : e.detail ? size(+e.detail) : t('admin.limitDefault', { size: size(data.limit) }) }, at = new Date(e.at)
+    const text = t(e.action === 'sign_out' && e.detail === 'keys' ? 'admin.logOutKeys' : LOG[e.action] || 'admin.failed').split(/\{(\w+)\}/).map((x, i) => i % 2 ? h('b', {}, big(names[x])) : x)
     const when = { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', ...(at.getFullYear() !== year && { year: 'numeric' }) }
     return h('li', {}, h('div', { className: 'main' }, text), h('time', { dateTime: e.at, title: moment(e.at) }, at.toLocaleString(langCur, when)))
   }))
 }
 
 // --- the frame ---
+const place = () => '/admin' + (picked ? `/${view}/${encodeURIComponent(picked)}` : view === 'all' ? '' : '/' + view)
+function readPlace() { // the address names the list and the account: it can be copied, and Back works
+  const [, , v, name] = location.pathname.split('/')
+  view = Object.hasOwn(FILTER, v) || v === 'invites' || v === 'log' ? v : 'all'
+  picked = FILTER[view] && data.users.some(u => u.name === name) ? name : ''
+  query = ''
+}
+addEventListener('popstate', () => { if (data) { readPlace(); history.replaceState(null, '', place()); paint() } })
 const setView = v => { view = v; picked = ''; query = ''; paint(); document.querySelector('.mgMain').scrollTop = 0 }
 function paint() {
+  if (location.pathname !== place()) history.pushState(null, '', place())
   const keep = document.activeElement?.id || '', user = document.activeElement?.dataset?.user, scroll = document.querySelector('.mgMain')?.scrollTop || 0, infoScroll = document.querySelector('.mgInfo')?.scrollTop || 0
   const u = picked && FILTER[view] ? userOf(picked) : null, blocked = data.users.filter(FILTER.blocked).length
   const item = (id, pic, text, n) => h('button', { type: 'button', className: 'mgItem', id: 'nav-' + id, 'aria-current': id === view ? 'page' : null, onclick: () => setView(id) }, icon(pic), text, n != null && h('span', { className: 'n' }, String(n)))
@@ -259,7 +304,7 @@ function paint() {
   const search = FILTER[view] && h('div', { className: 'mgSearch' }, icon('search'), field, clear)
   $('shell').replaceChildren(h('div', { className: `frame ${view}${u ? ' open' : ''}` },
     h('nav', { className: 'mgSide', 'aria-label': t('shell.admin') },
-      h('div', { className: 'mgBrand' }, h('img', { src: './icon.svg?v=3', alt: '' }), t('shell.admin')),
+      h('div', { className: 'mgBrand' }, h('img', { src: '/icon.svg?v=3', alt: '' }), t('shell.admin')),
       h('div', { className: 'mgNav' }, h('div', { className: 'mgCap' }, t('admin.accounts')), item('all', 'users', t('admin.all'), data.users.length), item('admins', 'shield', t('admin.admins'), data.users.filter(FILTER.admins).length), item('blocked', 'block', t('admin.blockedOnes'), blocked),
         h('div', { className: 'mgCap' }, t('admin.server')), item('invites', 'mail', t('admin.invites'), data.invites.filter(i => inviteState(i) === 'open').length || null), item('log', 'log', t('admin.log'))),
       h('div', { className: 'mgFoot' }, h('a', { className: 'mgItem', href: '/' }, icon('back'), t('admin.back')),
@@ -281,15 +326,17 @@ function flipTheme() {
   try { localStorage.setItem('typst_theme', next) } catch (e) {}
 }
 async function load() {
+  const first = !data
   data = await api('GET', '/api/admin')
   try { localStorage.setItem('typst_in', '1') } catch (e) {} // the editor opens without showing its sign-in form first
+  if (first) { readPlace(); history.replaceState(null, '', place()) } // without the hash: a sign-in token must not be copied along
   if (picked && !userOf(picked)) picked = ''
   paint()
 }
 addEventListener('keydown', e => { if (e.key === 'Escape' && picked && !$('ask').open) pick('') })
 
 // --- pages without data ---
-const solo = (title, text, ...more) => $('shell').replaceChildren(h('main', { className: 'solo' }, h('img', { src: './icon.svg?v=3', alt: '' }), h('h1', {}, title), h('p', {}, text), more))
+const solo = (title, text, ...more) => $('shell').replaceChildren(h('main', { className: 'solo' }, h('img', { src: '/icon.svg?v=3', alt: '' }), h('h1', {}, title), h('p', {}, text), more))
 const editorLink = () => h('a', { className: 'save primary', href: '/' }, t('admin.toEditor'))
 function setPassword() {
   const token = location.hash.slice(1)

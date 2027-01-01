@@ -13,6 +13,7 @@ local C = dofile(pandoc.path.join{folder, 'common.lua'})
 local function part(name) return assert(loadfile(pandoc.path.join{folder, name}))(C) end
 local formulas, image_call, html, word, front_matter, latex =
   part 'formulas.lua', part 'images.lua', part 'html.lua', part 'word.lua', part 'front.lua', part 'latex.lua'
+local odt = part 'odt.lua'
 local input, issue, quoted, typst, inline, raw, rawblock, trim =
   C.input, C.issue, C.quoted, C.typst, C.inline, C.raw, C.rawblock, C.trim
 local formula = formulas.formula
@@ -25,6 +26,7 @@ local labels, by_id = {}, {}       -- label -> kind; id in the source -> label
 local wanted = {}                  -- ids that a link or reference points at
 local number_headings, number_equations = false, false
 local is_latex = input.kind == 'latex'
+local is_office = input.kind == 'docx' or input.kind == 'odt'
 
 local function indent(s) return (s:gsub('\n([^\n])', '\n  %1')) end
 
@@ -259,7 +261,7 @@ local function inlines(list)
   local work, before = false, nil
   for _, x in ipairs(list) do
     local kind = x.t
-    if not PLAIN[kind] or kind == 'Str' and (before == 'Str' or input.kind == 'docx' and x.text:find('["\']')) then work = true; break end
+    if not PLAIN[kind] or kind == 'Str' and (before == 'Str' or is_office and x.text:find('["\']')) then work = true; break end
     before = kind
   end
   if not work then return end
@@ -267,10 +269,10 @@ local function inlines(list)
   for k, x in ipairs(list) do
     local kind = x.t
     if kind == 'Str' then
-      if input.kind == 'docx' and x.text:find("'", 1, true) then  -- inside a word it is an apostrophe
+      if is_office and x.text:find("'", 1, true) then  -- inside a word it is an apostrophe
         x.text = x.text:gsub("([%a\128-\255])'([%a\128-\255])", '%1\u{2019}%2')
       end
-      if input.kind == 'docx' and x.text:find('"', 1, true) then  -- a typed " becomes the quote of the language
+      if is_office and x.text:find('"', 1, true) then  -- a typed " becomes the quote of the language
         for text, quote in x.text:gmatch('([^"]*)("?)') do
           if text ~= '' then out:insert(pandoc.Str(text)) end
           if quote ~= '' then out:insert(raw('"')) end
@@ -409,7 +411,7 @@ end
 -- The document -----------------------------------------------------------------------------------
 
 function Pandoc(d)
-  if is_latex then d = latex.open(d) end
+  if is_latex then d = latex.open(d) elseif input.kind == 'odt' then d = odt.open() end
   local meta, blocks = d.meta, d.blocks
   declared = meta.bibliography ~= nil or input.bibliography ~= ''
   for path in pairs(input.files) do
@@ -452,7 +454,7 @@ function Pandoc(d)
 
   local heads = 0
   blocks:walk{Header = function() heads = heads + 1 end}
-  if input.kind == 'docx' and heads < 3 then  -- headings typed as bold lines
+  if is_office and heads < 3 then  -- headings typed as bold lines
     blocks = pandoc.Blocks(blocks:map(function(b)
       if b.t == 'Para' and #b.content == 1 and b.content[1].t == 'Strong' then
         local text = str(b)
@@ -478,7 +480,7 @@ function Pandoc(d)
     if number and number ~= '(' .. equations .. ')' then sequence = false end
     return pandoc.Span({}, pandoc.Attr(id or '', {'x-equation'}, {['x-number'] = number or '', ['x-tex'] = m.text}))
   end
-  if input.kind == 'docx' and has.Math then
+  if is_office and has.Math then
     blocks = blocks:walk{traverse = 'topdown', Blocks = function(list)
       return list:map(function(b)
         local m, number = word.equation(b)
@@ -531,7 +533,7 @@ function Pandoc(d)
     local id = x.identifier
     if id == '' or not wanted[id] then return end
     if by_id[id] then issue('duplicate_label'); x.identifier = ''; return x end
-    local name = input.kind == 'docx' and kind ~= 'sec' and kind .. '-' .. n[kind] or nil
+    local name = is_office and kind ~= 'sec' and kind .. '-' .. n[kind] or nil
     local plain = is_latex and kind == 'sec' and x.classes:includes('unnumbered')
     x.attributes['x-label'] = new_label(id, plain and 'plain' or kind, name)
     if kind == 'sec' then by_id['text:' .. id] = heading_text(x) end
@@ -551,7 +553,7 @@ function Pandoc(d)
 
   -- Blocks, from the inside out
   list_numbers(blocks)
-  if input.kind == 'docx' then blocks = blocks:walk{BulletList = word.tighten, OrderedList = word.tighten} end
+  if is_office then blocks = blocks:walk{BulletList = word.tighten, OrderedList = word.tighten} end
   if not has.Image then shapes.Image, shapes.Para, shapes.Plain = nil, nil, nil end
   blocks = prepare(blocks)
   local front = {}

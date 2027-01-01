@@ -266,7 +266,7 @@ test('login and session restore remove #login and enable/clear static non-login 
     loadSpell() {}, paintMe() {}, t: k => k, regMode: false, loginCode: null, joinToken: () => '',
     $: id => loginNodes[id] || { style: {}, classList: { add() {} } }, cm: { measure() {} },
     sidebar: async () => {}, watchSidebar() {}, loadInbox: async () => {}, loadServerFonts: async () => {}, loadTpl: async () => {},
-    checkJoin: async () => false, window: {}, openN: 0, docId: '', tplName: '', lastOwn: [], lastShared: [], openDoc() {},
+    checkJoin: async () => false, window: {}, openN: 0, docId: '', tplName: '', lastOwn: [], lastShared: [], openDoc() {}, welcomeStartsOn: () => false,
     remoteBoot: () => false, URLSearchParams, location: { search: '' },
   })
   vm.runInContext(loginFn, ctx)

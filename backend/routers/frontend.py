@@ -40,7 +40,14 @@ def _serve(p: Path, req: Request) -> Response:
 
 
 @router.get("/")
+@router.get("/settings")
+@router.get("/settings/{rest:path}")
+@router.get("/d/{rest:path}")
+@router.get("/p/{rest:path}")
+@router.get("/m/{rest:path}")
+@router.get("/t/{rest:path}")
 def frontend_root(req: Request) -> Response:
+    """One page for every place in the editor: the browser reads the address, this server never looks at it."""
     try:
         return _serve(deps.ROOT / "index.html", req)
     except (FileNotFoundError, RuntimeError, OSError):
@@ -48,6 +55,7 @@ def frontend_root(req: Request) -> Response:
 
 
 @router.get("/admin")
+@router.get("/admin/{rest:path}")
 @router.get("/set-password")
 def frontend_admin(req: Request) -> Response:
     """One small page for both. It holds no data: /api/admin checks who asks."""

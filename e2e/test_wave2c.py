@@ -1,5 +1,5 @@
 """2C: gallery creation (desktop) + tour."""
-from helpers import full_sidebar, register
+from helpers import full_sidebar, register, wait_until
 from playwright.sync_api import expect
 
 
@@ -28,12 +28,67 @@ def test_gallery_paper_under_30s(page):
 
 def test_welcome_gallery_shortcut_preselects_template(page):
     register(page, "welcome_slides")
-    page.locator("#welcome").get_by_role("button", name="Slides").click()
+    page.locator("#welcome").get_by_role("button", name="Slides", exact=True).click()
     expect(page.locator('#galGrid [aria-pressed="true"]')).to_contain_text("Slides")
     expect(page.locator(".galCover")).to_contain_text("Widescreen")
     page.fill("#mInp", "Talk")
     page.click("#mYes")
     expect(page.locator("#cm .cm-content")).to_contain_text("presentation-16-9")
+
+
+def test_sign_up_lands_on_the_entry_points_and_they_open_existing_flows(page):
+    held = []
+    page.route("**/api/notifications", lambda route: held.append(route))
+    register(page, "starts_flows", via_ui=True)
+    starts = page.get_by_role("region", name="Getting started")
+    expect(starts.locator(".wRow")).to_have_count(5)
+    dialog = page.get_by_role("dialog", name="New project")
+    starts.get_by_role("button", name="Write an academic paper").focus()
+    page.keyboard.press("Enter")
+    expect(page.locator('#galGrid [aria-pressed="true"]')).to_have_text("Thesis")
+    wait_until(page, lambda: held, "the notifications")
+    page.evaluate("window.old = document.querySelector('.wStart .wRow')")
+    for route in held:
+        route.continue_()
+    page.unroute("**/api/notifications")
+    page.wait_for_function("!window.old.isConnected")  # the start page was painted anew behind the dialog
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_hidden()
+    page.keyboard.press("ArrowDown")  # the focus is back on the entry, arrows walk the list
+    page.keyboard.press("Enter")
+    expect(dialog.locator(".galDrop")).to_be_focused()
+    expect(page.locator("#mYes")).to_be_disabled()
+    page.keyboard.press("Escape")
+    starts.get_by_role("button", name="Work with others").click()
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_hidden()
+    expect(page.locator("#sharePop")).to_be_hidden()  # cancelled: nothing to share
+    starts.get_by_role("button", name="Learn Typst").click()
+    expect(page.locator("#title")).to_have_text("Tutorial")
+    page.locator('.sbRail [data-rail="home"]').click()
+    starts.get_by_role("button", name="Work with others").click()
+    page.fill("#mInp", "Team paper")
+    page.press("#mInp", "Enter")
+    expect(page.locator("#title")).to_have_text("Team paper")
+    expect(page.locator("#sharePop").get_by_role("textbox", name="Username")).to_be_visible()
+    page.keyboard.press("Escape")
+    page.locator('.sbRail [data-rail="home"]').click()
+    expect(page.locator("#welcome .wDocTile", has_text="Team paper")).to_be_visible()
+    expect(starts).to_have_count(0)
+
+
+def test_entry_points_stay_hidden_and_fit_a_phone(page):
+    page.set_viewport_size({"width": 360, "height": 740})
+    register(page, "starts_phone")
+    starts = page.locator(".wStart")
+    expect(starts.locator(".wRowSub").first).to_be_visible()
+    assert page.evaluate("() => { const w = document.getElementById('welcome'); return w.scrollWidth <= w.clientWidth }")
+    starts.get_by_role("button", name="Hide").click()
+    expect(starts).to_have_count(0)
+    expect(page.locator("#welcome .wPrimary")).to_be_focused()
+    page.reload()
+    expect(page.locator("#welcome .wDocTile")).to_have_count(1)
+    expect(starts).to_have_count(0)
 
 
 def test_gallery_keyboard_selection_creates_selected_document(page):
@@ -85,7 +140,7 @@ def test_invalid_replacement_blocks_import_and_cancel_resets_dialog(page):
     picker.set_input_files({"name": "Draft.typ", "mimeType": "text/plain", "buffer": b"Draft"})
     expect(page.locator("#mYes")).to_be_enabled()
     picker.set_input_files({"name": "Notes.txt", "mimeType": "text/plain", "buffer": b"Notes"})
-    expect(page.locator(".galUpload [role=status]")).to_contain_text("Choose one Word, LaTeX, Markdown or Typst file")
+    expect(page.locator(".galUpload [role=status]")).to_contain_text("Choose one Word, OpenDocument, LaTeX, Markdown or Typst file")
     expect(page.locator("#mYes")).to_be_disabled()
     page.press("#mInp", "Enter")
     expect(page.locator("#modal")).to_be_visible()

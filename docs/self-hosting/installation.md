@@ -117,6 +117,10 @@ docker compose exec app python scripts/admin.py add alice
 
 `remove alice` takes the role away and `list` shows all administrators. Without Docker, run `python scripts/admin.py add alice` with the same `DATA_DIR` as the app.
 
+### Storage limits
+
+Everybody starts with `MAX_BYTES_PER_USER` (2 GB). To change that for one user, open the account and choose **Change storage limit**: the server default, an own limit or unlimited. A project counts for its owner. If more is already in use, nothing is deleted, but new files, versions and changes to documents are not saved until there is room. The limits per file always apply.
+
 ## Forgotten passwords
 
 Open the account under **Administration** and choose **New password**. You get a link to pass on; it works once, for 24 hours. Setting the password signs the user out everywhere.
@@ -178,7 +182,7 @@ Notes:
 
 - Keep `--workers 1`. Live sync keeps its rooms in memory, so the server refuses to start with more than one worker.
 - Install the Typst CLI (the version pinned as `TYPST_VERSION` in the [`Dockerfile`](../../Dockerfile)) and put it on `PATH`. Without it, server-side export and rendering for agents are unavailable. Editing and the in-browser preview still work.
-- Install [Pandoc](https://github.com/jgm/pandoc/releases) 3.15 or newer and put it on `PATH` to import Word, LaTeX and Markdown files and to export Word and LaTeX. Without it, the editor does not offer these formats and everything else works.
+- Install [Pandoc](https://github.com/jgm/pandoc/releases) 3.15 or newer and put it on `PATH` to import Word, OpenDocument, LaTeX and Markdown files and to export Word and LaTeX. Without it, the editor does not offer these formats and everything else works.
 - Install `git` if projects should be able to save their versions as Git commits. Without it, that setting is unavailable.
 - The setup link is in the output of the server, see [First sign-in](#first-sign-in).
 - For development with auto-reload, see [Development](../development/development.md).

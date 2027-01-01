@@ -1,8 +1,8 @@
-async function paintImageFile(name) {
+async function paintImageFile(name) { // every file that is no text: a picture, a font sample, or a card with what one can do
   let imageFile = $('imageFile')
   if (!imageFile) { imageFile = el('div', 'imageFile'); imageFile.id = 'imageFile'; $('editWrap').appendChild(imageFile) }
   const font = FONT_EXT.test(name)
-  const on = !!docId && !!activeFile && !tplName && (font || /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico)$/i.test(name))
+  const on = !!name && !!docId && !!activeFile && !tplName && !TEXT_EXT.test(activeFile)
   imageFile.hidden = !on
   const clear = () => {
     if (imageFile.dataset.url) URL.revokeObjectURL(imageFile.dataset.url)
@@ -17,18 +17,14 @@ async function paintImageFile(name) {
   const session = window.changeSession
   const proposed = session?.files.get(sessionKey({ kind: 'file', path: name }))
   const key = docProject + '/' + name + '@' + (version || '') + (session ? ':' + session.previewRevision + ':' + session.original : '')
-  if (key === imageFile.dataset.key) {
-    if (imageFile.dataset.failed) { imageFile.dataset.failed = '1'; imageFile.hidden = true; $('cmWrap').hidden = false }
-    else $('cmWrap').hidden = true
-    return
-  }
   $('cmWrap').hidden = true
-  delete imageFile.dataset.failed
+  if (key === imageFile.dataset.key) return
   clear()
   imageFile.dataset.key = key
+  if (!font && !/\.(png|jpe?g|gif|webp|svg|avif|bmp|ico)$/i.test(name)) { paintFileCard(imageFile, name); return }
   const view = el('img')
   view.alt = name
-  view.onerror = () => { if (imageFile.dataset.key === key) { imageFile.dataset.failed = '1'; imageFile.hidden = true; $('cmWrap').hidden = false } }
+  view.onerror = () => { if (imageFile.dataset.key === key) { clear(); paintFileCard(imageFile, name) } }
   try {
     const staged = proposed ? sessionBytes(proposed, session.original || proposed.action === 'delete') : null
     if (proposed && staged == null) { toast(t('packages.fileAbsent')); view.onerror(); return }
@@ -45,6 +41,30 @@ async function paintImageFile(name) {
     view.addEventListener('load', () => { const fd = $('fdims'); if (fd && activeFile === name && view.naturalWidth) fd.textContent = `${view.naturalWidth} \u00d7 ${view.naturalHeight} px` }) // first load lands after paintFileInfo ran
   } catch (e) { view.onerror() }
 }
+function paintFileCard(box, name) { // a file the editor cannot show
+  const path = activeFile, project = projects.find(p => p.id === docProject), size = lastFiles.find(f => f.path === path)?.size
+  const wrap = el('div', 'fontFile'), acts = el('div', 'fileActs'), ext = fileExt(name)
+  const convert = importable(name) && project && projectEditable(project) && !openedTrashed && !window.changeSession && !window.suggestionDraft
+  if (convert) {
+    const b = el('button', 'save primary', t('import.convert'))
+    b.type = 'button'; acts.append(b)
+    b.onclick = async () => {
+      b.disabled = true
+      try {
+        const response = await fetch(fileUrl(path))
+        if (!response.ok) throw Error(expMsg(await response.text()))
+        await importInto(project, new File([await response.blob()], path.split('/').pop()), path.split('/').slice(0, -1).join('/'))
+      } catch (e) { toast(e.message) } finally { b.disabled = false }
+    }
+  }
+  const save = el('button', 'btn', t('files.download'))
+  save.type = 'button'; save.onclick = () => $('dlTyp').onclick(); acts.append(save)
+  if (ext) wrap.append(el('div', 'fontKind', ext))
+  wrap.append(el('div', 'fontName', path.split('/').pop()))
+  if (size != null) wrap.append(el('div', null, fmtSize(size)))
+  wrap.append(el('p', null, t(convert ? 'files.noViewConvert' : 'files.noView')), acts)
+  box.replaceChildren(wrap)
+}
 let fontFaceN = 0
 const fontRange = (a, z) => Array.from({ length: z.charCodeAt(0) - a.charCodeAt(0) + 1 }, (_, i) => String.fromCharCode(a.charCodeAt(0) + i))
 const FONT_SETS = [['files.fontLetters', [...fontRange('A', 'Z'), ...'ÄÖÜ'].map(c => c + c.toLowerCase()).concat('ß')],
@@ -52,7 +72,7 @@ const FONT_SETS = [['files.fontLetters', [...fontRange('A', 'Z'), ...'ÄÖÜ'].m
 async function paintFontFile(box, name, bytes, key) { // font tab: quiet card like the preview empty state, "Aa" and glyph lists in the font itself
   const family = parseFontFamiliesJS(new Uint8Array(bytes))[0] || name.split('/').pop().replace(/\.[^.]+$/, '')
   const face = new FontFace('typst-editor-font-' + (++fontFaceN), bytes)
-  await face.load() // unsupported for the browser (e.g. some collections): throws into the text fallback
+  await face.load() // unsupported for the browser (e.g. some collections): the file card is shown instead
   if (box.dataset.key !== key) return
   document.fonts.add(face); box.fontFace = face
   const ff = '"' + face.family + '"'

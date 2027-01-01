@@ -83,10 +83,12 @@ async function login(u, p) {
     loadServerFonts()
     watchSidebar()
     await loadTpl(); const joined = await checkJoin()
-    if (openN === 0 && !docId && !tplName && !hadJoin && !joined) {
+    const linked = globalThis.openBootLink && !docId && !openingDoc && !tplName && !hadJoin && !joined && await globalThis.openBootLink()
+    if (openN === 0 && !docId && !tplName && !hadJoin && !joined && !linked && !welcomeStartsOn()) {
       const pick = (lastOwn.find(x => x.title === 'Tutorial') || lastOwn[0] || lastShared[0])
       if (pick) openDoc(pick.id)
     }
+    globalThis.startLinks?.()
   } finally { go.disabled = false; mode.disabled = false; go.textContent = regMode ? t('login.signUp') : t('login.signIn') }
 }
 $('login').onsubmit = e => { e.preventDefault(); login($('u').value, $('p').value).catch(err => {
@@ -97,7 +99,7 @@ $('login').onsubmit = e => { e.preventDefault(); login($('u').value, $('p').valu
 $('out').onclick = () => api('POST', '/api/logout').then(() => { // a failed logout keeps the session: say so, never reload into it as if signed out
   sessionLeft = true
   try { clearTimeout(sideESTimer); sideES?.close(); sideES = null } catch (e) {}
-  try { sessionStorage.setItem('typst_logged_out', '1'); localStorage.removeItem('typst_in') } catch (e) {}
+  try { sessionStorage.setItem('typst_logged_out', '1'); sessionStorage.removeItem('typst_link'); localStorage.removeItem('typst_in') } catch (e) {}
   try { // an explicit logout drops #token (or the legacy ?token) from this tab; a bookmark still has it
     const q = new URLSearchParams(location.search), h = new URLSearchParams((location.hash || '').replace(/^#/, ''))
     const hadQ = q.has('token'), hadH = h.has('token')
@@ -108,6 +110,9 @@ $('out').onclick = () => api('POST', '/api/logout').then(() => { // a failed log
       history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + (hash ? '#' + hash : ''))
     }
   } catch (e) {}
+  const kept = new URLSearchParams(location.search) // the next account must not read what was open
+  for (const k of ['source', 'proposal', 'comment', 'panel', 'show']) kept.delete(k)
+  history.replaceState({ at: history.state?.at || 0 }, '', '/' + (kept.size ? '?' + kept : '') + location.hash)
   location.reload()
 }).catch(e => toast(e.message))
 let renBusy = false // double-click: no second dialog/POST while one rename flies
@@ -152,15 +157,16 @@ function askNewDoc({ project = false, template = 'blank', file = null } = {}) {
       $('mNo').onclick = yes.onclick = inp.onkeydown = null
       yes.disabled = false
       close.remove(); label.remove(); gallery.close(); inp.removeAttribute('maxlength')
-      prev?.focus?.(); res(v)
+      welcomeTwin(prev)?.focus(); res(v)
     }
-    askRes = () => done(null)
+    askRes = v => done(v || null)
     close.onclick = $('mNo').onclick = () => done(null)
     yes.onclick = () => { if (!gallery.convert()) done(gallery.result()) }
     inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); yes.click() } }
     if (mobileLayout.matches) gallery.focus()
     else { inp.focus(); inp.select() }
     if (file) gallery.choose(file)
+    else if (template === 'upload') gallery.upload()
   })
 }
 function askNewTpl(uploadName, headTitle) { // one dialog: name + folder radio (like askNewDoc, not 3 cascades)
@@ -192,13 +198,14 @@ async function newProjectFromMenu(template, file) {
   if (!r) return
   const b = $('new'); b.disabled = true
   try {
+    if (r.open) return await r.open() // the dialog already made the project
     const title = r.title.trim() || t('projects.new')
     if (r.documents) {
       const result = await importProjectZip(r.file, title, r.documents)
       return await openImportedProject(result)
     }
     const content = r.file ? await r.file.text() : galleryContent(r.tpl)
-    openDoc((await api('POST', '/api/docs/create', { title, content, folder: '' })).id)
+    await openDoc((await api('POST', '/api/docs/create', { title, content, folder: '' })).id)
   } catch (e) { toast(e.message) } finally { b.disabled = false }
 }
 window.newProjectFromMenu = newProjectFromMenu // menubar proxy (classic ui-layer): File > New project opens the centered dialog
@@ -462,9 +469,9 @@ if (readTok) {
     if (location.hash === '#inbox') {
       history.replaceState(null, '', location.pathname + location.search)
       $('inboxBtn').click()
-    } else if (!docId && !openingDoc && !tplName && !hadJoin && !joined && bootDoc?.user === user && [...lastOwn, ...lastShared].some(x => x.id === bootDoc.id)) bootOpen = openDoc(bootDoc.id, { keepMenu: true })
+    } else if (!docId && !openingDoc && !tplName && !hadJoin && !joined && !(bootOpen = globalThis.openBootLink?.()) && bootDoc?.user === user && [...lastOwn, ...lastShared].some(x => x.id === bootDoc.id)) bootOpen = openDoc(bootDoc.id, { keepMenu: true })
   }).catch(e => { console.warn('session restore failed', e); showLogin(); return loadAuthConfig(hadOidcErr, hadInvite, undefined, tokenInvalid).then(() => { if (tokenInvalid) $('err').textContent = t('login.linkInvalid') }) })
-    .finally(async () => { try { await bootOpen } finally { window.__ready = true } }) // test hook: login form usable, or sidebar painted and the last document open again
+    .finally(async () => { try { await bootOpen; await globalThis.startLinks?.() } finally { window.__ready = true } }) // test hook: login form usable, or sidebar painted and the last document open again
   try { (window.requestIdleCallback || (fn => setTimeout(fn, 1500)))(() => { if (!window.__noWarm && (typeof matchMedia !== 'function' || matchMedia('(pointer:fine)').matches)) ensureTypst().catch(() => {}) }) } catch (e) {} // warm compiler when idle on desktop: iPad avoids a second 30 MB compiler alongside the worker; browser tests skip it with __noWarm
 }
 window.__booted = true // module alive: login guard in classic script stands down

@@ -218,17 +218,38 @@ function replacePreview(project, sources, initial, uses = null, names = null, is
   head.prepend(el('b', null, t(uses ? 'nav.rename' : 'shell.wsSearch')), projectName)
   const fields = el('div', 'navFields'), replaceField = uses ? replacement : navField(navIcons.replace, replacement)
   head.after(fields)
+  const options = {}, filter = el('input')
   if (uses) {
     const before = el('code', 'oldSymbol', initial)
     before.title = initial
     fields.append(before, navGlyph(svgI('<path d="M2 8h12m-5-5 5 5-5 5"/>')), replaceField)
   } else {
-    fields.append(navField(navIcons.search, query), replace, replaceField)
-    replaceField.hidden = true
+    const field = navField(navIcons.search, query), toggles = el('span', 'searchOptions'), filterField = navField(navIcons.files, filter)
+    query.className = 'searchQuery'
+    for (const [key, name, label] of [['matchCase', t('shell.matchCase'), 'Aa'], ['word', t('nav.wholeWord'), 'ab'], ['regex', t('shell.regex'), '.*'], ['files', t('nav.filter'), navGlyph(navIcons.files)]]) {
+      const button = el('button', 'ibtn')
+      button.append(label); button.type = 'button'; button.title = name
+      button.setAttribute('aria-label', name); button.setAttribute('aria-pressed', 'false')
+      button.onclick = () => {
+        options[key] = !options[key]
+        button.setAttribute('aria-pressed', String(options[key]))
+        filterField.hidden = !options.files
+        search(); if (key === 'files' && options.files) filter.focus()
+      }
+      toggles.append(button)
+    }
+    filter.placeholder = '**/*.typ,!vendor/**'; filter.spellcheck = false
+    filter.setAttribute('aria-label', t('nav.filter')); filter.oninput = () => search()
+    field.append(toggles)
+    fields.append(field, replace, replaceField, filterField)
+    replaceField.hidden = filterField.hidden = true
   }
   foot.append(all, count, apply); dialog.append(foot)
-  let hits = [], busy = false
+  let hits = uses ? uses.map(h => ({ ...h, checked: true })) : [], problem = '', busy = false
+  let stopSearch = null // set while a regular expression runs: the list still shows the matches before it
   const groups = new Map()
+  const clip = text => text.length > 200 ? text.slice(0, 200) + '…' : text
+  const replaced = hit => searchExpand(replacement.value, hit.file.text, hit.groups)
   function syncCheck(check, matches) {
     check.checked = matches.every(h => h.checked)
     check.indeterminate = !check.checked && matches.some(h => h.checked)
@@ -243,35 +264,48 @@ function replacePreview(project, sources, initial, uses = null, names = null, is
     syncCheck(all, hits)
     for (const { check, matches } of groups.values()) if (check) syncCheck(check, matches)
     dialog.classList.toggle('hasReplacement', editing && !!name && !invalid)
+    const total = hits.length < SEARCH_MAX || uses ? hits.length : SEARCH_MAX + '+'
     count.textContent = invalid && name && name !== initial ? t('nav.invalid') : editing && !uses
-      ? t('nav.count', { selected, total: hits.length }) : t('nav.matches', { total: hits.length })
-    foot.hidden = !hits.length
+      ? t('nav.count', { selected, total }) : t('nav.matches', { total })
+    if (stopSearch) count.textContent = t('sources.searching')
+    foot.hidden = !hits.length && !stopSearch
     apply.hidden = !editing || !hits.length
     apply.textContent = uses ? t('nav.rename') : hits.length && !name ? t('nav.remove') : t('nav.apply')
     apply.classList.toggle('remove', !uses && !!hits.length && !name)
     dialog.classList.toggle('removing', !apply.hidden && apply.classList.contains('remove'))
-    apply.disabled = busy || !selected || invalid || name === query.value
+    apply.disabled = busy || !!stopSearch || !selected || invalid || !hits.some(h => h.checked && replaced(h) !== h.file.text.slice(h.from, h.to))
+  }
+  function search() {
+    stopSearch?.(); stopSearch = null
+    const files = options.files ? sources.filter(searchFilter(filter.value)) : sources, texts = files.map(f => f.text)
+    const show = (found, message = '') => {
+      stopSearch = null; problem = message
+      hits = found.map(h => ({ ...h, file: files[h.file], checked: writable }))
+      query.setAttribute('aria-invalid', String(!!problem)); paint()
+    }
+    if (!query.value) return show([])
+    let re
+    try { re = searchPattern(query.value, options) } catch (e) { return show([], t('nav.badRegex')) }
+    if (!options.regex) return show(searchMatches(texts, re, SEARCH_MAX))
+    const wait = setTimeout(() => { // while typing
+      try { stopSearch = searchInWorker(texts, re, found => show(found || [], found ? '' : t('nav.slowRegex'))) } catch (e) { show([], e.message) } // no workers in this browser
+    }, 150)
+    stopSearch = () => clearTimeout(wait)
+    if (problem) { problem = ''; query.setAttribute('aria-invalid', 'false'); list.replaceChildren(); list.hidden = true } // it was about the text before
+    update()
   }
   function paint() {
     list.replaceChildren(); groups.clear()
     const needle = query.value
-    hits = uses ? uses.map(h => ({ ...h, checked: true })) : []
-    if (!uses && needle) {
-      for (const file of sources) {
-        let from = file.text.indexOf(needle)
-        while (from !== -1) {
-          const to = from + needle.length
-          hits.push({ file, from, to, checked: writable })
-          from = file.text.indexOf(needle, to)
-        }
-      }
-    }
     for (const hit of hits) {
       if (!groups.has(hit.file)) groups.set(hit.file, { matches: [] })
       groups.get(hit.file).matches.push(hit)
     }
     let drawn = 0
-    if (needle && !hits.length) list.append(searchEmpty())
+    if (needle && !hits.length) {
+      const empty = problem ? el('div', 'empty', problem) : searchEmpty()
+      empty.setAttribute('role', 'status'); list.append(empty)
+    }
     list.hidden = !needle; list.scrollTop = 0
     function draw() {
       for (const hit of hits.slice(drawn, drawn + 100)) {
@@ -301,8 +335,11 @@ function replacePreview(project, sources, initial, uses = null, names = null, is
         check.setAttribute('aria-label', sourceLocation(hit))
         check.onchange = () => { hit.checked = check.checked; update() }
         const line = el('code')
-        line.append(text.slice(Math.max(0, from - 45), from).split('\n').pop(), el('mark', null, needle))
-        if (editing) line.append(el('ins', null, replacement.value))
+        line.append(text.slice(Math.max(0, from - 45), from).split('\n').pop(), el('mark', null, clip(text.slice(from, to))))
+        if (editing) {
+          const preview = el('ins', null, clip(replaced(hit)))
+          preview.hit = hit; line.append(preview)
+        }
         line.append(text.slice(to, to + 55).split('\n')[0])
         jump.append(el('small', null, sourceLocation(hit).split(':').pop()), line)
         jump.onclick = () => { dialog.close(); sourceJump(project, hit).catch(e => toast(e.message)) }
@@ -327,19 +364,19 @@ function replacePreview(project, sources, initial, uses = null, names = null, is
     list.querySelectorAll('input').forEach(check => { check.checked = all.checked })
     update()
   }
-  query.oninput = paint
+  query.oninput = search
   query.onkeydown = e => {
     if (e.isComposing || e.key !== 'Enter') return
     e.preventDefault()
     if (editing) replacement.focus()
-    else list.querySelector('.navHit .navRow')?.click()
+    else if (!stopSearch) list.querySelector('.navHit .navRow')?.click()
   }
   replacement.oninput = () => {
-    list.querySelectorAll('ins').forEach(node => { node.textContent = replacement.value })
+    list.querySelectorAll('ins').forEach(node => { node.textContent = clip(replaced(node.hit)) })
     update(); fade()
   }
   apply.onclick = async () => {
-    if (!editing || busy || project !== docProject || bibStaged() || openedTrashed) return
+    if (!editing || busy || stopSearch || project !== docProject || bibStaged() || openedTrashed) return
     const chosen = new Map()
     for (const hit of hits) if (hit.checked) {
       if (!chosen.has(hit.file)) chosen.set(hit.file, [])
@@ -348,11 +385,12 @@ function replacePreview(project, sources, initial, uses = null, names = null, is
     const edits = []
     for (const [file, matches] of chosen) {
       let content = '', start = 0
-      for (const { from, to } of matches.sort((a, b) => a.from - b.from)) {
-        content += file.text.slice(start, from) + replacement.value
-        start = to
+      for (const hit of matches.sort((a, b) => a.from - b.from)) {
+        content += file.text.slice(start, hit.from) + replaced(hit)
+        start = hit.to
       }
-      edits.push({ doc_id: file.doc_id, path: file.path, base: file.text, content: content + file.text.slice(start) })
+      content += file.text.slice(start)
+      if (content !== file.text) edits.push({ doc_id: file.doc_id, path: file.path, base: file.text, content })
     }
     busy = true; update()
     try {
@@ -366,5 +404,7 @@ function replacePreview(project, sources, initial, uses = null, names = null, is
       busy = false; update(); count.textContent = e.detail?.code === 'stale_source' ? t('nav.stale') : e.message
     }
   }
-  paint(); dialog.showModal(); (uses ? replacement : query).focus()
+  dialog.addEventListener('close', () => stopSearch?.())
+  if (uses) paint(); else search()
+  dialog.showModal(); (uses ? replacement : query).focus()
 }

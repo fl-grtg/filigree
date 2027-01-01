@@ -75,7 +75,7 @@ def transfer(source: str, target: str, kind: str, doc_id: str, name: str,
                             con.execute('DELETE FROM invites WHERE doc_id=?', (doc_id,))
                             con.execute("DELETE FROM comments WHERE doc_id=? AND package_id<>''", (doc_id,))  # the old project's proposals stay there
                     else:
-                        con.execute('INSERT INTO docs(id,owner,title,content,folder,project_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)', (new_id, target_owner, title, text, dest_folder, target, now, now))
+                        con.execute('INSERT INTO docs(id,owner,title,content,folder,project_id,created_at,updated_at,export_settings) VALUES (?,?,?,?,?,?,?,?,?)', (new_id, target_owner, title, text, dest_folder, target, now, now, d['export_settings']))
                 else:
                     name = project_files.clean(name, new=False)
                     if duplicate:

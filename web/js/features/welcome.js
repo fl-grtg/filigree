@@ -16,6 +16,8 @@ function wIco(name) { // a function, not a table: closeView() paints during boot
   upload: '<path d="M8 10.5V2.5"/><path d="M4.8 5.5L8 2.3l3.2 3.2"/><path d="M2.5 10v2.3c0 .8.7 1.5 1.5 1.5h8c.8 0 1.5-.7 1.5-1.5V10"/>',
   book: '<path d="M2 3.5c2-.8 4-.8 6 .6 2-1.4 4-1.4 6-.6v9c-2-.8-4-.8-6 .6-2-1.4-4-1.4-6-.6z"/><path d="M8 4.1v9"/>',
   doc: '<path d="M4 1.8h5.2L12.5 5v9.2H4z"/><path d="M9 1.8V5h3.5"/>',
+  slides: '<path d="M2 3h12v8H2zM8 11v2.5M5.5 13.5h5"/>',
+  people: '<circle cx="6" cy="5.5" r="2.3"/><path d="M1.8 13c.3-2.4 1.9-3.7 4.2-3.7s3.9 1.3 4.2 3.7M10.5 3.5a2.2 2.2 0 0 1 0 4.1M12 9.8c1.3.5 2 1.6 2.2 3.2"/>',
   bell: '<path d="M8 2.2a4 4 0 0 0-4 4c0 3-1.5 4.3-1.5 4.3h11S12 9.2 12 6.2a4 4 0 0 0-4-4z"/><path d="M6.5 13a1.5 1.5 0 0 0 3 0"/>',
   }[name]
 }
@@ -97,6 +99,33 @@ function welcomeProjectTile({ p, at, pin }) {
   b.dataset.projectId = p.id
   return b
 }
+function welcomeStartsKey() { return 'typst_starts_hidden:' + user }
+function welcomeStartsOn() { // only before the first project, own or shared: the seeded Tutorial alone does not count
+  if (!sideLoaded) return false
+  try { if (localStorage.getItem(welcomeStartsKey())) return false } catch (e) {}
+  if (projects.every(p => p.owner === user && p.title === 'Tutorial' && p.documents.length === 1 && p.documents[0].title === 'Tutorial' && !p.files.length)) return true
+  try { localStorage.setItem(welcomeStartsKey(), '1') } catch (e) {} // for good: deleting every project does not make anybody new again
+  return false
+}
+function welcomeStarts(tutorial) { // what a new user came for, each opens an existing flow
+  const row = (icon, title, sub, run) => welcomeRow(welcomeIcon(wIco(icon), 16), title, sub, '', run)
+  const rows = [
+    row('doc', t('docs.wStartPaper'), t('docs.wStartPaperSub'), () => newProjectFromMenu('thesis')),
+    row('upload', t('docs.wStartImport'), importReady ? t('import.formats') : t('gallery.formats', { mb: PROJECT_ZIP_MB }), () => newProjectFromMenu('upload')),
+    row('slides', t('docs.wStartSlides'), t('docs.wStartSlidesSub'), () => newProjectFromMenu('slides')),
+    row('people', t('docs.wStartTeam'), t('docs.wStartTeamSub'), async () => {
+      await newProjectFromMenu('blank')
+      if (docId) $('shareBtn').click() // still on the start page: cancelled
+    }),
+  ]
+  if (tutorial) rows.push(row('book', t('docs.wStartLearn'), t('docs.wStartLearnSub'), () => openDoc(tutorial.id)))
+  const hide = el('button', 'wMore', t('docs.wStartHide')); hide.type = 'button'
+  hide.setAttribute('aria-describedby', 'wStartH')
+  hide.onclick = () => { if (lsSet(welcomeStartsKey(), '1')) { paintWelcome(); $('welcome').querySelector('.wPrimary').focus() } }
+  const card = welcomeCard('wStartH', t('docs.wStart'), rows, hide)
+  card.classList.add('wStart')
+  return card
+}
 function welcomeTemplates() {
   const section = el('section', 'wTemplates')
   const grid = el('div', 'wCovers')
@@ -110,14 +139,18 @@ function welcomeTemplates() {
   section.append(el('h2', 'wCardHead', t('docs.wTemplates')), grid)
   return section
 }
+function welcomeTwin(b) { // a repaint replaces the buttons: the keyboard focus goes to the same one of the new page
+  return b?.isConnected ? b : [...$('welcome').querySelectorAll('button')].find(x => x.textContent === b?.textContent)
+}
 function paintWelcome() {
   const box = $('welcome')
   if (!box || !welcomeOn()) return
   const inner = el('div', 'wInner')
   const head = el('div', 'wHead')
   const greeting = el('div')
-  const title = el('h1', 'wTitle', t('docs.wTitle')); title.id = 'wTitle'
-  greeting.append(title, el('p', 'wSub', t('docs.wLead')))
+  const starts = welcomeStartsOn()
+  const title = el('h1', 'wTitle', t(starts ? 'docs.welcome' : 'docs.wTitle')); title.id = 'wTitle'
+  greeting.append(title, el('p', 'wSub', t(starts ? 'docs.wLeadNew' : 'docs.wLead')))
   const acts = el('div', 'wActs')
   const create = welcomeButton(t('docs.wNew'), 'new', () => newProjectFromMenu(), 'wBtn'); create.classList.add('wPrimary')
   acts.append(create, welcomeButton(t('docs.wImport'), 'upload', () => $('docPick').click(), 'wBtn'))
@@ -131,9 +164,12 @@ function paintWelcome() {
   const work = el('div', 'wWork')
   const inbox = welcomeInboxCard()
   if (inbox) work.append(inbox)
+  if (starts) work.append(welcomeStarts(tut))
   const recent = recentProjects.length ? recentProjects.map(welcomeProjectTile) : [el('p', 'wEmpty', t('docs.wEmpty'))]
   work.append(welcomeCard('wRecentH', t('docs.wRecent'), recent))
   inner.append(work, welcomeTemplates())
   box.onkeydown = welcomeKeys
+  const focused = box.contains(document.activeElement) && document.activeElement
   box.replaceChildren(inner)
+  if (focused) welcomeTwin(focused)?.focus()
 }

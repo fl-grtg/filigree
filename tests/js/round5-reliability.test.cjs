@@ -333,7 +333,7 @@ test('imgPick performs the one-shot swap in a session and the plain upload other
     toast() {}, queueRender() {}, switchTab: async () => {}, insImage: () => { throw Error('no insert during swap') },
     imgPick: () => {}, uploadHere: () => () => true, sessionReplaceFile: async (n, f) => { swaps.push([n, f.name]); return n },
     upFile: async f => { picked.push(['up', f.name]); return 'x' },
-    upText: async f => { picked.push(['txt', f.name]); return 'x' },
+    upText: async f => { picked.push(['txt', f.name]); return 'x' }, importAsks: () => false,
   })
   swaps = c.swaps = []; picked = c.picked = []
   vm.runInContext(files.slice(files.indexOf("$('imgPick').addEventListener('cancel',"), files.indexOf("cm.contentDOM.addEventListener('paste'")), c)

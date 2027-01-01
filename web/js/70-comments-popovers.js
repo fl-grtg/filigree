@@ -283,6 +283,7 @@ function askPick(head, opts) { // choice cards in modal (index|-1), opts: [title
 }
 let pickPopClose = null
 function closePickPop() { if (pickPopClose) pickPopClose(-1) }
+addEventListener('drop', e => { window.__menuPopOrigin = { left: e.clientX, top: e.clientY, anchorLeft: e.clientX, at: Date.now() } }, true) // a question about what was dropped opens where it was dropped
 function pickPop(head, opts, anchor = null, o = {}) { // compact menu-style anchored picker (index|-1|'back'), no fullscreen blur
   closePickPop()
   return new Promise(res => {
