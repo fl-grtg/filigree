@@ -5,7 +5,7 @@ const vm = require('node:vm')
 const history = readFileSync('web/js/84-history.js', 'utf8')
 
 function setup(extra = {}) {
-  const c = vm.createContext({ svgI: d => d, t: (key, p) => key + (p ? JSON.stringify(p) : ''), document: { addEventListener() {} }, ...extra })
+  const c = vm.createContext({ svgI: d => d, t: (key, p) => key + (p ? JSON.stringify(p) : ''), document: { addEventListener() {} }, integrationsOn: { git: true }, ...extra })
   vm.runInContext(history.slice(history.indexOf('const ICO_SLIDERS'), history.indexOf('const ICO_EYE')), c)
   return c
 }
