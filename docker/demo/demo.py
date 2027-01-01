@@ -1,4 +1,4 @@
-"""Run Typst Editor for one visitor, below the path that Jupyter gives it and already signed in. See docs/development/demo.md."""
+"""Run filigree for one visitor, below the path that Jupyter gives it and already signed in. See docs/development/demo.md."""
 import asyncio
 import gzip
 import io

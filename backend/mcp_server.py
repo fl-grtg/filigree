@@ -45,7 +45,7 @@ from history(project) for old project states. Review changes with diff; merge on
 proposals and comments. Large files: upload / export give one-time curl links.
 Papers: sources lists, finds and reads them (text, page images, notes), source_edit adds, marks and removes them. Cite with edit. inbox shows mentions and review results."""
 
-mcp = FastMCP("typst-editor", instructions=INSTRUCTIONS)
+mcp = FastMCP("filigree", instructions=INSTRUCTIONS)
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, idempotent_hint=True)
 

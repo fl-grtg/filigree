@@ -105,7 +105,7 @@ def check(root: Path = ROOT) -> list[str]:
 
 
 def _get(url: str) -> bytes:
-    headers = {"User-Agent": "typst-editor-bump"}
+    headers = {"User-Agent": "filigree-bump"}
     token = os.environ.get("GITHUB_TOKEN")
     if token and url.startswith("https://api.github.com/"):
         headers["Authorization"] = f"Bearer {token}"

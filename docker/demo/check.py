@@ -18,17 +18,17 @@ def main(url: str) -> None:
             page.wait_for_url("**/typst/**", timeout=600_000, wait_until="commit")
             base = page.url.split("/typst/")[0] + "/typst/"
             text = page.locator("#cm .cm-content")
-            expect(text).to_contain_text("Welcome to Typst Editor", timeout=60_000)
+            expect(text).to_contain_text("Welcome to filigree", timeout=60_000)
             print(f"{time.monotonic() - start:.1f}s the sample is open")
             page.wait_for_selector("#preview .pvPage[data-done] canvas")
             print(f"{time.monotonic() - start:.1f}s the preview is there")
             page.reload()  # from the address the editor has written by now
-            expect(text).to_contain_text("Welcome to Typst Editor", timeout=60_000)
+            expect(text).to_contain_text("Welcome to filigree", timeout=60_000)
             assert page.url.startswith(base), page.url
             second = context.new_page()
             second.goto(base)
             other = second.locator("#cm .cm-content")
-            expect(other).to_contain_text("Welcome to Typst Editor", timeout=60_000)
+            expect(other).to_contain_text("Welcome to filigree", timeout=60_000)
             other.click()
             second.keyboard.press("Control+Home")
             second.keyboard.type("// typed in the second tab\n")

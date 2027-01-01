@@ -2,7 +2,7 @@
 
 [Back to the documentation index](../README.md)
 
-Typst Editor has a built-in [Model Context Protocol](https://modelcontextprotocol.io) server. AI agents such as Claude Code, OpenCode and other MCP clients can read and edit your projects, render pages, export documents, comment and hand in proposals. They work on the live text, so people typing at the same time are not disturbed.
+filigree has a built-in [Model Context Protocol](https://modelcontextprotocol.io) server. AI agents such as Claude Code, OpenCode and other MCP clients can read and edit your projects, render pages, export documents, comment and hand in proposals. They work on the live text, so people typing at the same time are not disturbed.
 
 ## Endpoint
 
@@ -53,7 +53,7 @@ Keys are created, changed and revoked only in the settings of a signed-in user. 
 ### Claude Code
 
 ```bash
-claude mcp add --transport http typst-editor https://typst.example.com/mcp \
+claude mcp add --transport http filigree https://typst.example.com/mcp \
   --header "Authorization: Bearer tpe_xxxxxxxx_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 ```
 
@@ -64,11 +64,11 @@ In `opencode.json`:
 ```json
 {
   "mcp": {
-    "typst-editor": {
+    "filigree": {
       "type": "remote",
       "url": "https://typst.example.com/mcp",
       "headers": {
-        "Authorization": "Bearer {env:TYPST_EDITOR_KEY}"
+        "Authorization": "Bearer {env:FILIGREE_KEY}"
       }
     }
   }
@@ -81,7 +81,7 @@ Register a Streamable HTTP MCP server with the URL above and the `Authorization`
 
 ## The skill
 
-[`skills/typst-editor/SKILL.md`](../../skills/typst-editor/SKILL.md) is a short skill that teaches an agent the workflow, the writing rules and recipes for common tasks such as proofreading or finding a source for a claim. Copy the `skills/typst-editor` folder into your client's skills directory (for Claude Code, for example `~/.claude/skills/`). Copy it again after an update of the server.
+[`skills/filigree/SKILL.md`](../../skills/filigree/SKILL.md) is a short skill that teaches an agent the workflow, the writing rules and recipes for common tasks such as proofreading or finding a source for a claim. Copy the `skills/filigree` folder into your client's skills directory (for Claude Code, for example `~/.claude/skills/`). Copy it again after an update of the server.
 
 ## Tools
 

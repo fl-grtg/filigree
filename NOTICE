@@ -1,4 +1,4 @@
-Typst Editor
+filigree
 (c) 2026 fl-grtg
 License: Apache-2.0 (see LICENSE)
 
@@ -64,7 +64,7 @@ Separate program in the Docker image: Pandoc 3.15 - GPL-2.0-or-later
    Written offer: for at least three years after we last publish an image with
    this binary, we give anyone the complete corresponding source code, for no
    more than the cost of sending it. Ask at
-   https://github.com/fl-grtg/typst-editor/issues
+   https://github.com/fl-grtg/filigree/issues
 
 Additional bundled data editor dependencies:
 - @codemirror/lang-json 6.0.2, @codemirror/lang-xml 6.1.0,

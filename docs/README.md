@@ -1,6 +1,6 @@
-# Typst Editor Documentation
+# filigree Documentation
 
-This folder holds the documentation for Typst Editor, a self-hosted, collaborative Typst editor. Start with [Installation](self-hosting/installation.md), then pick the pages you need.
+This folder holds the documentation for filigree, a self-hosted, collaborative Typst editor. Start with [Installation](self-hosting/installation.md), then pick the pages you need.
 
 ## Contents
 

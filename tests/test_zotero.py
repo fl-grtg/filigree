@@ -249,7 +249,7 @@ def mock_zotero(monkeypatch) -> _MockZotero:
             headers={
                 "Zotero-API-Version": "3",
                 "Zotero-API-Key": api_key,
-                "User-Agent": "typst-editor",
+                "User-Agent": "filigree",
             },
             transport=transport,
         )

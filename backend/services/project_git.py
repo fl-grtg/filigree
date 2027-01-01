@@ -34,7 +34,7 @@ from backend.services import integrations
 
 log = logging.getLogger("typst.main")
 
-COMMITTER = ("Typst Editor", "noreply@typst-editor.invalid")
+COMMITTER = ("filigree", "noreply@filigree.invalid")
 PROTOCOLS = "https"  # GIT_ALLOW_PROTOCOL: never file://, ssh or ext:: from a user-supplied remote
 GIT_MAX_BYTES = 256 * 1024 * 1024  # per mirror: Git keeps every generation of every file, outside the storage quota
 BRANCH_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,99}")

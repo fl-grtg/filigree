@@ -111,7 +111,7 @@ function showBackupCodes({ backup_codes: codes }, step) { // the only time they 
   twoFactor = true
   const list = el('ol', 'tfCodes')
   list.append(...codes.map(c => el('li', null, c)))
-  const box = step('twofactor.newCodes', [copyRow(list, codes.join('\n'), 'typst-editor-backup-codes.txt')], 'twofactor.saved', () => box.close())
+  const box = step('twofactor.newCodes', [copyRow(list, codes.join('\n'), 'filigree-backup-codes.txt')], 'twofactor.saved', () => box.close())
   box.querySelector('.mCloseX').remove()
   box.oncancel = e => e.preventDefault() // Escape would lose them
 }

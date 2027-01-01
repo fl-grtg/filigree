@@ -63,7 +63,7 @@ def _resolve(url: str) -> tuple[httpx.URL, str]:
 async def _get(url: str, dest: Path, limit: int) -> str:
     """One GET. '' when the PDF is in dest, else the redirect target."""
     parsed, address = await asyncio.to_thread(_resolve, url)
-    headers = {"Host": parsed.host, "User-Agent": "typst-editor", "Accept": "application/pdf", "Accept-Encoding": "identity"}
+    headers = {"Host": parsed.host, "User-Agent": "filigree", "Accept": "application/pdf", "Accept-Encoding": "identity"}
     async with (
         httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=False, trust_env=False) as client,
         client.stream("GET", parsed.copy_with(host=address), headers=headers, extensions={"sni_hostname": parsed.host}) as resp,

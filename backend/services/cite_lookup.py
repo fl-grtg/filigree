@@ -115,7 +115,7 @@ async def _fetch(url: str, accept: str) -> tuple[int, httpx.Headers, bytes]:
         raise _unavailable() from exc
     if not ipaddress.ip_address(address).is_global:
         raise _unavailable()
-    request_headers = {"Host": parsed.host, "User-Agent": "typst-editor", "Accept": accept}
+    request_headers = {"Host": parsed.host, "User-Agent": "filigree", "Accept": accept}
     if parsed.host == OPENALEX and config.load().OPENALEX_API_KEY:
         request_headers["Authorization"] = f"Bearer {config.load().OPENALEX_API_KEY}"  # as a header, so it never ends up in a logged URL
     async with (

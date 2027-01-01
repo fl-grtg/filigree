@@ -1,7 +1,7 @@
 self.addEventListener('push', event => {
-  event.waitUntil(self.registration.showNotification('Typst Editor', {
+  event.waitUntil(self.registration.showNotification('filigree', {
     body: self.navigator.language.startsWith('de') ? 'Neuer Eintrag im Posteingang' : 'New inbox item',
-    icon: '/icon-192.png', tag: 'typst-inbox'
+    icon: '/icon-192.png?v=3', tag: 'typst-inbox'
   }))
 })
 

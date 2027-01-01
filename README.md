@@ -2,10 +2,12 @@
   <img src="./web/static/icon-192.png" width="72" height="72" alt="" />
 </p>
 
-<h1 align="center">Typst Editor</h1>
+<h1 align="center">filigree</h1>
 
 <p align="center">
   <strong>A self-hosted Typst editor for teams and AI agents.</strong>
+  <br />
+  <sub>Formerly Typst Editor. <a href="docs/self-hosting/backup-and-upgrades.md#upgrading">What changes for existing installations</a></sub>
 </p>
 
 <p align="center">
@@ -17,13 +19,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/fl-grtg/typst-editor/actions/workflows/ci.yml"><img src="https://github.com/fl-grtg/typst-editor/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://github.com/fl-grtg/typst-editor/releases/latest"><img src="https://img.shields.io/github/v/release/fl-grtg/typst-editor" alt="Latest release" /></a>
-  <a href="./LICENSE"><img src="https://img.shields.io/github/license/fl-grtg/typst-editor" alt="License" /></a>
+  <a href="https://github.com/fl-grtg/filigree/actions/workflows/ci.yml"><img src="https://github.com/fl-grtg/filigree/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/fl-grtg/filigree/releases/latest"><img src="https://img.shields.io/github/v/release/fl-grtg/filigree" alt="Latest release" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/github/license/fl-grtg/filigree" alt="License" /></a>
 </p>
 
 <p align="center">
-  <a href="https://mybinder.org/v2/gh/fl-grtg/typst-editor/demo?urlpath=typst/"><picture><source media="(prefers-color-scheme: dark)" srcset="./.github/try-demo-dark.webp" /><img src="./.github/try-demo.webp" width="153" alt="Try the demo" /></picture></a>
+  <a href="https://mybinder.org/v2/gh/fl-grtg/filigree/demo?urlpath=typst/"><picture><source media="(prefers-color-scheme: dark)" srcset="./.github/try-demo-dark.webp" /><img src="./.github/try-demo.webp" width="153" alt="Try the demo" /></picture></a>
   <br />
   <sub>No account needed. Starts in about 20 seconds on <a href="https://mybinder.org">Binder</a>.</sub>
 </p>
@@ -42,7 +44,7 @@
 You need Docker with the Compose plugin. In an empty directory, run:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/fl-grtg/typst-editor/main/compose.yml
+curl -fsSLO https://raw.githubusercontent.com/fl-grtg/filigree/main/compose.yml
 docker compose up -d
 docker compose logs app | grep invite
 ```
@@ -55,12 +57,12 @@ The editor listens on localhost only. To open it to your team, set up [HTTPS](do
 <summary>Use Docker without Compose</summary>
 
 ```bash
-docker run -d --name typst-editor \
+docker run -d --name filigree \
   --restart unless-stopped \
   -p 127.0.0.1:8978:8978 \
   -v typst-data:/app/data \
-  ghcr.io/fl-grtg/typst-editor:stable
-docker logs typst-editor 2>&1 | grep invite
+  ghcr.io/fl-grtg/filigree:stable
+docker logs filigree 2>&1 | grep invite
 ```
 
 </details>

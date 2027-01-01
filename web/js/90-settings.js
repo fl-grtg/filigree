@@ -146,8 +146,8 @@ async function saveGitEmail() {
   }
   gitEmail.saving = false
 }
-const AGENT_PROMPT = `This setup prompt was copied from Typst Editor, a web app for Typst documents. The user may not have read it. Explain in their language what access the API key grants, then set up MCP for them.
-1. Read this skill first and install it if supported: https://raw.githubusercontent.com/fl-grtg/typst-editor/main/skills/typst-editor/SKILL.md
+const AGENT_PROMPT = `This setup prompt was copied from filigree, a web app for Typst documents. The user may not have read it. Explain in their language what access the API key grants, then set up MCP for them.
+1. Read this skill first and install it if supported: https://raw.githubusercontent.com/fl-grtg/filigree/main/skills/filigree/SKILL.md
 2. Use ${location.origin} as the server address. If unreachable, ask for one you can reach instead.
 3. Guide the user to create a key under Settings > API and agent > API keys. Use secure input or guide them to enter it locally. Never put it in chat or commits.
 4. Configure your client: Streamable HTTP at <server address>/mcp, header "Authorization: Bearer <key>".
@@ -1092,7 +1092,7 @@ function renderSettings() {
     })
     keySecs.push(ksec(...rows))
   }
-  const keyHelp = settingHelp('keyHelpCard', t('settings.keysAbout'), 'https://github.com/fl-grtg/typst-editor/blob/main/docs/usage/agents-and-mcp.md', t('settings.keysDocsLink'), t('settings.keysAboutText'), t('settings.keysAboutRole'), t('settings.keysAboutMode'))
+  const keyHelp = settingHelp('keyHelpCard', t('settings.keysAbout'), 'https://github.com/fl-grtg/filigree/blob/main/docs/usage/agents-and-mcp.md', t('settings.keysDocsLink'), t('settings.keysAboutText'), t('settings.keysAboutRole'), t('settings.keysAboutMode'))
   put('api', grp(t('settings.keys'), keyHelp, ...keySecs)) // keep key creation and the key list together
   const sSecs = []
   if (sessList === null) {

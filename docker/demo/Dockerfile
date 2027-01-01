@@ -1,6 +1,6 @@
 # The demo behind the "Try the demo" picture in the README, run by mybinder.org. See docs/development/demo.md.
 # .github/workflows/demo.yml adds the digest of the current stable image: Binder builds again only when this file changes.
-FROM ghcr.io/fl-grtg/typst-editor:stable
+FROM ghcr.io/fl-grtg/filigree:stable
 USER root
 ARG NB_USER=jovyan
 ARG NB_UID=1000

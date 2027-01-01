@@ -206,7 +206,7 @@ def test_versions_become_commits_with_coauthors(c):
     body = _git(pid, "log", "-1", "--format=%B")
     assert body.startswith("Draft 1\n\nChanged: Main.typ\n")
     assert "Co-authored-by: bob <bob@example.org>" in body and "alice" not in body  # the owner commits, never co-authors
-    assert _git(pid, "log", "-1", "--format=%an <%ae>").strip() == "alice <noreply@typst-editor.invalid>"  # no Git email yet
+    assert _git(pid, "log", "-1", "--format=%an <%ae>").strip() == "alice <noreply@filigree.invalid>"  # no Git email yet
     assert c.post("/api/me/git-email", json={"git_email": "alice@example.org"}).status_code == 200
     login(c, "bob")
     assert c.post(f"/api/docs/{did}/save", json={"content": "one\ntwo\nthree"}).status_code == 200

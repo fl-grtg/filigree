@@ -17,11 +17,11 @@ async function openReadView(token) {
     host.replaceChildren(box)
     return
   }
-  document.title = data.title || 'Typst Editor'
+  document.title = data.title || 'filigree'
   const head = el('header', 'readHead')
   const left = el('div', 'readLeft')
-  const brand = el('a', 'readBrand'); brand.href = '/'; brand.title = 'Typst Editor'
-  brand.innerHTML = '<img src="/icon.svg?v=3" alt="" width="24" height="24">'
+  const brand = el('a', 'readBrand'); brand.href = '/'; brand.title = 'filigree'
+  brand.innerHTML = '<img src="/icon.svg?v=4" alt="" width="24" height="24">'
   const meta = el('div', 'readMeta')
   meta.append(el('h1', null, data.title || ''), el('span', null, t('share.readBy', { owner: data.owner })))
   left.append(brand, meta)

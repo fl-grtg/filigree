@@ -5,7 +5,7 @@
 #show link: set text(fill: rgb("#2459ad"))
 
 #align(center)[
-  #text(20pt, weight: "bold")[Welcome to Typst Editor]
+  #text(20pt, weight: "bold")[Welcome to filigree]
 
   _This is your own copy. Change anything you like._
 ]
@@ -38,6 +38,6 @@ This chart is drawn by the document itself. Change a number and see what happens
 + Open *Export* and save this document as PDF.
 + Open this page in a second tab and type in both.
 
-The demo ends after about ten minutes without activity and deletes everything in it. It has no internet access, so paper search and Typst packages may not work here. To keep your work, #link("https://github.com/fl-grtg/typst-editor#quick-start")[run the editor yourself].
+The demo ends after about ten minutes without activity and deletes everything in it. It has no internet access, so paper search and Typst packages may not work here. To keep your work, #link("https://github.com/fl-grtg/filigree#quick-start")[run the editor yourself].
 
 #bibliography("references.bib")
