@@ -239,6 +239,7 @@ function scrollTabIntoView(button) { // keep the active tab fully visible withou
 function queueTabs() { clearTimeout(tabT); tabT = setTimeout(paintTabs, 350) } // cheap: repaints only when the set or state changed
 const tabReq = key => fileUrl(key) + (tabVersions.has(key) ? '?version=' + encodeURIComponent(tabVersions.get(key)) : '') // PUT target of a file tab: the known version guards the overwrite
 function paintTabs(revealActive = true) {
+  globalThis.syncLink?.()
   updateFileView() // the document text + text files + used templates as tabs, preview stays main
   const bar = $('tabs')
   if (!docId || tplName || openedTrashed) { bar.style.display = 'none'; tabSig = ''; return }

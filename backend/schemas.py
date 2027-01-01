@@ -21,6 +21,10 @@ class AdminSwitch(BaseModel):
     on: bool
 
 
+class Limit(BaseModel):
+    limit: int | None = Field(strict=True, ge=1_048_576, le=2**50)  # bytes, null = server configuration, 2**50 = unlimited
+
+
 class AdminSignOut(BaseModel):
     keys: bool = False  # also revoke the API keys
 

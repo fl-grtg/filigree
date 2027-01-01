@@ -3,7 +3,7 @@
 CLI is faked (no typst binary needed): _fake records the argv so tests can
 assert --pdf-standard/--pages/--ppi, then writes canned page files.
 """
-from conftest import make_doc, register_user
+from conftest import login, make_doc, project_of, register_user
 
 from backend import render as t
 
@@ -136,3 +136,28 @@ def test_pdf_standard_case_insensitive(c, monkeypatch):
     assert "a-2b" in SEEN[-1]
 
 
+def test_settings_are_saved_by_authors_and_read_by_every_member(c, monkeypatch):
+    register_user(c, "alice")
+    did = make_doc(c, "Rpt", content="= Hi")
+    pid = project_of(c, did)
+    read = lambda d=did: c.get(f"/api/docs/{d}").json()["export_settings"]  # noqa: E731
+    save = lambda fmt, **values: c.put(f"/api/docs/{did}/export-settings/{fmt}", json=values).status_code  # noqa: E731
+    assert read() == {}
+    assert save("pdf", pdf_standard="A-2B", pages="1-2, 5") == save("png", ppi=300) == 200
+    want = {"pdf": {"pdf_standard": "a-2b", "pages": "1-2,5", "ppi": 0}, "png": {"pdf_standard": "", "pages": "", "ppi": 300}}
+    assert read() == want
+    assert save("pdf", pages="abc") == save("pdf", pdf_standard="a-9z") == save("png", ppi=9999) == save("zip") == 400
+    _patch(monkeypatch)
+    assert c.post(f"/api/docs/{did}/export", params={"format": "pdf"}).status_code == 200
+    assert "--pages" not in SEEN[-1]  # saved pages never shorten an export that names none
+
+    copy = c.post(f"/api/docs/{did}/duplicate").json()["id"]
+    other = c.post(f"/api/projects/{pid}/transfer", json={"kind": "document", "doc_id": did, "target_project_id": pid, "duplicate": True}).json()["doc_id"]
+    assert read(copy) == read(other) == want
+
+    register_user(c, "bob")
+    assert save("pdf") == 404
+    login(c, "alice")
+    assert c.post(f"/api/projects/{pid}/members", json={"username": "bob", "role": "reviewer"}).status_code == 200
+    login(c, "bob")
+    assert save("pdf") == 403 and read() == want

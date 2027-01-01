@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import shutil
 import sqlite3
@@ -128,12 +129,12 @@ def get_doc(doc_id: str, req: Request, user: str = Depends(deps.me)) -> dict:
     r = deps.need_access(user, doc_id)
     con = db.connect()
     try:
-        d = con.execute("SELECT id, owner, title, content, folder, project_id, trashed, updated_at FROM docs WHERE id=?",
+        d = con.execute("SELECT id, owner, title, content, folder, project_id, trashed, updated_at, export_settings FROM docs WHERE id=?",
                         (doc_id,)).fetchone()
         if not d:
             raise HTTPException(404, "Doc gone")
         users = con.execute("SELECT username, role FROM shares WHERE doc_id=?", (doc_id,)).fetchall()
-        return {**dict(d), "role": r, "shares": [dict(u) for u in users]}
+        return {**dict(d), "export_settings": json.loads(d["export_settings"]), "role": r, "shares": [dict(u) for u in users]}
     finally:
         con.close()
 
@@ -323,7 +324,7 @@ def duplicate_doc(doc_id: str, req: Request, user: str = Depends(deps.me)) -> di
                 # connection before inserting (role may change in the gap).
                 if deps._tx_role(con, user, doc_id) not in ("owner", "editor"):
                     raise HTTPException(403, "Reviewer can only comment")
-                d = con.execute("SELECT title, content, folder, trashed, owner, project_id FROM docs WHERE id=?",
+                d = con.execute("SELECT title, content, folder, trashed, owner, project_id, export_settings FROM docs WHERE id=?",
                                 (doc_id,)).fetchone()
                 if not d:
                     raise HTTPException(404, "Doc gone")
@@ -358,9 +359,9 @@ def duplicate_doc(doc_id: str, req: Request, user: str = Depends(deps.me)) -> di
                     for path in sorted(reached):
                         project_files.put(con, new_pid, path, project_files.read(pid, path), backups)
                     pid = new_pid
-                con.execute("INSERT INTO docs (id, owner, title, content, folder, project_id, created_at, updated_at) "
-                            "VALUES (?,?,?,?,?,?,?,?)",
-                            (nid, target_owner, title, text, d["folder"], pid, now, now))
+                con.execute("INSERT INTO docs (id, owner, title, content, folder, project_id, created_at, updated_at, export_settings) "
+                            "VALUES (?,?,?,?,?,?,?,?,?)",
+                            (nid, target_owner, title, text, d["folder"], pid, now, now, d["export_settings"]))
                 if not pid:  # a document from before projects: its copy gets one, with the templates it uses
                     pid = projects.attach_doc(con, nid)
                 quota_svc.check_quota(target_owner, 0, con)

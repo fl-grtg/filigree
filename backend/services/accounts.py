@@ -95,7 +95,7 @@ def listing() -> list[dict]:
             out.append({
                 "name": name, "admin": bool(r["is_admin"]), "blocked": r["blocked_at"], "created": r["created_at"], "seen": r["last_seen"],
                 "password": auth.has_password(r["hash"]), "sso": bool(r["oidc_sub"]), "avatar": bool(r["avatar"]),
-                "storage": quota.user_bytes(name, con), "projects": projects, "shared": shared,
+                "storage": quota.user_bytes(name, con), "limit": quota.user_cap(name, con), "own_limit": r["storage_limit"], "projects": projects, "shared": shared,
                 "sessions": con.execute("SELECT COUNT(*) FROM sessions WHERE username=? AND expires>?", (name, db.now_iso())).fetchone()[0],
                 "keys": con.execute("SELECT COUNT(*) FROM api_keys WHERE username=? AND revoked=0 AND (expires_at='' OR expires_at>?)",
                                     (name, db.now_iso())).fetchone()[0],
@@ -147,6 +147,15 @@ def set_blocked(actor: str, name: str, on: bool) -> None:
         con.execute("DELETE FROM sessions WHERE username=?", (name,))  # on unblocking: one that a sign-in under way still created
         con.execute("UPDATE users SET blocked_at=? WHERE name=?", (db.now_iso() if on else "", name))
         note(con, actor, "block" if on else "unblock", name)
+
+
+def set_limit(actor: str, name: str, limit: int | None) -> None:
+    with db.tx() as con:
+        _still_admin(con, actor)
+        _row(con, name)
+        con.execute("UPDATE users SET storage_limit=? WHERE name=?", (limit, name))
+        note(con, actor, "storage_limit", name, str(limit or ""))
+    quota.invalidate_quota_cache(name)
 
 
 def sign_out(actor: str, name: str, keys: bool = False) -> None:
