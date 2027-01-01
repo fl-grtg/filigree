@@ -98,13 +98,13 @@ def _empty_db(tmp_path_factory):
 @pytest.fixture()
 def c(tmp_path, monkeypatch, _empty_db):
     monkeypatch.setenv("REGISTRATION", "open")  # Tests need open registration (Prod default is invite-only)
+    shutil.copyfile(_empty_db, tmp_path / "app.db")  # before DB_PATH names it: a background thread of an earlier test would create an empty one
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "app.db")
     monkeypatch.setattr(deps, "FILES_DIR", tmp_path / "files")
     # The background save forgets a room without editors: with a fixed 2 s beat it did so in the middle of any slow test.
     # Tests save themselves, or turn the beat on again.
     monkeypatch.setattr(sync, "WRITE_BEHIND_FLUSH_SECONDS", 3600)
     fonts_svc.clear_cache()
-    shutil.copyfile(_empty_db, tmp_path / "app.db")
     with TestClient(main.app) as client:
         yield client
     fonts_svc.clear_cache()

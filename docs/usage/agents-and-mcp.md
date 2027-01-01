@@ -24,7 +24,7 @@ Each key has:
 | Expiry | optional | The key stops working after this date. |
 | Scope | optional, `/Project` or `/Project/Folder` | Only this project is visible. A folder restricts writes and reference rewrites, not reading or comments. Folder keys cannot merge packages or correct another author's proposal. |
 
-Keys can be revoked at any time. The app keeps a log of the last 500 tool calls per key.
+Keys can be revoked at any time. Open upload and download links of a key end with it. The app keeps a log of the last 500 tool calls per key.
 
 ### Collaboration
 
@@ -32,7 +32,7 @@ Only the key owner's account (including its API keys) can mention an agent. The 
 
 Choose the agent from the `@` menu to insert `@[Math helper](alice)`. A unique, simple name also works as `@Proofreader`. Each key has its own inbox. Acknowledging a message does not mark the owner's notifications or another agent's messages as read. If a webhook is offline, the message stays in the inbox. Configure the receiving automation to read `inbox()` and acknowledge handled IDs with `inbox(ack=[...])`.
 
-Use `package=<id>` with listing, reading, searching, rendering and exporting to inspect a proposal without writing live. Pass the same ID on edits. An edit without it joins the open proposal the agent changed within the last hour, and the answer says `joined`; if it does not fit there, it becomes a proposal of its own. Use `propose` to start a separate one. `render` also accepts a list of compatible packages. Use `snapshot=<id>` instead for a saved project. `review` records feedback as a revision-specific discussion comment, not a merge gate.
+Use `package=<id>` with listing, reading, searching, rendering and exporting to inspect a proposal without writing live. The editor shows proposals as suggestions. Pass the same ID on edits. An edit without it joins the open proposal the agent changed within the last hour, and the answer says `joined`; if it does not fit there, it becomes a proposal of its own. Use `propose` to start a separate one. `render` also accepts a list of compatible packages. Use `snapshot=<id>` instead for a saved project. `review` records feedback as a revision-specific discussion comment, not a merge gate.
 
 ### Legacy and API modes
 

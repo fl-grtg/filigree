@@ -28,7 +28,7 @@
   "pdfaWorks": "L’esportazione PDF/A funziona.",
   "picture": "{name} risulta sfocata in stampa: {dpi} dpi a questa dimensione, meglio 150 o più",
   "pictureAny": "Un’immagine risulta sfocata in stampa: {dpi} dpi a questa dimensione, meglio 150 o più",
-  "proposal": "Proposta aperta: {name}",
+  "proposal": "Suggerimento aperto: {name}",
   "published": "{name} è stato nel frattempo pubblicato, con il DOI {doi}",
   "reference": "@{name} non porta da nessuna parte: nessuna etichetta o fonte ha questo nome",
   "restMany": "{n} punti sono ignorati.",

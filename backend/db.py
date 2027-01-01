@@ -947,12 +947,30 @@ def _migrate_v65(con: sqlite3.Connection) -> None:
     con.execute("CREATE INDEX IF NOT EXISTS idx_passkeys_user ON passkeys(username)")
 
 
+def _migrate_v66(con: sqlite3.Connection) -> None:
+    # The inbox goes with its account: whoever registered the free name afterwards could read it.
+    # SQLite cannot add a foreign key to a table, so it is made anew, without the items of accounts that are gone
+    # and without those older than their account: it took over the name. Accounts without a date keep all of theirs.
+    if any(r["table"] == "users" for r in con.execute("PRAGMA foreign_key_list(notifications)")):
+        return
+    con.execute("CREATE TABLE notifications_new (id TEXT PRIMARY KEY, recipient TEXT NOT NULL REFERENCES users(name) ON DELETE CASCADE, "
+                "type TEXT NOT NULL DEFAULT '', doc_id TEXT NOT NULL DEFAULT '', text TEXT NOT NULL DEFAULT '', "
+                "is_read INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, project_id TEXT NOT NULL DEFAULT '', "
+                "ref TEXT NOT NULL DEFAULT '', actor TEXT NOT NULL DEFAULT '')")
+    cols = "id, recipient, type, doc_id, text, is_read, created_at, project_id, ref, actor"
+    con.execute(f"INSERT INTO notifications_new ({cols}) SELECT {cols} FROM notifications n "
+                "WHERE EXISTS (SELECT 1 FROM users u WHERE u.name=n.recipient AND n.created_at>=u.created_at) ORDER BY n.rowid")
+    con.execute("DROP TABLE notifications")
+    con.execute("ALTER TABLE notifications_new RENAME TO notifications")
+    con.execute("CREATE INDEX idx_notifications_recipient ON notifications(recipient, created_at)")
+
+
 _MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _migrate_v1, _migrate_v2, _migrate_v3, _migrate_v4,
     _migrate_v5, _migrate_v6, _migrate_v7, _migrate_v8, _migrate_v9, _migrate_v10,
     _migrate_v11, _migrate_v12, _migrate_v13, _migrate_v14, _migrate_v15, _migrate_v16, _migrate_v17, _migrate_v18, _migrate_v19, _migrate_v20, _migrate_v21, _migrate_v22, _migrate_v23, _migrate_v24, _migrate_v25, _migrate_v26, _migrate_v27, _migrate_v28, _migrate_v29, _migrate_v30, _migrate_v31, _migrate_v32, _migrate_v33, _migrate_v34, _migrate_v35, _migrate_v36,
     _migrate_v37, _migrate_v38, _migrate_v39, _migrate_v40, _migrate_v41, _migrate_v42, _migrate_v43, _migrate_v44, _migrate_v45, _migrate_v46,
-    _migrate_v47, _migrate_v48, _migrate_v49, _migrate_v50, _migrate_v51, _migrate_v52, _migrate_v53, _migrate_v54, _migrate_v55, _migrate_v56, _migrate_v57, _migrate_v58, _migrate_v59, _migrate_v60, _migrate_v61, _migrate_v62, _migrate_v63, _migrate_v64, _migrate_v65,
+    _migrate_v47, _migrate_v48, _migrate_v49, _migrate_v50, _migrate_v51, _migrate_v52, _migrate_v53, _migrate_v54, _migrate_v55, _migrate_v56, _migrate_v57, _migrate_v58, _migrate_v59, _migrate_v60, _migrate_v61, _migrate_v62, _migrate_v63, _migrate_v64, _migrate_v65, _migrate_v66,
 )
 
 
@@ -1084,12 +1102,23 @@ def save_room(doc_id: str, yjs: bytes, text: str) -> bool:
         row = con.execute("SELECT owner,content,yjs,trashed FROM docs WHERE id=?", (doc_id,)).fetchone()
         if not row or row["trashed"]:
             return False
-        extra = len(text.encode("utf-8")) + len(yjs) - len(row["content"].encode("utf-8")) - len(row["yjs"] or b'')
-        quota.check_quota(row["owner"], extra, con)
+        old, new = len(row["content"].encode("utf-8")), len(text.encode("utf-8"))
+        was = len(row["yjs"] or b'')
+        quota.check_growth(row["owner"], old, new, con, extra=new + len(yjs) - old - was, states=(was, len(yjs)))
         con.execute("UPDATE docs SET yjs=?, content=?, updated_at=? WHERE id=?",
                     (yjs, text, now_iso(), doc_id))
     quota.invalidate_quota_cache(row["owner"])
     return text != row["content"]
+
+
+def stored_size(doc_id: str) -> tuple[int, int]:
+    """Bytes of the saved text and of its CRDT state."""
+    con = connect()
+    try:
+        r = con.execute("SELECT LENGTH(CAST(content AS BLOB)), COALESCE(LENGTH(yjs),0) FROM docs WHERE id=?", (doc_id,)).fetchone()
+        return (r[0], r[1]) if r else (0, 0)
+    finally:
+        con.close()
 
 
 def trashed_or_gone(doc_id: str) -> bool:

@@ -7,8 +7,8 @@ import shutil
 import pytest
 from conftest import login, register_user
 
-from backend import convert, mcp_fs, pandoc, render, sync
-from backend.services import file_rooms, project_files
+from backend import convert, db, deps, mcp_fs, pandoc, render, sync
+from backend.services import cite_entry, cite_lookup, file_rooms, project_files
 
 
 def _sse(text):
@@ -455,3 +455,90 @@ def test_import_makes_a_project_from_a_local_file(solo, monkeypatch):
     assert c.put(url, content=b"PK odt").json()["project"] == "/Report 2" and asked[1] == ("odt", b"PK odt")
     assert a.fail("upload", path="/Report", convert="docx")["code"] == "bad_path"
     assert make_agent(c, role="reviewer", name="rev").fail("upload", path="/New", convert="docx")["code"] == "forbidden"
+
+
+@pytest.mark.parametrize("end", ["revoked", "expired"])
+def test_transfer_links_end_with_their_key(solo, end):
+    c, pid, a = solo
+    a("write", path="/Report/data.txt", content="secret\n")
+    b = make_agent(c, name="other")
+    kept = b("upload", path="/Report/kept.bin")["url"].replace("http://testserver", "")
+    links = {"get": a("export", path="/Report/data.txt")["url"], "put": a("upload", path="/Report/late.bin")["url"],
+             "pdf": a("source_edit", project="/Report", action="upload_pdf", title="Late")["url"]}
+    links = {k: u.replace("http://testserver", "") for k, u in links.items()}
+    kid = next(k["id"] for k in c.get("/api/keys").json()["keys"] if k["name"] == "claude")
+    if end == "revoked":
+        assert c.delete(f"/api/keys/{kid}").status_code == 200
+    else:
+        with db.tx() as con:
+            con.execute("UPDATE api_keys SET expires_at='2000-01-01T00:00:00' WHERE id=?", (kid,))
+    got = {"get": c.get(links["get"]), "put": c.put(links["put"], content=b"x"), "pdf": c.put(links["pdf"], content=b"%PDF-1.4\n")}
+    assert {k: r.status_code for k, r in got.items()} == {"get": 404, "put": 404, "pdf": 404}
+    assert "/Report/late.bin" not in {e["path"] for e in b("ls", path="/Report")["entries"]}
+    assert c.put(kept, content=b"x").status_code == 200  # the other key's link still works
+
+
+def test_a_link_does_not_pass_to_the_next_user_of_a_name(solo):
+    c, pid, a = solo
+    a("write", path="/Report/data.txt", content="secret\n")
+    link = a("export", path="/Report/data.txt")["url"].replace("http://testserver", "")
+    assert c.post("/api/me/name", json={"name": "carol", "password": "pass1234"}).status_code == 200
+    c.post("/api/logout")
+    register_user(c, "alice")
+    assert c.get(link).status_code == 404
+
+
+def _stored():
+    with db.tx() as con:
+        return [con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("projects", "docs", "sources", "project_files")], [p for p in deps.FILES_DIR.rglob("*") if p.is_file()]
+
+
+REVOKE, BLOCK = "UPDATE api_keys SET revoked=1", "UPDATE users SET blocked_at='2027-01-01T00:00:00'"
+
+
+def _end(how):
+    with db.tx() as con:
+        con.execute(how)
+
+
+@pytest.mark.parametrize(("kind", "how"), [("file", REVOKE), ("pdf", REVOKE), ("import", REVOKE), ("file", BLOCK)],
+                         ids=["file", "pdf", "import", "blocked"])
+def test_upload_is_refused_when_the_key_ends_while_the_body_arrives(solo, monkeypatch, kind, how):
+    c, pid, a = solo
+    monkeypatch.setattr(pandoc, "command", lambda: ["pandoc"])
+    url = {"file": lambda: a("upload", path="/Report/late.bin"), "import": lambda: a("upload", path="/Late", convert="md"),
+           "pdf": lambda: a("source_edit", project="/Report", action="upload_pdf", title="Late")}[kind]()["url"]
+    before = _stored()
+
+    def body():
+        yield b"%PDF-1.4\n"
+        _end(how)
+        yield b"rest"
+
+    assert c.put(url.replace("http://testserver", ""), content=body()).status_code == 404
+    assert _stored() == before
+
+
+@pytest.mark.parametrize("kind", ["pdf", "import"])
+def test_upload_is_refused_when_the_key_ends_while_it_is_processed(solo, monkeypatch, kind):
+    c, pid, a = solo
+
+    def convert_file(kind, data, info):
+        _end(REVOKE)
+        return {"text": "= Late", "images": [], "bibliography": "", "issues": {}}
+
+    async def lookup(q):
+        _end(REVOKE)
+        return cite_entry.from_title("Late")
+    monkeypatch.setattr(pandoc, "command", lambda: ["pandoc"])
+    monkeypatch.setattr(convert, "convert", convert_file)
+    monkeypatch.setattr(render, "TYPST_SOCKET", None)
+    monkeypatch.setattr(render, "check_source", lambda text, files: {"pages": 1})
+    monkeypatch.setattr(cite_lookup, "lookup", lookup)
+    url = {"import": lambda: a("upload", path="/Late", convert="md"),
+           "pdf": lambda: a("source_edit", project="/Report", action="upload_pdf", query="10.1/late")}[kind]()["url"]
+    before = _stored()
+    assert c.put(url.replace("http://testserver", ""), content=b"%PDF-1.4\n").status_code == 404
+    with db.tx() as con:
+        assert con.execute("SELECT COUNT(*) FROM api_keys WHERE revoked=0").fetchone()[0] == 0  # it did get that far
+    assert _stored() == before  # also no .bib entry without its PDF

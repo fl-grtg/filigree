@@ -34,6 +34,7 @@
 7 e2e/test_submit_check.py::test_list_stays_open_while_the_problems_are_fixed
 7 e2e/test_suggestions.py::test_an_open_proposal_follows_the_text_and_a_clash_is_settled_in_it
 7 e2e/test_wave2b_editor.py::test_12_shortcut_safety_and_behavior
+7 e2e/test_wave2_preview.py::test_fit_zoom_settles_without_scrollbars
 6 e2e/test_clean_editor.py::test_review_across_empty_document_and_resource_toggle_preserve_view
 6 e2e/test_overhaul_resources.py::test_global_library_and_table_can_be_created_and_reused
 6 e2e/test_paper.py::test_select_copy_and_comment_on_the_page

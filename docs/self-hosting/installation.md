@@ -122,7 +122,7 @@ docker compose exec app python scripts/admin.py add alice
 
 ### Storage limits
 
-Everybody starts with `MAX_BYTES_PER_USER` (2 GB). To change that for one user, open the account and choose **Change storage limit**: the server default, an own limit or unlimited. A project counts for its owner. If more is already in use, nothing is deleted, but new files, versions and changes to documents are not saved until there is room. The limits per file always apply.
+Everybody starts with `MAX_BYTES_PER_USER` (2 GB). To change that for one user, open the account and choose **Change storage limit**: the server default, an own limit or unlimited. A project counts for its owner. If more is already in use, nothing is deleted, but new files, versions and longer documents are not saved until there is room. Shortening a text in the editor is always saved, and open editors say when the storage is full. The limits per file always apply.
 
 ## Forgotten passwords
 

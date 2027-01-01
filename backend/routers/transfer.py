@@ -1,6 +1,7 @@
 """Short-lived upload and download links for agents: big files stay out of the model's context.
 
-A link is a random token held in memory; it carries the identity and rights of the key that asked.
+A link is a random token held in memory; it carries the identity and rights of the key that asked
+and ends with that key.
 Downloads hold the already rendered bytes, uploads are one-shot writes to a path.
 """
 from __future__ import annotations
@@ -18,6 +19,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from backend import db, deps
 from backend.constants import MAX_REQUEST_BYTES, UPLOAD_MAX
 from backend.mcp_fs import Ctx
+from backend.services import apikeys
 
 router = APIRouter()
 
@@ -80,6 +82,18 @@ def offer_import(ctx: Ctx, title: str, kind: str, main: str) -> str:
     return _add(Link(ctx, time.monotonic() + TTL, path="/" + title, convert=kind, main=main))
 
 
+def _need_key(link: Link) -> None:
+    """Asked on use, not only when a key is revoked: keys also expire, and scripts revoke them from another process."""
+    if not apikeys.still_valid(link.ctx.key_id, link.ctx.user):
+        raise HTTPException(404, "Link expired or unknown")
+
+
+async def _body(link: Link, req: Request, cap: int) -> bytes:
+    body = await deps.read_capped_body(req, cap)
+    _need_key(link)  # again: a slow upload may outlive the key
+    return body
+
+
 @router.get("/api/transfer/{token}")
 def download(token: str, req: Request) -> Response:
     deps.limited(req, "file_read")
@@ -87,6 +101,7 @@ def download(token: str, req: Request) -> Response:
     link = _links.get(token)
     if not link or not link.name:
         raise HTTPException(404, "Link expired or unknown")
+    _need_key(link)
     return Response(link.data, media_type=link.mime or "application/octet-stream",
                     headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(link.name)}", "X-Content-Type-Options": "nosniff",
                              "Cache-Control": "no-store"})
@@ -99,13 +114,14 @@ async def upload(token: str, req: Request) -> dict:
     deps.limited(req, "files")
     _sweep()
     link = _links.pop(token, None)  # taken before the body arrives: a second PUT with the same token finds nothing
-    if link and link.source is not None:
-        return await mcp_sources.receive(link.ctx, link.source, req.stream())
-    if not link or not link.path:
+    if not link or (link.source is None and not link.path):
         raise HTTPException(404, "Link expired or unknown")
+    _need_key(link)
+    if link.source is not None:
+        return await mcp_sources.receive(link.ctx, link.source, req.stream(), lambda: _need_key(link))
     if link.convert:
         return await _import(link, req)
-    body = await deps.read_capped_body(req, UPLOAD_MAX)
+    body = await _body(link, req, UPLOAD_MAX)
     import base64
 
     return await mcp_fs.write(link.ctx, link.path, content_base64=base64.b64encode(body).decode(), force=True, package=link.package)
@@ -117,8 +133,9 @@ async def _import(link: Link, req: Request) -> dict[str, Any]:
     title = link.path.strip("/")
     with doc_import.coded():
         deps.limited(req, "import", key=link.ctx.user)
-        body = await deps.read_capped_body(req, MAX_REQUEST_BYTES)
-        done = await asyncio.to_thread(doc_import.import_file, link.ctx.user, f"{title}.{link.convert}", io.BytesIO(body), title, link.main)
+        body = await _body(link, req, MAX_REQUEST_BYTES)
+        done = await asyncio.to_thread(doc_import.import_file, link.ctx.user, f"{title}.{link.convert}", io.BytesIO(body), title, link.main,
+                                       check=lambda: _need_key(link))
     with db.tx() as con:
         d = con.execute("SELECT folder,title FROM docs WHERE id=?", (done["id"],)).fetchone()
     return {"project": link.path, "document": "/".join(x for x in (link.path, d["folder"], d["title"]) if x), "files": done["files"], "issues": done["issues"]}
