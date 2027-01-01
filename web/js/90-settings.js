@@ -802,7 +802,6 @@ function renderSettings() {
       }
     }
     settingsCategory = id
-    globalThis.syncLink?.()
     categories.forEach(([key]) => {
       buttons[key].classList.toggle('active', key === id)
       if (!mobile && key === id) buttons[key].setAttribute('aria-current', 'page')
@@ -1250,7 +1249,6 @@ window.openSettingsCategory = id => {
 }
 new MutationObserver(() => {
   const open = $('setPop').style.display !== 'none'
-  globalThis.syncLink?.()
   document.body.classList.toggle('settings-open', open)
   $('app').inert = open && mobileLayout.matches
   if (!open) {

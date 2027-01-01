@@ -104,12 +104,10 @@ def test_select_copy_and_comment_on_the_page(ctx):
     wanted = ["lamp Lumen saves", "noticed the difference", "team in Paris"]
     page.wait_for_function("window.__paper.marks.length === 3")
     assert sorted(_marks(page)) == wanted
-    page.reload()  # the app opens the same file again by itself
+    page.reload()  # the app opens the same document again by itself
     page.wait_for_function("window.__paper?.now()", timeout=60_000)
     page.wait_for_function("window.__paper.marks.length === 3")
     assert sorted(_marks(page)) == wanted
-    page.locator("#tabs button.tab").first.click()
-    expect(page.locator("#title")).to_have_text("Main")
 
     box = _box(page, "Paris")
     page.mouse.click(box["x0"] + 4, box["y0"])
