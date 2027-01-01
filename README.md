@@ -22,6 +22,12 @@
   <a href="./LICENSE"><img src="https://img.shields.io/github/license/fl-grtg/typst-editor" alt="License" /></a>
 </p>
 
+<p align="center">
+  <a href="https://mybinder.org/v2/gh/fl-grtg/typst-editor/demo?urlpath=typst/"><picture><source media="(prefers-color-scheme: dark)" srcset="./.github/try-demo-dark.webp" /><img src="./.github/try-demo.webp" width="153" alt="Try the demo" /></picture></a>
+  <br />
+  <sub>No account needed. Starts in about 20 seconds on <a href="https://mybinder.org">Binder</a>.</sub>
+</p>
+
 <a href="./.github/demo.avif">
   <img src="./.github/demo.avif" width="100%" alt="A short film of the editor: two people write a field report together with a live PDF preview, quote a source and ask an agent for a check in a comment." />
 </a>
