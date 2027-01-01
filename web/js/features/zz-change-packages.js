@@ -180,7 +180,7 @@ function sessionRemote(old, current, delta) {
   f.base = current
   f.state = EditorState.create({ doc: current })
   f.delta = normalizeSuggestionChanges(f.state, f.content, f.delta.map(remote))
-  f.changes = suggestionChanges(f.base, f.content, f.delta).map((c, i) => ({ ...c, id: f.id + '_' + i }))
+  f.changes = sessionChanges(f)
   const map = range => {
     const point = range.from === range.to
     const replacement = !point && commentReplacement(fn => incoming.iterChangedRanges(fn), range.from, range.to)
@@ -224,7 +224,7 @@ function sessionRecord(changes, oldLen) {
   }
   f.content = getT()
   f.delta = normalizeSuggestionChanges(f.state, f.content, f.delta.compose(changes))
-  if (f.action === 'modify' || f.action === 'rename') f.changes = suggestionChanges(f.base, f.content, f.delta).map((c, i) => ({ ...c, id: f.id + '_' + i }))
+  if (f.action === 'modify' || f.action === 'rename') f.changes = sessionChanges(f)
   s.dirty = true; s.previewRevision++
   if (window.suggestionPopup) closePop(true)
   else if (popAnchor != null) requestAnimationFrame(movePop)
@@ -952,7 +952,7 @@ async function sessionReplaceFile(name, file) { // swap an existing file's conte
   const content = binary ? bytesToBase64(new Uint8Array(await file.arrayBuffer())) : await file.text()
   if (window.changeSession !== s) return ''
   const entry = sessionRuntime({ ...identity, id: had?.id, action: 'modify', base, content, binary, changes: [] }) // keep the proposal file id: the PATCH updates the existing entry
-  if (!binary) entry.changes = suggestionChanges(entry.base, entry.content, entry.delta).map((c, i) => ({ ...c, id: entry.id + '_' + i }))
+  if (!binary) entry.changes = sessionChanges(entry)
   s.files.set(key, entry)
   s.dirty = true; s.previewRevision++; sessionStash(); tabSig = ''; paintTabs(); paintSessionSidebar(); queueRender()
   if (activeFile === name) await sessionActivate()

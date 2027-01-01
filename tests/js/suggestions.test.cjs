@@ -63,6 +63,20 @@ test('repeated lines gain enough context and overlapping contexts merge', async 
   assert.equal(result, 'Chapter A\nFirst\nChapter B\nSecond\n')
 })
 
+test('a proposal never has more changes than the server takes', async () => {
+  const { EditorState } = await import(pathToFileURL(path.resolve('web/static/vendor-cm.js')).href)
+  const base = Array.from({ length: 1300 }, (_, i) => 'foo ' + i + '\n').join(''), content = base.replaceAll('foo', 'bar')
+  const delta = EditorState.create({ doc: base }).changes([...base.matchAll(/foo/g)].map(m => ({ from: m.index, to: m.index + 3, insert: 'bar' })))
+  const changes = plain(context.sessionChanges({ id: 'f', base, content, delta }))
+  assert.ok(changes.length > 1 && changes.length <= 500, changes.length + ' changes')
+  let result = base
+  for (const c of changes) {
+    assert.equal(base.split(c.old_string).length, 2)
+    result = result.replace(c.old_string, c.new_string)
+  }
+  assert.equal(result, content)
+})
+
 test('repeated CSV rows expand context past overlapping occurrences', async () => {
   const base = 'a,b,c,d\n' + ',,,\n'.repeat(7)
   const at = base.indexOf(',,,') + 10

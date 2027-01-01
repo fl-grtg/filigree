@@ -284,9 +284,12 @@ async function acceptDraftSuggestion(range) {
     }
   }
 }
-function suggestionChanges(base, current, changes) {
-  const ranges = []
-  changes.iterChanges((from, to) => {
+function suggestionChanges(base, current, changes, max = Infinity) { // above max neighbouring edits share one change
+  const ranges = [], edits = []
+  changes.iterChanges((from, to) => edits.push({ from, to }))
+  const size = Math.ceil(edits.length / max) || 1
+  for (let i = 0; i < edits.length; i += size) {
+    const from = edits[i].from, to = edits[Math.min(i + size, edits.length) - 1].to
     let a = from ? Math.max(0, base.lastIndexOf('\n', from - 1) + 1) : 0
     let b = base.indexOf('\n', to); b = b < 0 ? base.length : b + 1
     while ((a === b || base.indexOf(base.slice(a, b)) !== base.lastIndexOf(base.slice(a, b))) && (a || b < base.length)) { // an empty passage (the empty last line) names no place either
@@ -297,9 +300,12 @@ function suggestionChanges(base, current, changes) {
     // strictly overlapping contexts fuse; an empty context at the previous boundary is a pure insert point belonging to that same fragment (fusing restores backend uniqueness); adjacent distinct edits never merge into one suggestion
     if (previous && (a < previous.to || (a === previous.to && (!base.slice(a, b) || !base.slice(previous.from, previous.to))))) previous.to = Math.max(previous.to, b)
     else ranges.push({ from: a, to: b })
-  })
+  }
   return ranges.map(r => ({ old_string: base.slice(r.from, r.to), new_string: current.slice(changes.mapPos(r.from, -1), changes.mapPos(r.to, 1)) }))
     .filter(c => c.old_string !== c.new_string)
+}
+function sessionChanges(f) { // the server takes 500 per file
+  return suggestionChanges(f.base, f.content, f.delta, 500).map((c, i) => ({ ...c, id: f.id + '_' + i }))
 }
 function draftStashKey() { return 'typst-suggestion-' + user + '-' + docId }
 function stashSuggestionDraft() {
