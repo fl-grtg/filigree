@@ -166,8 +166,7 @@ def test_tab_width_slider_and_spell_menu_keyboard(page):
     expect(menu).to_be_hidden()
     expect(spell).to_have_attribute("aria-expanded", "false")
     page.reload()
-    pop = page.locator("#setPop")  # the address keeps the settings open
-    settings_loaded(page)
+    pop = open_settings(page)
     pop.locator('.setNavItem[data-category="editor"]').click()
     expect(width).to_have_attribute("aria-valuetext", "4 spaces")
 

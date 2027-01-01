@@ -254,20 +254,6 @@ def test_nothing_moves_between_the_accounts(boss):
     expect(boss.get_by_role("heading", name="Log")).to_be_visible()
 
 
-def test_the_address_names_the_list_and_the_account(boss):
-    boss.goto("/admin/log")
-    expect(boss.locator("#nav-log")).to_have_attribute("aria-current", "page")
-    boss.locator("#nav-all").click()
-    expect(boss).to_have_url("/admin")
-    boss.locator("[data-user=ad_bea]").click()
-    expect(boss).to_have_url("/admin/all/ad_bea")
-    boss.reload()
-    expect(boss.get_by_role("complementary", name="ad_bea")).to_be_visible()
-    boss.go_back()
-    expect(boss.get_by_role("complementary", name="ad_bea")).to_be_hidden()
-    expect(boss).to_have_url("/admin")
-
-
 def test_a_storage_limit_below_the_use_is_announced(boss, other):
     register(other, "ad_lim")
     _open(boss, "ad_lim")

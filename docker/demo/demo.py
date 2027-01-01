@@ -69,17 +69,8 @@ async def life(app):
         proc.terminate()
 
 
-# The editor reads and writes addresses as if it lived at /. These two keep it unaware of the prefix.
 SHIM = """<script>{
-  const prefix = %s, doc = %s
-  globalThis.demoPath = () => location.pathname.startsWith(prefix) ? location.pathname.slice(prefix.length) || '/' : location.pathname
-  for (const name of ['pushState', 'replaceState']) {
-    const plain = history[name]
-    history[name] = function (data, title, url) {
-      return plain.call(this, data, title, typeof url === 'string' && url.startsWith('/') && !url.startsWith(prefix + '/') ? prefix + url : url)
-    }
-  }
-  const query = new URLSearchParams(location.search)
+  const doc = %s, query = new URLSearchParams(location.search)
   if (query.has('token')) { // Jupyter's, which the editor would take for a sign-in link of its own
     query.delete('token')
     history.replaceState(null, '', location.pathname + (query.size ? '?' + query : '') + location.hash)
@@ -94,11 +85,10 @@ SHIM = """<script>{
 
 
 def prefixed(html: str, prefix: str) -> str:
-    html = html.replace("location.pathname", "demoPath()")
-    html = re.sub(r"""(["'`(])/(?=(?:api|vendor)/|(?:vendor-cm|push-sw)\.js|icon[-.]|manifest\.json)""", lambda m: m[1] + prefix + "/", html)
+    html = re.sub(r"""(["'`(])/(?=(?:api|vendor)/|(?:vendor-cm|push-sw)\.js)""", lambda m: m[1] + prefix + "/", html)
     html = re.sub(r"""(href ?= ?["'])/(?=["'?])""", lambda m: m[1] + prefix + "/", html)
-    html = html.replace("${location.host}/ws", "${location.host}" + prefix + "/ws").replace("location.origin + '/?", f"location.origin + '{prefix}/?")
-    return html.replace("<head>", "<head>" + SHIM % (json.dumps(prefix), json.dumps(state["doc"])), 1)
+    html = html.replace("${location.host}/ws", "${location.host}" + prefix + "/ws").replace("location.origin + '/?", f"location.origin + '{prefix}/?").replace("'/?remote'", f"'{prefix}/?remote'")
+    return html.replace("<head>", "<head>" + SHIM % json.dumps(state["doc"]), 1)
 
 
 async def http(req):

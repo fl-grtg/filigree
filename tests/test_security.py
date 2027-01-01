@@ -29,9 +29,6 @@ def test_source_db_git_404(c):
 def test_cache_header_matrix(c):
     assert c.get("/").headers.get("cache-control") == "no-store"
     assert c.get("/api/me").headers.get("cache-control") == "no-store"
-    for place in ("/d/d_1/Thesis/main", "/p/p_1/Thesis/img/icon.svg", "/m/letter.typ", "/t/x", "/admin/log", "/settings", "/settings/api"):  # the page itself, even below the name of a cached file
-        r = c.get(place)
-        assert r.headers["content-type"].startswith("text/html") and r.headers.get("cache-control") == "no-store", place
     assert c.get("/vendor-cm.js").headers.get("cache-control") == "public, max-age=31536000, immutable"
     assert c.get("/sw.js").status_code == 404  # worker dropped, no route serves it
     assert c.get("/manifest.json").headers.get("cache-control") == "public, max-age=31536000, immutable"

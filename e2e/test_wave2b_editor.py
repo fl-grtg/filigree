@@ -9,7 +9,7 @@ lines.
 """
 import re
 
-from helpers import create_doc, open_project, open_settings, register, settings_loaded, type_source
+from helpers import create_doc, open_project, open_settings, register, type_source
 from playwright.sync_api import expect
 
 PREVIEW_TIMEOUT = 60_000  # first compile loads the WASM compiler
@@ -147,8 +147,7 @@ def test_10_line_wrap_setting(page):
     assert page.eval_on_selector("#cmWrap", "n => n.classList.contains('wrapOff')")
     assert page.evaluate("() => localStorage.getItem('typst_wrap')") == "0"
 
-    pop = page.locator("#setPop")  # the address keeps the settings open
-    settings_loaded(page)
+    pop = open_settings(page)
     pop.locator('.setNavItem[data-category="editor"]').click()
     wrap = pop.locator("#wrapSet")
     expect(wrap).not_to_be_checked()
@@ -254,8 +253,8 @@ def test_11_shortcut_settings_conflict_reset(page):
     assert page.evaluate("() => [...document.querySelectorAll('#setPop .shortcutSettings .grp')].slice(1).every(g => parseFloat(getComputedStyle(g).borderTopWidth) > 0)")  # categories are divided
     assert page.evaluate("() => JSON.parse(localStorage.getItem('typst_shortcuts'))['format']") == "mod+alt+k"
     page.reload()
-    pop = page.locator("#setPop")  # the address keeps the settings open
-    settings_loaded(page)
+    expect(page.locator("#railAv")).to_be_visible()
+    pop = open_settings(page)
     pop.locator('.setNavItem[data-category="shortcuts"]').click()
     fmt = pop.locator('[data-shortcut-row="format"]')
     save = pop.locator('[data-shortcut-row="save"]')

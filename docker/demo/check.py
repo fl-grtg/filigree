@@ -22,9 +22,8 @@ def main(url: str) -> None:
             print(f"{time.monotonic() - start:.1f}s the sample is open")
             page.wait_for_selector("#preview .pvPage[data-done] canvas")
             print(f"{time.monotonic() - start:.1f}s the preview is there")
-            page.reload()  # from the address the editor has written by now
+            page.reload()
             expect(text).to_contain_text("Welcome to filigree", timeout=60_000)
-            assert page.url.startswith(base), page.url
             second = context.new_page()
             second.goto(base)
             other = second.locator("#cm .cm-content")

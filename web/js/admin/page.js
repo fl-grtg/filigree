@@ -322,14 +322,6 @@ function integrationList() {
 }
 
 // --- the frame ---
-const place = () => '/admin' + (picked ? `/${view}/${encodeURIComponent(picked)}` : view === 'all' ? '' : '/' + view)
-function readPlace() { // the address names the list and the account: it can be copied, and Back works
-  const [, , v, name] = location.pathname.split('/')
-  view = Object.hasOwn(FILTER, v) || ['invites', 'integrations', 'log'].includes(v) ? v : 'all'
-  picked = FILTER[view] && data.users.some(u => u.name === name) ? name : ''
-  query = ''
-}
-addEventListener('popstate', () => { if (data) { readPlace(); history.replaceState(null, '', place()); paint() } })
 const setView = v => { view = v; picked = ''; query = ''; document.querySelectorAll('.mgMain, .mgScroll').forEach(n => { n.scrollTop = 0 }); paint() }
 const inviteButton = () => data.can_invite && h('button', { type: 'button', className: 'save primary', id: 'invite', onclick: newInvite }, icon('plus'), t('admin.invite'))
 function usersPage() {
@@ -354,13 +346,12 @@ const integrationsPage = () => [h('div', { className: 'mgHead' }, h('h1', {}, t(
 const logPage = () => [h('div', { className: 'mgHead' }, h('h1', {}, t('admin.log'))), logList()]
 const SCROLLS = ['.mgMain', '.mgScroll', '.mgInfo']
 function paint() {
-  if (location.pathname !== place()) history.pushState(null, '', place())
   const keep = document.activeElement?.id || '', user = document.activeElement?.dataset?.user, scrolled = SCROLLS.map(s => document.querySelector(s)?.scrollTop || 0)
   const u = picked && FILTER[view] ? userOf(picked) : null
   const item = (id, pic, text, n) => h('button', { type: 'button', className: 'mgItem', id: 'nav-' + id, 'aria-current': (FILTER[view] ? 'all' : view) === id ? 'page' : null, onclick: () => setView(id) }, icon(pic), text, n != null && h('span', { className: 'n' }, String(n)))
   $('shell').replaceChildren(h('div', { className: 'frame ' + view },
     h('nav', { className: 'mgSide', 'aria-label': t('shell.admin') },
-      h('div', { className: 'mgBrand' }, h('img', { src: '/icon.svg?v=4', alt: '' }), t('shell.admin')),
+      h('div', { className: 'mgBrand' }, h('img', { src: './icon.svg?v=4', alt: '' }), t('shell.admin')),
       h('div', { className: 'mgNav' }, item('all', 'users', t('admin.all')), item('invites', 'mail', t('admin.invites'), data.invites.filter(i => inviteState(i) === 'open').length || null), item('integrations', 'plug', t('admin.integrations')), item('log', 'log', t('admin.log'))),
       h('div', { className: 'mgFoot' }, h('a', { className: 'mgItem', href: '/' }, icon('back'), t('admin.back')),
         h('button', { type: 'button', className: 'ibtn', id: 'theme', title: t('shell.railTheme'), 'aria-label': t('shell.railTheme'), onclick: flipTheme }, icon('theme')))),
@@ -378,17 +369,15 @@ function flipTheme() {
   try { localStorage.setItem('typst_theme', next) } catch (e) {}
 }
 async function load() {
-  const first = !data
   data = await api('GET', '/api/admin')
   try { localStorage.setItem('typst_in', '1') } catch (e) {} // the editor opens without showing its sign-in form first
-  if (first) { readPlace(); history.replaceState(null, '', place()) } // without the hash: a sign-in token must not be copied along
   if (picked && !userOf(picked)) picked = ''
   paint()
 }
 addEventListener('keydown', e => { if (e.key === 'Escape' && picked && !$('ask').open) pick('') })
 
 // --- pages without data ---
-const solo = (title, text, ...more) => $('shell').replaceChildren(h('main', { className: 'solo' }, h('img', { src: '/icon.svg?v=4', alt: '' }), h('h1', {}, title), h('p', {}, text), more))
+const solo = (title, text, ...more) => $('shell').replaceChildren(h('main', { className: 'solo' }, h('img', { src: './icon.svg?v=4', alt: '' }), h('h1', {}, title), h('p', {}, text), more))
 const editorLink = () => h('a', { className: 'save primary', href: '/' }, t('admin.toEditor'))
 function setPassword() {
   const token = location.hash.slice(1)
