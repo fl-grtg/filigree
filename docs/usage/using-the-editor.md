@@ -84,7 +84,17 @@ The search box at the top of the sidebar matches names and file contents. A numb
 
 Copy cells in Excel, LibreOffice Calc or Google Sheets and paste them into a Typst file: they become a `#table` with merged cells, line breaks and bold text. Columns of numbers are aligned right. Tables from Word, web pages and mails are pasted as text. Press Ctrl+Z once to get the plain text instead, or paste with Ctrl+Shift+V (Cmd+Shift+V on macOS). In formulas, comments, strings and raw text, and for more than 10,000 cells, the text is pasted as it is.
 
-### Links
+### Links to a place in the editor
+
+The address bar always shows what is open: a document, a file, a module or a settings page. Copy the address to bookmark the place or send it to someone. The Back and Forward buttons of the browser go through the places you opened.
+
+A link gives nobody access. Whoever opens it signs in and needs a role in the project (see [Roles](#roles)), otherwise the editor says that it is not shared with them. To invite someone, use **Share**.
+
+- A link to a document still works after the document, its folder or the project was renamed or moved.
+- A link to another project file, for example a picture or a `.bib` file, contains its path. After the file was renamed, the link opens the project.
+- The names of projects and files in a link end up in the browser history, and in the access log of the server or proxy if it keeps one.
+
+### Web links
 
 Select a word and paste a web link: the word becomes a `#link` with that address. Press Ctrl+Z once to get the plain address instead.
 

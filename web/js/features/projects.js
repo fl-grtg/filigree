@@ -207,7 +207,8 @@ const projectEntryFlights = new Map()
 function openProjectEntry(p, document, name) {
   const key = JSON.stringify([p.id, document, name])
   if (projectEntryFlights.has(key)) return projectEntryFlights.get(key)
-  const flight = openProjectEntryOnce(p, document, name).finally(() => projectEntryFlights.delete(key))
+  const open = () => openProjectEntryOnce(p, document, name)
+  const flight = (globalThis.oneLink ? oneLink(open) : open()).finally(() => projectEntryFlights.delete(key))
   projectEntryFlights.set(key, flight)
   return flight
 }
@@ -1380,7 +1381,7 @@ async function renamePersonalResource(name, host) {
   if (!source) return
   const result = await api('POST', '/api/templates/' + encodeURIComponent(name) + '/rename', { name: target.trim(), version: source.updated_at })
   if (editing && tplName === name) { tplName = result.name; tplVer = result.version; $('title').textContent = result.name }
-  await loadTpl(); await sidebar()
+  await loadTpl(); await sidebar(); globalThis.syncLink?.()
   } catch (e) { toast(e.message) }
 }
 async function duplicatePersonalResource(name) {
