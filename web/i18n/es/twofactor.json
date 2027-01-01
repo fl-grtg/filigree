@@ -10,5 +10,7 @@
  "wrong": "El código es incorrecto o ya se usó.",
  "wait": "Demasiados códigos incorrectos. Espera una hora o usa un código de respaldo.",
  "download": "Descargar",
- "saved": "Los he guardado"
+ "saved": "Los he guardado",
+ "onText": "Activada",
+ "offText": "Pide un código después de la contraseña."
 }

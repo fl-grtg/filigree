@@ -16,5 +16,9 @@
  "other": "Deze passkey hoort bij een ander account.",
  "twice": "Dit apparaat heeft al een passkey voor je account.",
  "many": "Je hebt het maximale aantal passkeys bereikt. Verwijder er eerst een.",
- "twoFactorNote": "Met je passkeys log je nog steeds in zonder code. Verwijder eerst passkeys die je niet herkent."
+ "twoFactorNote": "Met je passkeys log je nog steeds in zonder code. Verwijder eerst passkeys die je niet herkent.",
+ "group": "Inlogbeveiliging",
+ "manage": "Beheren",
+ "addShort": "Toevoegen",
+ "remove": "Passkey verwijderen"
 }

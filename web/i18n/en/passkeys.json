@@ -16,5 +16,9 @@
  "other": "This passkey belongs to another account.",
  "twice": "This device already has a passkey for your account.",
  "many": "You have reached the limit of passkeys. Remove one first.",
- "twoFactorNote": "Your passkeys keep signing in without a code. Remove any you do not recognize first."
+ "twoFactorNote": "Your passkeys keep signing in without a code. Remove any you do not recognize first.",
+ "group": "Sign-in security",
+ "manage": "Manage",
+ "addShort": "Add",
+ "remove": "Remove passkey"
 }

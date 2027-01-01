@@ -267,11 +267,11 @@ In the settings you can change your password (if you forgot it, your administrat
 
 With two-factor sign-in, your password alone is not enough to sign in: the editor also asks for a 6-digit code from an authenticator app on your phone. Any app for time-based codes (TOTP) works.
 
-1. Open **Settings > Account > Two-factor sign-in**, choose **Turn on** and confirm your password.
+1. Open **Settings > Account**, choose **Turn on** next to **Two-factor sign-in** and confirm your password.
 2. Scan the QR code with the app, or type in the key, and enter the code the app shows. Only then is it on. Your other devices are signed out.
 3. Copy or download the ten backup codes and keep them somewhere other than your phone. They are shown only once.
 
-Every code works once. If you just used one, wait for the next. Without your phone, enter a backup code instead. After ten wrong app codes the account accepts only backup codes for up to an hour. Creating new backup codes, which replace the old ones, and turning two-factor sign-in off both ask for your password and a code.
+Every code works once. If you just used one, wait for the next. Without your phone, enter a backup code instead. After ten wrong app codes the account accepts only backup codes for up to an hour. Under **Manage** you can create new backup codes, which replace the old ones, or turn two-factor sign-in off. Both ask for your password and a code.
 
 If you lose the phone and the backup codes, ask your administrator to turn it off for you. A new password does not turn it off. API keys and agents keep working without a code. If you sign in through a provider (single sign-on), the provider is responsible for the second step.
 
@@ -279,7 +279,7 @@ If you lose the phone and the backup codes, ask your administrator to turn it of
 
 With a passkey you sign in with the fingerprint, face or PIN of your device, or with a security key, instead of typing a password. Choose **Sign in with a passkey** on the sign-in page; you do not enter a name either. Because the device checks that it is you, no code of two-factor sign-in is asked for.
 
-To add one, open **Settings > Account > Passkeys**, choose **Add passkey**, give it a name and confirm your password, and your code if two-factor sign-in is on. Add one for every device that does not share passkeys through a password manager. The list shows when each was added and last used. Select the name to change it.
+To add one, open **Settings > Account**, choose **Add** next to **Passkeys** (**Manage > Add passkey** for another one), give it a name and confirm your password, and your code if two-factor sign-in is on. Add one for every device that does not share passkeys through a password manager. The list under **Manage** shows when each was added and last used. Rename or remove them there.
 
 - **Your password keeps working.** Removing a passkey asks for the password (and code) and never locks you out.
 - **Lost a device?** Remove its passkey here and end its session under **Settings > Devices**. If you cannot confirm the removal, your administrator can remove all your passkeys.

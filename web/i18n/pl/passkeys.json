@@ -16,5 +16,9 @@
  "other": "Ten klucz dostępu należy do innego konta.",
  "twice": "To urządzenie ma już klucz dostępu do Twojego konta.",
  "many": "Osiągnięto limit kluczy dostępu. Najpierw usuń jeden.",
- "twoFactorNote": "Klucze dostępu nadal logują bez kodu. Najpierw usuń te, których nie rozpoznajesz."
+ "twoFactorNote": "Klucze dostępu nadal logują bez kodu. Najpierw usuń te, których nie rozpoznajesz.",
+ "group": "Bezpieczeństwo logowania",
+ "manage": "Zarządzaj",
+ "addShort": "Dodaj",
+ "remove": "Usuń klucz dostępu"
 }

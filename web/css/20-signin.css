@@ -48,10 +48,26 @@ html.resume #login { visibility: hidden; } /* signed in last time: no flash of t
 /* Two-factor sign-in (js/features/two-factor.js) */
 .tfBox { width: min(360px, 94vw); max-height: calc(100dvh - 24px); overflow: auto; }
 .tfBox form { padding: 18px; }
-.tfBox .mCloseX { top: 12px; }
+.tfBox .mCloseX { top: 16px; }
 :is(#login, .tfBox) form h2 { font-size: 16px; letter-spacing: -.01em; } /* the sizes of #mCard, not of the sign-in card */
 .tfBox .primary { align-self: flex-end; min-height: 30px; padding: 5px 12px; font-size: 12.5px; border-radius: var(--r-sm); }
 :is(#login, .tfBox) form input[type] { min-height: 38px; padding-block: 8px; }
+.tfBox .primary.tfBad { background: var(--danger); color: var(--on-ink); }
+.tfBack { position: absolute; top: 16px; left: 10px; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: var(--r-sm); background: none; box-shadow: none; color: var(--sub); }
+.tfBack:hover { background: var(--hover); color: var(--text); }
+.tfBack + h2 { padding-left: 24px; }
+.tfPick { display: flex; align-items: center; justify-content: space-between; min-height: 40px; margin: 0 -10px; padding: 0 10px; border: 0; border-radius: var(--r-md); background: none; box-shadow: none; color: var(--text); font-size: 13px; font-weight: 550; text-align: left; }
+.tfPick + .tfPick { margin-top: -6px; }
+.tfPick:hover { background: var(--hover); }
+.tfPick:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+.tfPick svg { color: var(--sub); }
+.tfPick.bad { color: var(--danger); }
+.pkList { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.pkList li { display: flex; align-items: center; gap: 2px; min-height: 52px; }
+.pkList li + li { border-top: 1px solid var(--line); }
+.pkList .signInText span { white-space: normal; }
+.pkList button { display: flex; flex: none; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: var(--r-sm); background: none; box-shadow: none; color: var(--sub); }
+.pkList button:hover { background: var(--hover); color: var(--text); }
 .tfQr svg { display: block; width: 190px; height: 190px; margin: 0 auto; border-radius: var(--r-sm); }
 .tfCopy { display: flex; align-items: center; gap: 8px; font: 12px/1.8 var(--mono); }
 .tfCopy button { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: var(--r-sm); background: none; box-shadow: none; color: var(--sub); }

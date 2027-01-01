@@ -27,7 +27,7 @@ def device(page):
 
 def add(page, name: str, code: str = "") -> None:
     pop = open_settings(page)
-    pop.locator("#pkRows .accountForm button").click()
+    pop.locator("#pkRow button").click()
     box = page.locator(".tfBox")
     box.locator("input[type=text]").first.fill(name)
     box.locator("input[type=password]").fill(PW)
@@ -35,7 +35,7 @@ def add(page, name: str, code: str = "") -> None:
         box.locator("input[name=one-time-code]").fill(code)
     box.locator("button[type=submit]").click()
     expect(box).to_have_count(0)
-    expect(pop.locator("#pkRows .sessName")).to_have_text([name])
+    expect(pop.locator("#pkRow .signInText span")).to_have_text(name)
 
 
 def test_add_sign_in_without_password_or_code_and_remove(page, device):
@@ -44,12 +44,17 @@ def test_add_sign_in_without_password_or_code_and_remove(page, device):
     codes = page.request.post("/api/me/two-factor/enable", data={"code": _code(secret, int(time.time()) // 30)}).json()["backup_codes"]
     add(page, "Laptop", codes[0])
     pop = page.locator("#setPop")
-    pop.locator("#pkRows .sessRename").click()
-    field = pop.locator("#pkRows .sessEdit input")
+    pop.locator("#pkRow button").click()
+    box = page.locator(".tfBox")
+    box.locator(".pkList button").first.click()
+    field = box.locator("input")
     expect(field).to_have_value("Laptop")
     field.fill("Work laptop")
     field.press("Enter")
-    expect(pop.locator("#pkRows .sessName")).to_have_text(["Work laptop"])
+    expect(box.locator(".pkList b")).to_have_text(["Work laptop"])
+    page.keyboard.press("Escape")
+    expect(box).to_have_count(0)
+    expect(pop.locator("#pkRow .signInText span")).to_have_text("Work laptop")
 
     page.request.post("/api/logout")
     page.goto("/")
@@ -63,13 +68,15 @@ def test_add_sign_in_without_password_or_code_and_remove(page, device):
     assert page.request.get("/api/me").json()["user"] == "passkeyone"
 
     pop = open_settings(page)
-    expect(pop.locator("#pkRows .val")).to_contain_text("last used")
-    pop.locator("#pkRows .sessOut").click()
+    pop.locator("#pkRow button").click()
     box = page.locator(".tfBox")
+    expect(box.locator(".pkList li")).to_contain_text("last used")
+    box.locator(".pkList button").last.click()
     box.locator("input[type=password]").fill(PW)
     box.locator("input[name=one-time-code]").fill(codes[1])
     box.locator("button[type=submit]").click()
-    expect(pop.locator("#pkRows .sessRow")).to_have_count(0)
+    expect(box).to_have_count(0)
+    expect(pop.locator("#pkRow button")).to_have_text("Add")
     page.request.post("/api/logout")
     page.goto("/")
     page.click("#passkeyGo")  # the device still has it, the server does not

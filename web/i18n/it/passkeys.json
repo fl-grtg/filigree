@@ -16,5 +16,9 @@
  "other": "Questa passkey appartiene a un altro account.",
  "twice": "Questo dispositivo ha già una passkey per il tuo account.",
  "many": "Hai raggiunto il limite di passkey. Rimuovine prima una.",
- "twoFactorNote": "Le tue passkey continuano ad accedere senza codice. Rimuovi prima quelle che non riconosci."
+ "twoFactorNote": "Le tue passkey continuano ad accedere senza codice. Rimuovi prima quelle che non riconosci.",
+ "group": "Sicurezza di accesso",
+ "manage": "Gestisci",
+ "addShort": "Aggiungi",
+ "remove": "Rimuovi passkey"
 }

@@ -10,5 +10,7 @@
  "wrong": "De code is onjuist of al gebruikt.",
  "wait": "Te veel onjuiste codes. Wacht een uur of gebruik een back-upcode.",
  "download": "Downloaden",
- "saved": "Ik heb ze bewaard"
+ "saved": "Ik heb ze bewaard",
+ "onText": "Ingeschakeld",
+ "offText": "Vraagt na je wachtwoord om een code."
 }

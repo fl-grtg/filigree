@@ -10,5 +10,7 @@
  "wrong": "Kod jest błędny lub został już użyty.",
  "wait": "Zbyt wiele błędnych kodów. Poczekaj godzinę lub użyj kodu zapasowego.",
  "download": "Pobierz",
- "saved": "Kody są zapisane"
+ "saved": "Kody są zapisane",
+ "onText": "Włączone",
+ "offText": "Po haśle prosi o kod."
 }

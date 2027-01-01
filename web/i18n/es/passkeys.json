@@ -16,5 +16,9 @@
  "other": "Esta llave de acceso pertenece a otra cuenta.",
  "twice": "Este dispositivo ya tiene una llave de acceso para tu cuenta.",
  "many": "Has alcanzado el límite de llaves de acceso. Elimina una primero.",
- "twoFactorNote": "Tus llaves de acceso seguirán iniciando sesión sin código. Elimina antes las que no reconozcas."
+ "twoFactorNote": "Tus llaves de acceso seguirán iniciando sesión sin código. Elimina antes las que no reconozcas.",
+ "group": "Seguridad de acceso",
+ "manage": "Gestionar",
+ "addShort": "Añadir",
+ "remove": "Quitar llave de acceso"
 }

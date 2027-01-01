@@ -16,5 +16,9 @@
  "other": "Dieser Passkey gehört zu einem anderen Konto.",
  "twice": "Dieses Gerät hat schon einen Passkey für dein Konto.",
  "many": "Mehr Passkeys sind nicht möglich. Entferne zuerst einen.",
- "twoFactorNote": "Deine Passkeys melden weiterhin ohne Code an. Entferne zuerst alle, die du nicht kennst."
+ "twoFactorNote": "Deine Passkeys melden weiterhin ohne Code an. Entferne zuerst alle, die du nicht kennst.",
+ "group": "Sichere Anmeldung",
+ "manage": "Verwalten",
+ "addShort": "Hinzufügen",
+ "remove": "Passkey entfernen"
 }

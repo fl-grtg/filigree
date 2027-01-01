@@ -16,5 +16,9 @@
  "other": "Cette clé d'accès appartient à un autre compte.",
  "twice": "Cet appareil a déjà une clé d'accès pour votre compte.",
  "many": "Vous avez atteint la limite de clés d'accès. Supprimez-en une d'abord.",
- "twoFactorNote": "Vos clés d'accès continuent de vous connecter sans code. Supprimez d'abord celles que vous ne reconnaissez pas."
+ "twoFactorNote": "Vos clés d'accès continuent de vous connecter sans code. Supprimez d'abord celles que vous ne reconnaissez pas.",
+ "group": "Sécurité de connexion",
+ "manage": "Gérer",
+ "addShort": "Ajouter",
+ "remove": "Supprimer la clé d'accès"
 }

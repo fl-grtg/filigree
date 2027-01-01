@@ -10,5 +10,7 @@
  "wrong": "That code is wrong or already used.",
  "wait": "Too many wrong codes. Wait an hour or use a backup code.",
  "download": "Download",
- "saved": "I have saved them"
+ "saved": "I have saved them",
+ "onText": "On",
+ "offText": "Asks for a code after your password."
 }
