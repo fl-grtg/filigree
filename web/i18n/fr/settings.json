@@ -22,6 +22,7 @@
   "deleteAccount": "Supprimer le compte",
   "editorFontSize": "Taille du texte de l’éditeur",
   "editorGroup": "Éditeur",
+  "editorTheme": "Thème de couleurs",
   "endSession": "Se déconnecter",
   "expires": "Expire le {date}",
   "expiry": "Expiration",

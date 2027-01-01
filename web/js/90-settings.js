@@ -21,7 +21,7 @@ const SETTINGS_CATS = [
 const SETTINGS_IN = { // settings the command search finds by their own name
   account: ['settings.changeAvatar', 'settings.changeName', 'settings.changePassword'],
   appearance: ['settings.language', 'settings.theme', 'settings.palette', 'settings.uiSize'],
-  editor: ['settings.lineWrap', 'editor.spell', 'settings.editorFontSize', 'settings.tabWidth', 'settings.previewZoom'],
+  editor: ['settings.lineWrap', 'editor.spell', 'settings.editorFontSize', 'settings.tabWidth', 'settings.editorTheme', 'settings.previewZoom'],
   integrations: ['settings.gitGroup', 'zotero.title'], api: ['settings.keys'], storage: ['settings.backup'],
 }
 const settingsIcons = {
@@ -452,7 +452,16 @@ function showKeyIconPicker(k, anchor) {
   const on = grid.querySelector('.on') || pop
   on.focus({ preventScroll: true })
 }
-function appearanceChoices(label, value, options, change) {
+function codeCard(mode) { // a few lines of code in the theme's own colors
+  const card = el('span', 'paletteCard codeCard')
+  card.dataset.code = mode
+  card.innerHTML = '<svg viewBox="0 0 64 58" aria-hidden="true">'
+    + '<path style="stroke:var(--tok-keyword)" d="M9 11h10M9 38h7"/><path style="stroke:var(--tok-func)" d="M24 11h12M21 38h13"/>'
+    + '<path style="stroke:var(--tok-heading)" d="M9 20h26"/><path style="stroke:var(--text)" d="M9 29h15"/>'
+    + '<path style="stroke:var(--tok-string)" d="M29 29h17"/><path style="stroke:var(--tok-comment)" d="M9 47h30"/></svg>'
+  return card
+}
+function appearanceChoices(label, value, options, change, code) {
   const row = el('div', 'paletteRow'), current = el('span', 'paletteName'), group = el('div', 'paletteGrid')
   group.setAttribute('role', 'group'); group.setAttribute('aria-label', label)
   for (const [mode, title, icon] of options) {
@@ -462,7 +471,8 @@ function appearanceChoices(label, value, options, change) {
       const tile = el('span', 'themePreview')
       tile.innerHTML = icon
       button.append(tile)
-    } else {
+    } else if (code) button.append(codeCard(mode), title)
+    else {
       const card = el('span', 'paletteCard palettePreview')
       card.dataset.palette = mode
       card.append(el('i'), el('i'))
@@ -832,7 +842,11 @@ function renderSettings() {
   wc.setAttribute('aria-label', t('settings.lineWrap')); wc.title = t('settings.lineWrapHint')
   wc.onchange = () => setWrap(wc.checked)
   wr.append(wl, wc)
-  const edSec = sec(wr, ...formatSettingsSec().children, ...spellSettingsSec().children, fr, tr)
+  const root = document.documentElement
+  const codeRow = appearanceChoices(t('settings.editorTheme'), root.dataset.code || 'default', [['default', t('settings.paletteDefault')],
+    ['vscode', 'VS Code'], ['github', 'GitHub'], ['one', 'One'], ['catppuccin', 'Catppuccin'], ['solarized', 'Solarized']], // product names, not translated
+    code => { root.dataset.code = code; lsSet('typst_code', code) }, true)
+  const edSec = sec(wr, ...formatSettingsSec().children, ...spellSettingsSec().children, fr, tr, codeRow)
   put('editor', grp(t('settings.editorGroup'), edSec))
   put('editor', grp(t('shortcuts.catPreview'), sec(zr)))
   const pushHelp = settingHelp('pushHelpCard', t('push.about'), null, null, t('push.hint'), t('push.unsupported'))

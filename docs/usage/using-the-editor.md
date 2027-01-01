@@ -72,6 +72,14 @@ The last row searches inside all files. Headings of other files appear once the 
 
 The search box at the top of the sidebar matches names and file contents. A number next to a row counts the hits inside it; clicking the row opens it with the first hit selected. The filter icon next to the box chooses where to search: projects, modules, shared projects, trash, the outline of the open document and file contents.
 
+**Ctrl+Shift+F** (Cmd+Shift+F on macOS), or the button beside the search box of a project, opens the search through all text files of the project. It lists every match with its file and line; a click goes there. The buttons in the search field turn these options on:
+
+- **Match case** (`Aa`) and **Whole word** (`ab`).
+- **Regular expression** (`.*`): the syntax of [JavaScript](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_expressions). `^` and `$` stand for the start and end of a line. Matches without any text are left out. An expression that takes longer than three seconds is stopped.
+- **Filter files** (folder icon): patterns for the paths to search, separated by commas. `?` stands for one character, `*` for any part of a name, `**` for any folders and files below. `!` leaves files out: `**/*.typ,!vendor/**` searches all Typst files except those in `vendor`. Documents count as `.typ` files.
+
+**Replace** adds a field for the new text and shows each change before it is made. Untick a match or a file to keep it, then choose **Replace selected**. With a regular expression, `$1` inserts what the first pair of brackets matched, `$&` the whole match and `$$` a dollar sign. A search shows at most 10,000 matches, and only those are replaced.
+
 ### Tables from a spreadsheet
 
 Copy cells in Excel, LibreOffice Calc or Google Sheets and paste them into a Typst file: they become a `#table` with merged cells, line breaks and bold text. Columns of numbers are aligned right. Tables from Word, web pages and mails are pasted as text. Press Ctrl+Z once to get the plain text instead, or paste with Ctrl+Shift+V (Cmd+Shift+V on macOS). In formulas, comments, strings and raw text, and for more than 10,000 cells, the text is pasted as it is.
@@ -206,7 +214,7 @@ It is not printed. With these packages, the animation steps of a slide count as 
 
 ## Export
 
-- A single document as `.typ`, PDF, SVG or PNG.
+- A single document as `.typ`, PDF, SVG or PNG. PDF standard, PNG resolution and selected pages are remembered per document and format, for everyone who opens it. An export by an owner or editor saves them; a reviewer's choice counts only for that export.
 - A single document as Word (`.docx`) or LaTeX (`.tex`, or a ZIP with its pictures and `references.bib`), to continue the work in another program. The layout is approximate: fonts, colors and page layout are not carried over. Headings, lists, tables, notes, equations, citations and references stay editable, with the numbers from the PDF.
   - Drawings made with packages such as cetz become pictures. If something could not be exported, a message says what is missing or different in the file. The export also compares its text with the document and tells you when words are missing.
   - Numbers that Word or LaTeX cannot count themselves, for example "Step 1" or a list that counts down, are plain text. A note inside a note follows the text of the outer note. Page numbers in the text and your own citation style (`.csl`, LaTeX only) are not carried over.
@@ -228,6 +236,8 @@ To compare your sources, the server sends their DOIs, and nothing else, to Cross
 Pictures and PDF/A can only be checked once the document has no errors. Vector pictures (SVG, PDF) are always sharp and not listed. While a proposal is open, the check is not available, because it looks at the accepted text.
 
 ## Account settings
+
+**Settings > Editor > Color theme** changes the colors of the source text and its background: VS Code, GitHub, One, Catppuccin or Solarized, each in a light and a dark version that follows the theme under **Appearance**. **Default** takes the colors of the palette. The choice is remembered in this browser.
 
 Under **Settings > Appearance > Language**, choose Deutsch, English, Español, Français, Italiano, Nederlands or Polski. The editor starts in your browser language if supported, otherwise in English. Changes take effect immediately and are remembered in this browser. The spell-check language is a separate account setting that uses your browser's dictionaries. For grammar and commas, install the browser extension [LanguageTool](https://languagetool.org/). It works in the editor; by default it sends the text to the servers of LanguageTool. With the spell check set to **Off** the extension stays off too.
 
