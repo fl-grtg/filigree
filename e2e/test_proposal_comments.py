@@ -117,12 +117,12 @@ def test_a_card_stays_put_while_its_thread_changes_in_a_proposal(page):
     card.locator('button[title="Edit"]').click()
     card.locator('#commentEdit').fill('Better note')
     card.locator('#commentEdit').press('Enter')
-    expect(card.locator('.thTag')).to_have_text('Edited in proposal')
+    expect(card.locator('.thTag')).to_have_text('Edited in suggestion')
     card.locator('button[title="Done"]').click()  # repaints the mark as resolved
-    expect(card.locator('.thTag')).to_have_text('Edited and done in proposal')
+    expect(card.locator('.thTag')).to_have_text('Edited and done in suggestion')
     assert card.bounding_box()['x'] == left
     card.locator('button[title="Withdraw change"]').click()
-    expect(card.locator('.thTag')).to_have_text('Done in proposal')  # only the edit went back
+    expect(card.locator('.thTag')).to_have_text('Done in suggestion')  # only the edit went back
     expect(card).to_contain_text('Note')
     assert card.bounding_box()['x'] == left
 
@@ -146,7 +146,7 @@ def test_an_open_review_turns_read_only_when_it_is_accepted_elsewhere(browser, b
         author.evaluate('a => window.openTopPackage({ project: a[0], id: a[1] })', [project, package['id']])
         author.locator(f'[data-comment-id="{note}"]').click()
         card = author.locator('#pop')
-        expect(card.locator('.thTag')).to_have_text('Done in proposal')
+        expect(card.locator('.thTag')).to_have_text('Done in suggestion')
         expect(card.locator('.rr [data-comment-input]')).to_have_count(1)
         assert owner.request.post(f'/api/projects/{project}/proposals/{package["id"]}/accept', data={'revision': package['revision']}).ok
         expect(card.locator('.rr [data-comment-input]')).to_have_count(0)  # the project event turns the open card into a record

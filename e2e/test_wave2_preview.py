@@ -8,7 +8,8 @@ test_11 (A1): an uploaded image survives incremental compiles (worker
 """
 import re
 
-from helpers import create_doc, register, type_source
+from conftest import WASM_FLAGS
+from helpers import create_doc, register, register_api, type_source
 from playwright.sync_api import expect
 
 PREVIEW_TIMEOUT = 60_000
@@ -99,3 +100,27 @@ def test_12_hidpi_zoom_rerasterizes_canvas(browser, base_url):
             )
     finally:
         ctx.close()
+
+
+def test_fit_zoom_settles_without_scrollbars(browser, base_url):
+    # Headless Chromium hides scrollbars. Only real ones take space away from the page and could change the zoom again.
+    with browser.browser_type.launch(args=[WASM_FLAGS], ignore_default_args=["--hide-scrollbars"]) as chromium:
+        page = chromium.new_context(base_url=base_url, locale="en-US", viewport={"width": 1440, "height": 900}).new_page()
+        register_api(page, "e2e_fit_zoom")
+        assert page.request.post("/api/docs/create", data={"title": "Fit", "content": "= Hello"}).ok
+        page.goto("/")
+        page.locator(".wDocTile", has_text="Fit").click()
+        expect(page.locator("#preview .pvPage[data-done] canvas")).to_be_visible(timeout=PREVIEW_TIMEOUT)
+        for button, axis in (("#fitPageBtn", "Height"), ("#fitBtn", "Width")):
+            page.click(button)
+            for width, height in ((1440, 900), (1920, 1080), (1366, 768)):
+                page.set_viewport_size({"width": width, "height": height})
+                seen = page.evaluate("""async axis => {
+                    const pv = document.getElementById('preview'), seen = new Set()
+                    for (let i = 0; i < 20; i++) {
+                        await new Promise(requestAnimationFrame)
+                        seen.add(`${document.getElementById('zoomV').textContent} over ${pv['scroll' + axis] - pv['client' + axis]}`)
+                    }
+                    return [...seen]
+                }""", axis)
+                assert len(seen) == 1 and seen[0].endswith(" over 0"), (button, width, height, seen)

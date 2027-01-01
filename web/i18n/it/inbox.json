@@ -11,7 +11,7 @@
   "lvlMentions": "Solo menzioni",
   "lvlMentionsSub": "Solo quando qualcuno scrive @tuonome",
   "lvlProposals": "Commenti e suggerimenti",
-  "lvlProposalsSub": "Anche proposte, risposte nelle tue discussioni e commenti ai tuoi documenti (predefinito)",
+  "lvlProposalsSub": "Anche suggerimenti, risposte nelle tue discussioni e commenti ai tuoi documenti (predefinito)",
   "mention": "{actor} ti ha menzionato in {project}",
   "noBase": "Ancora nessuna versione precedente per il confronto.",
   "proposal": "{actor} ha suggerito modifiche in {project}: {title}",

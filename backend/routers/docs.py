@@ -173,7 +173,7 @@ async def save_doc(doc_id: str, b: DocSave, req: Request, user: str = Depends(de
                     known = resources.load_refs(row["guest_refs"]) if r is None else r.refs
                     known = resources.refs_after(known, row["content"] if live is None else live, content, guest)
                     con.execute("UPDATE docs SET content=?, guest_refs=?, updated_at=? WHERE id=?", (content, resources.dump_refs(known), db.now_iso(), doc_id))
-                    quota_svc.check_quota(row["owner"], 0, con)  # in the write tx: an over-quota save rolls back, nothing to undo afterwards
+                    quota_svc.check_growth(row["owner"], len(row["content"].encode("utf-8")), len(content.encode("utf-8")), con)  # in the write tx: an over-quota save rolls back, nothing to undo afterwards
             if r is not None and b.force:
                 sync.set_text(doc_id, r, content, partial(resources.refs_after, guest=guest))  # before the save_lock opens: a trash in between snapshots this text
         return row["owner"], content, live, (live is None or b.force) and content != row["content"]

@@ -114,3 +114,36 @@ test('drafts wait 30 days, belong to their account, and a save only clears its o
   for (const k of ['week', 'old', 'bob', 'broken']) assert.equal(c.readDraft(k), null)
   assert.deepEqual([...store.keys()], ['bob', 'broken'])
 })
+
+test('a full storage is said in the status line and keeps a draft until the server saves again', async () => {
+  const { c, mine, store, toasts } = await setup()
+  const save = { textContent: 'docs.saved' }, on = {}
+  const prov = { wsconnected: true, synced: true, messageHandlers: [], on: (ev, fn) => { on[ev] = fn } }
+  const dot = { classList: { toggle() {} } }
+  Object.assign(c, { $: id => id === 'save' ? save : dot, clickSaving: false, docId: 'd', wsLive: () => true, tplName: '', activeFile: '', docRole: 'owner', prov })
+  vm.runInContext(fn(read('web/js/60-docs.js'), 'function paintSaveCloud('), c)
+  c.watchStorage(prov)
+  const told = n => prov.messageHandlers[4](null, { arr: [4, n], pos: 1 })
+  c.stashMain()
+  assert.equal(store.has(KEY), false) // the server has it all
+  told(1)
+  assert.equal(save.textContent, 'docs.storageFull')
+  assert.deepEqual(toasts, ['docs.storageFull'])
+  c.stashMain()
+  assert.equal(c.draftFor(KEY, mine, mine.getText('typst'), prov), null) // the room has the same text, unsaved
+  assert.ok(store.has(KEY))
+  told(0)
+  assert.equal(save.textContent, 'docs.saved')
+  c.draftFor(KEY, mine, mine.getText('typst'), prov)
+  assert.equal(store.has(KEY), false)
+  told(1)
+  c.prov = { storageFull: false } // another document
+  c.paintSaveCloud()
+  assert.equal(save.textContent, 'docs.saved')
+  c.prov = prov // and back
+  c.paintSaveCloud()
+  assert.equal(save.textContent, 'docs.storageFull')
+  on.status({ status: 'connected' }) // a new connection hears it again if it still holds
+  assert.equal(prov.storageFull, false)
+  assert.equal(save.textContent, 'docs.saved')
+})

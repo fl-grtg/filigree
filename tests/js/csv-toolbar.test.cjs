@@ -9,7 +9,7 @@ function csvContext() {
   const handlers = new Map(), toasts = []
   const grid = { hidden: true, classList: { toggle() {} }, addEventListener(type, run) { handlers.set(type, run) }, querySelectorAll: () => [], focus() {}, setPointerCapture() {}, contains: () => true }
   const c = vm.createContext({ window: {}, el: () => grid, $: () => ({ append() {} }), docId: '', tplName: '', activeFile: '', tabName: () => 'main.typ',
-    t: key => key, toast: message => toasts.push(message),
+    t: key => key, getT: () => '', textChanges: () => [], toast: message => toasts.push(message),
     ResizeObserver: class { observe() {} }, MutationObserver: class { observe() {} }, document: {},
     cm: { contentDOM: {}, state: { doc: { length: 0 } }, dispatch() {} } })
   vm.runInContext(csv, c)

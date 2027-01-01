@@ -4,9 +4,11 @@ import zipfile
 
 import pytest
 from conftest import login, put_file, register_user
+from fastapi.websockets import WebSocketDisconnect
 from pycrdt import Doc, Text
 
-from backend import db, sync
+from backend import db, deps, sync
+from backend.services import sidebar
 
 
 def paths(c, pid):
@@ -273,3 +275,68 @@ def test_file_transfer_rejects_extension_change(c):
     for bad in ('photo.typ', 'photo'):
         r = c.post(url, json={'kind': 'file', 'name': 'photo.png', 'target_project_id': target, 'target_name': bad, 'move': False})
         assert r.status_code == 400, r.text
+
+
+@pytest.mark.parametrize('new_owner', [True, False])
+def test_move_to_another_owner_ends_the_shares_and_links_of_the_old_one(c, new_owner):
+    (did, other), (source, target) = setup_projects(c)
+    for name in ('bob', 'carol'):
+        register_user(c, name)
+    if new_owner:
+        login(c, 'bob')
+        target = c.get(f"/api/docs/{c.post('/api/docs/create', json={'title': 'Bob'}).json()['id']}").json()['project_id']
+        assert c.post(f'/api/projects/{target}/members', json={'username': 'alice', 'role': 'editor'}).status_code == 200
+    login(c, 'alice')
+    links = {}
+    for d in (did, other):
+        for name in ('bob', 'carol'):
+            assert c.post(f'/api/docs/{d}/share', json={'username': name, 'role': 'editor'}).status_code == 200
+        links[d] = c.post(f'/api/docs/{d}/read-token', json={}).json()['token']
+    assert c.post(f'/api/projects/{source}/transfer', json={'kind': 'document', 'doc_id': did, 'target_project_id': target,
+                  'target_name': 'Moved', 'move': True}).status_code == 200
+    assert c.get(f'/api/r/{links[did]}').status_code == (404 if new_owner else 200)
+    assert c.get(f'/api/r/{links[other]}').status_code == 200  # other documents keep theirs
+    roles = {name: db.doc_role(name, did) for name in ('alice', 'bob', 'carol')}
+    assert roles == ({'alice': 'editor', 'bob': 'owner', 'carol': None} if new_owner
+                     else {'alice': 'owner', 'bob': 'editor', 'carol': 'editor'})
+    assert db.doc_role('carol', other) == 'editor'
+    if new_owner:
+        login(c, 'bob')
+        assert c.get(f'/api/docs/{did}/read-tokens').json()['tokens'] == []
+    login(c, 'carol')
+    assert c.get(f'/api/docs/{did}').status_code == (404 if new_owner else 200)
+
+
+@pytest.mark.parametrize('link', ['read-token', 'invite'])
+def test_no_link_when_the_owner_changes_after_the_first_check(c, monkeypatch, link):
+    (did, _), _ = setup_projects(c)
+    register_user(c, 'bob')
+    login(c, 'bob')
+    monkeypatch.setattr(deps, 'need_access', lambda *_a, **_k: 'owner')  # the answer from just before the move
+    assert c.post(f'/api/docs/{did}/{link}', json={'role': 'editor'}).status_code == 404
+    login(c, 'alice')
+    assert c.post(f'/api/docs/{did}/{link}', json={'role': 'editor'}).status_code == 200
+
+
+def test_move_closes_the_session_of_someone_who_joined_meanwhile(c, monkeypatch):
+    (did, _), (source, _) = setup_projects(c)
+    for name in ('bob', 'carol'):
+        register_user(c, name)
+    login(c, 'bob')
+    target = c.get(f"/api/docs/{c.post('/api/docs/create', json={'title': 'Bob'}).json()['id']}").json()['project_id']
+    assert c.post(f'/api/projects/{target}/members', json={'username': 'alice', 'role': 'editor'}).status_code == 200
+    login(c, 'alice')
+    assert c.post(f'/api/docs/{did}/share', json={'username': 'carol', 'role': 'editor'}).status_code == 200
+    login(c, 'carol')
+    with c.websocket_connect(f'/ws/{did}') as ws:
+        ws.receive_bytes()
+        monkeypatch.setattr(sidebar, 'doc_users', lambda *_a: ['alice'])  # read before carol joined
+        c.cookies.clear()  # login() would sign carol out, which closes the socket too
+        login(c, 'alice')
+        assert c.post(f'/api/projects/{source}/transfer', json={'kind': 'document', 'doc_id': did, 'target_project_id': target,
+                      'target_name': 'Moved', 'move': True}).status_code == 200
+        room = sync.rooms.get(did)
+        assert not room or 'carol' not in room.users.values()
+        with pytest.raises(WebSocketDisconnect) as e:
+            ws.receive_bytes()
+    assert e.value.code == 4403

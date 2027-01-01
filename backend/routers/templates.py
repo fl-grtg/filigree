@@ -6,6 +6,7 @@ One table, extension decides the kind (see services/resources.py). Old
 from __future__ import annotations
 
 import sqlite3
+from contextlib import nullcontext
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -92,8 +93,8 @@ def save_template(b: TplSave, req: Request, user: str = Depends(deps.me)) -> dic
 
     now = ""
     try:
-        with quota_svc.quota_guard(user, max(0, len(b.content.encode("utf-8")) - _stale_len),
-                                   rollback=_restore_tpl):
+        grown = len(b.content.encode("utf-8")) - _stale_len
+        with quota_svc.quota_guard(user, grown, rollback=_restore_tpl) if grown > 0 or not _stale else nullcontext():  # shortening works over the limit too
             try:
                 with db.tx() as con:
                     cur = con.execute("SELECT content, folder, updated_at FROM templates "

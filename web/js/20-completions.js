@@ -551,10 +551,10 @@ const hlField = StateField.define({
   update: (v, tr) => { for (const e of tr.effects) if (e.is(setHl)) v = e.value; return v.map(tr.changes) },
   provide: f => EditorView.decorations.from(f),
 })
-const setFind = StateEffect.define() // search hits, follow edits via mapping
+const setFind = StateEffect.define() // search hits: an edit drops them and markFind sets them anew (mapping thousands through a Replace all takes seconds)
 const findField = StateField.define({
   create: () => Decoration.none,
-  update: (v, tr) => { for (const e of tr.effects) if (e.is(setFind)) v = e.value; return v.map(tr.changes) },
+  update: (v, tr) => { for (const e of tr.effects) if (e.is(setFind)) return e.value; return tr.docChanged ? Decoration.none : v },
   provide: f => EditorView.decorations.from(f),
 })
 const setErrLine = StateEffect.define() // error lines: full-line red tint (old look), follows edits via mapping

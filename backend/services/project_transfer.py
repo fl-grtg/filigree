@@ -74,6 +74,9 @@ def transfer(source: str, target: str, kind: str, doc_id: str, name: str,
                         if source != target:
                             con.execute('DELETE FROM invites WHERE doc_id=?', (doc_id,))
                             con.execute("DELETE FROM comments WHERE doc_id=? AND package_id<>''", (doc_id,))  # the old project's proposals stay there
+                        if source_owner != target_owner:  # the new owner decides anew who sees it
+                            con.execute('DELETE FROM shares WHERE doc_id=?', (doc_id,))
+                            con.execute('DELETE FROM read_tokens WHERE doc_id=?', (doc_id,))
                     else:
                         con.execute('INSERT INTO docs(id,owner,title,content,folder,project_id,created_at,updated_at,export_settings,guest_refs) VALUES (?,?,?,?,?,?,?,?,?,?)', (new_id, target_owner, title, text, dest_folder, target, now, now, d['export_settings'], resources.dump_refs(known)))
                 else:

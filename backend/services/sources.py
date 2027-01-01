@@ -677,7 +677,7 @@ def _open_package(con: sqlite3.Connection, project_id: str, package: str) -> Non
     from backend.services import change_packages  # imports this module
 
     if package and not change_packages.get(con, project_id, package)["open"]:
-        raise HTTPException(409, "This proposal is completed")
+        raise HTTPException(409, "These changes were already decided")
 
 
 def add_mark(project_id: str, user: str, source_id: str, quote: str, spots: list[dict[str, Any]], label: str, note: str, quoted: bool, package: str = "") -> dict[str, Any]:
@@ -730,7 +730,7 @@ def accept_mark(project_id: str, user: str, source_id: str, mark_id: str) -> dic
         projects.require(con, project_id, user, edit=True, note=False)
         package = _mark_row(con, project_id, source_id, mark_id)["package_id"]
         if not package:
-            raise HTTPException(409, "This highlight is no longer proposed")
+            raise HTTPException(409, "This highlight is no longer pending")
         _open_package(con, project_id, package)
         con.execute("UPDATE source_marks SET package_id='' WHERE id=?", (mark_id,))
         con.execute("UPDATE suggestion_packages SET accepted=accepted+1 WHERE id=?", (package,))

@@ -69,7 +69,7 @@
   "keys": "Clés API",
   "keysAbout": "À propos des clés API",
   "keysAboutMode": "Dans les projets partagés, le nom de l’agent apparaît à côté de votre nom d’utilisateur.",
-  "keysAboutRole": "La lecture inclut l’historique. La révision ajoute les commentaires et les propositions. La modification permet aussi de modifier en direct et de fusionner. La gestion ajoute le partage et les intégrations.",
+  "keysAboutRole": "La lecture inclut l’historique. La révision ajoute les commentaires et les suggestions. La modification permet aussi de modifier en direct et de fusionner. La gestion ajoute le partage et les intégrations.",
   "keysAboutText": "Autorisez des outils et des agents IA à utiliser vos projets via l’API ou MCP.",
   "keysDocsLink": "Guide des agents et de MCP",
   "language": "Langue",

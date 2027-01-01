@@ -2132,10 +2132,12 @@ function pvModeApply() { // width/page zoom follows layout (render + resize); % 
   const prev = pvZoom
   if (pvZoomMode === 'width') {
     const avail = pv.clientWidth - 32
-    const round = mobileLayout.matches ? Math.floor : Math.round // avoid horizontal overflow on phones
-    if (avail > 0) pvZoom = Math.max(PV_MIN, Math.min(PV_MAX, round(avail / pvPageSize.width * 100)))
+    if (avail > 0) pvZoom = Math.max(PV_MIN, Math.min(PV_MAX, Math.floor(avail / pvPageSize.width * 100))) // rounding up would overflow sideways
   } else {
-    const avail = pv.clientHeight - 20 - uiPx(72), width = pv.clientWidth - 32 // page fills the space above the zoom pill
+    // The page fills the space above the zoom pill: padding-top, the 16px page margin and the 72px below it.
+    // Phones have less padding below, but the pill needs that space there too once it is opened.
+    // offsetHeight: a horizontal scrollbar (wider later pages) must not change the zoom that caused it.
+    const avail = pv.offsetHeight - parseFloat(getComputedStyle(pv).paddingTop) - 16 - uiPx(72), width = pv.clientWidth - 32
     if (avail > 0 && width > 0) pvZoom = Math.max(PV_MIN, Math.min(PV_MAX, Math.floor(Math.min(avail / pvPageSize.height, width / pvPageSize.width) * 100)))
   }
   if (pvZoom !== prev) { applyPv(); saveSet() }
