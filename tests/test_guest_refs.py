@@ -159,6 +159,33 @@ def test_trash_and_copies_keep_what_is_closed(c, shared):
     assert _sees(c, pid, did) == {"a.png"}
 
 
+def test_a_read_link_opens_the_files_of_the_document_and_no_other(c, shared):
+    pid, did = shared
+    login(c, "alice")
+    assert c.put(f"/api/projects/{pid}/files/fonts/own.ttf", content=b"font").status_code == 200
+    link = "/api/r/" + c.post(f"/api/docs/{did}/read-token", json={}).json()["token"]
+    hint = c.get(f"/api/docs/{did}/read-tokens").json()["tokens"][0]["hint"]
+
+    def sees():
+        c.post("/api/logout")
+        got = {f["path"] for f in c.get(link).json()["files"]} - {"fonts/own.ttf"}
+        assert {p for p in ("a.png", "b.png", SECRET) if c.get(f"{link}/files/{p}").status_code == 200} == got
+        return got
+
+    assert sees() == {"a.png"}
+    assert c.get(f"{link}/files/a.png").content == b"a.png"
+    assert c.get(f"{link}/files/fonts/own.ttf").content == b"font"  # no text names the file of a font
+    _save(c, "bob", did, START + PLANT)
+    assert sees() == {"a.png"}  # a guest's reference opens nothing
+    _type(c, "alice", did, '\n#image("b.png")')
+    assert sees() == {"a.png", "b.png"}  # also before the live text is saved
+    login(c, "alice")
+    assert c.post(f"/api/projects/{pid}/docs/{did}/folder", json={"folder": "Sub"}).status_code == 200
+    assert c.get(link).json()["entry"] == "Sub/__doc__.typ"
+    assert c.delete(f"/api/docs/{did}/read-tokens/{hint}").status_code == 200
+    assert c.get(f"{link}/files/a.png").status_code == 404
+
+
 def test_refs_after():
     after = resources.refs_after
     assert after(None, '"a"', '"a" "b"', False) is None  # only members so far: nothing to keep apart

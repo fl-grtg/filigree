@@ -23,6 +23,15 @@ class FileMove(BaseModel):
     fix_refs: bool = True
 
 
+def file_response(project_id: str, path: str, headers: dict[str, str] | None = None) -> Response:
+    data = project_files.read(project_id, path)
+    name = posixpath.basename(path)
+    mime = "application/octet-stream" if name.lower().endswith(".svg") else mimetypes.guess_type(name)[0] or "application/octet-stream"
+    return Response(data, media_type=mime, headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}",
+                                                    "X-File-Version": project_files.version(data),  # the exact bytes sent: a tab saves against them
+                                                    "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store", **(headers or {})})
+
+
 @router.get("/api/projects/{project_id}/files")
 def list_files(project_id: str, req: Request, user: str = Depends(deps.me)) -> dict:
     deps.limited(req, "files_list")
@@ -51,13 +60,7 @@ def get_file(project_id: str, path: str, req: Request, user: str = Depends(deps.
         row = con.execute("SELECT born FROM project_files WHERE project_id=? AND path=?", (project_id, path)).fetchone()  # before the bytes: a file created in between refuses the save
     finally:
         con.close()
-    data = project_files.read(project_id, path)
-    name = posixpath.basename(path)
-    mime = "application/octet-stream" if name.lower().endswith(".svg") else mimetypes.guess_type(name)[0] or "application/octet-stream"
-    return Response(data, media_type=mime, headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}",
-                                                    "X-File-Version": project_files.version(data),  # the exact bytes sent: a tab saves against them
-                                                    "X-File-Born": row["born"] if row else "",
-                                                    "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
+    return file_response(project_id, path, {"X-File-Born": row["born"] if row else ""})
 
 
 @router.put("/api/projects/{project_id}/files/{path:path}")
