@@ -1,0 +1,63 @@
+name: demo
+# Keeps the branch "demo", which mybinder.org runs, on the current stable image. See docs/development/demo.md.
+on:
+  release:
+    types: [published]
+  push:
+    branches: [main]
+    paths: [docker/demo/**, .github/workflows/demo.yml]
+  workflow_dispatch:
+concurrency: demo
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - name: Pin the stable image
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:stable"
+          digest=$(docker buildx imagetools inspect "$image" --format '{{json .Manifest}}' | jq -er .digest)
+          sed -i "s|^FROM .*|FROM $image@$digest|" docker/demo/Dockerfile
+          grep -Fx "FROM $image@$digest" docker/demo/Dockerfile
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+      - name: Build the demo and use it like a visitor
+        run: |
+          docker build -t demo docker/demo & build=$!
+          pip install -q -r requirements/e2e.txt
+          playwright install --only-shell chromium
+          wait $build
+          docker run -d --name demo --memory 2g -p 127.0.0.1:8888:8888 demo \
+            jupyter notebook --ip=0.0.0.0 --port=8888 --ServerApp.base_url=/user/test/ --ServerApp.token=test
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null "http://127.0.0.1:8888/user/test/api"
+          python docker/demo/check.py "http://127.0.0.1:8888/user/test/typst/?token=test"
+      - if: failure()
+        run: docker logs demo
+      - name: Publish the branch
+        id: publish
+        run: |
+          # One commit without history: only these files. The same files again are no reason for Binder to build again.
+          git add docker/demo
+          tree=$(git write-tree --prefix=docker/demo/)
+          if git fetch -q --depth=1 origin demo && [[ "$(git rev-parse 'FETCH_HEAD^{tree}')" == "$tree" ]]; then
+            echo "::notice::The demo is up to date."
+            exit
+          fi
+          export GIT_AUTHOR_NAME="github-actions[bot]" GIT_AUTHOR_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
+          export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+          commit=$(git commit-tree "$tree" -m "Demo for mybinder.org, from $GITHUB_SHA")
+          git push --force origin "$commit:refs/heads/demo"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+      - name: Let Binder build it, so that the first visitor does not wait for it
+        if: steps.publish.outputs.changed
+        continue-on-error: true
+        run: |
+          curl -fsSNL -m 900 -H "Accept: text/event-stream" "https://mybinder.org/build/gh/$GITHUB_REPOSITORY/demo" |
+            sed -un 's/^data: //p' | jq --unbuffered -r '"\(.phase // ""): \(.message // "" | rtrimstr("\n"))"' | tee build.log | grep -v '^building' || true
+          grep -q '^ready' build.log
