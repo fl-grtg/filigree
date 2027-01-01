@@ -8,6 +8,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 BACKEND_DIR = Path(__file__).resolve().parent
 ROOT = BACKEND_DIR.parent
@@ -51,10 +52,17 @@ def new_id(prefix: str = "") -> str:
     return f"{prefix}{secrets.token_urlsafe(16)}"
 
 
+class Connection(sqlite3.Connection):
+    """after_commit: what may only happen once the transaction (tx) is through, a rollback drops it."""
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.after_commit: list[Callable[[], None]] = []
+
+
 def connect() -> sqlite3.Connection:
     path = get_db_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(str(path), check_same_thread=False)
+    con = sqlite3.connect(str(path), check_same_thread=False, factory=Connection)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA journal_mode=WAL")
     con.execute("PRAGMA busy_timeout=5000")
@@ -138,6 +146,10 @@ def tx() -> Iterator[sqlite3.Connection]:
         except Exception:
             pass
         raise
+    else:
+        if isinstance(con, Connection):
+            for done in con.after_commit:
+                done()
     finally:
         con.close()
 

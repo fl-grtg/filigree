@@ -7,7 +7,7 @@ from fastapi.websockets import WebSocketDisconnect
 from pycrdt import Doc, Text
 from ws_helpers import _parse, _step1
 
-from backend import sync
+from backend import db, sync
 from backend.services import file_rooms, project_files
 
 
@@ -271,6 +271,22 @@ def test_tab_of_a_deleted_file_never_joins_the_new_one(c):
         assert e.value.code == 4410
     with c.websocket_connect(url()) as ws:
         assert str(_join(ws).get("typst", type=Text)) == "= New\n"
+
+
+def test_failed_transaction_keeps_the_room_of_the_file_it_replaced(c):
+    register_user(c, "alice")
+    pid = _project(c)
+    path = "chapters/intro.typ"
+    key = file_rooms.key(pid, path)
+    sync.edit_text(key, lambda s: s + "unsaved\n")
+    backups: project_files.Backups = {}
+    with pytest.raises(RuntimeError), db.tx() as con:
+        project_files.remove(con, pid, path, backups)
+        project_files.put(con, pid, path, b"= Other\n", backups)
+        raise RuntimeError
+    project_files.undo(backups)
+    sync.flush_all()
+    assert project_files.store.get(pid, path) == b"= Intro\nHello\nunsaved\n"
 
 
 def test_member_removed_loses_room(c):

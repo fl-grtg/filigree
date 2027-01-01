@@ -210,20 +210,33 @@ test('typing in a live module while its room is down marks it unsaved and stashe
   assert.deepEqual({ ...stash }, { 'd/a.typ': 'abc offline' })
 })
 
-test('a tab whose file was deleted and created again opens the new one and keeps its typing as a draft', async () => {
+test('a tab whose file was deleted and created again keeps its room until the new one is open', async () => {
   const calls = []
-  const { c, prov, handlers, stash } = liveCtx({ shadow: 'main', setT: v => calls.push(v), toast: m => calls.push(m),
-    loadProjectFiles: async () => { calls.push('list') }, switchTab: async name => { calls.push([name, c.activeFile]); return true } })
+  const { c, prov, handlers, stash } = liveCtx({ toast: m => calls.push(m), switchTab: async name => { calls.push([name, c.activeFile, c.fileLive?.gone]); return true } })
   const opened = c.openFileLive('a.typ'); handlers.synced(true); c.fileLive = await opened
   assert.equal(c.room, 'file/p/a.typ?born=b1')
-  prov.synced = false; c.text = 'abc offline'; c.fileLocal(null, 3)
   handlers['connection-close']({ code: 4403 })
-  assert.ok(c.fileLive) // no access or gone: the file list decides
+  assert.deepEqual(calls, []) // no access or gone: the file list decides
+  prov.synced = prov.wsconnected = false
   handlers['connection-close']({ code: 4410 })
-  await new Promise(setImmediate)
-  assert.deepEqual(calls, ['list', 'main', ['a.typ', '']])
-  assert.equal(c.fileLive, null)
-  assert.deepEqual({ ...stash }, { 'd/a.typ': 'abc offline' })
+  assert.deepEqual(calls, [['a.typ', 'a.typ', true]])
+  c.text = 'abc typed meanwhile'; c.fileLocal(null, 3)
+  c.closeFileLive() // what the switch does once the new file is there
+  assert.deepEqual({ ...stash }, { 'd/a.typ': 'abc typed meanwhile' })
+})
+
+test('text the server had long before the file was created again is no draft', async () => {
+  for (const [age, drafts] of [[60000, 0], [10000, 1]]) { // typed just before the connection went silent: may be missing there
+    const { c, prov, handlers, stash } = liveCtx({ switchTab: async () => true, toast() {} })
+    const opened = c.openFileLive('a.typ'); handlers.synced(true); c.fileLive = await opened
+    c.fileLocal(null, 3)
+    c.fileLive.typedAt -= age
+    handlers['connection-close']({ code: 4403 })
+    prov.synced = prov.wsconnected = false
+    handlers['connection-close']({ code: 4410 })
+    c.closeFileLive()
+    assert.equal(Object.keys(stash).length, drafts)
+  }
 })
 
 test('a live module that resyncs after offline typing is clean again and not stashed', async () => {

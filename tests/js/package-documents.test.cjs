@@ -390,7 +390,7 @@ test('real switchTab reloads the same file tab when ending a session and rejoins
     activeFile: 'sources.bib', shadow: 'Arbeit body', docProject: 'p_test', openedTrashed: false,
     tabSeq: 0, openN: 1, tabDirty: false, fileT: 0, sessionStarting: false, lastShared: [], lastFiles: [{ path: 'sources.bib', size: 10 }],
     TEXT_EXT: /\.(typ|bib)$/i, FONT_EXT: /\.(ttf|otf)$/i, docRole: 'owner', docResReadonly: false,
-    fileLive: null, mainThreads: null, fileCache: new Map(), tabVersions: new Map(),
+    fileLive: null, mainThreads: null, fileCache: new Map(), tabVersions: new Map(), tabBorn: new Map(),
     closePop() {}, sessionStashTimer: 0, clearTimeout() {}, packageDraft: async () => {}, sessionStashKey: () => 'draft',
     localStorage: { removeItem() {} }, bibShut: () => false, loadProjectFiles: async () => true,
     tabSaveState: k => savedTabStates.push(k), saveDocScroll: () => docScrollSaves.push(true),

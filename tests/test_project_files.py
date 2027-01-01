@@ -313,6 +313,21 @@ def test_file_read_names_the_version_of_the_bytes_it_sends(c):
     assert c.put(f"/api/projects/{pid}/files/a.typ?version={got.headers['X-File-Version']}", content=b"two").status_code == 200
 
 
+def test_save_of_a_deleted_file_is_refused_by_a_new_one_with_the_same_content(c):
+    register_user(c, "samebytes")
+    pid = c.post("/api/projects", json={"title": "V"}).json()["id"]
+    url = f"/api/projects/{pid}/files/a.typ"
+    c.put(url, content=b"")
+    old = c.get(url).headers
+    seen = {"version": old["X-File-Version"], "born": old["X-File-Born"]}
+    assert c.delete(url, params={"version": seen["version"]}).status_code == 200
+    assert c.put(url, content=b"").status_code == 200
+    assert c.put(url, params=seen, content=b"old tab").status_code == 409
+    assert c.get(url).content == b""
+    seen["born"] = c.get(url).headers["X-File-Born"]
+    assert c.put(url, params=seen, content=b"new tab").status_code == 200
+
+
 def test_move_preview_lists_each_reference_before_and_after(c):
     register_user(c, "previewchanges")
     pid = c.post("/api/projects", json={"title": "P"}).json()["id"]

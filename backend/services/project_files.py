@@ -152,8 +152,8 @@ def put(con: sqlite3.Connection, project_id: str, path: str, data: bytes, backup
     """Write one file inside the caller's transaction (no permission or quota check); backups keeps the old bytes for undo()."""
     created = not con.execute("SELECT 1 FROM project_files WHERE project_id=? AND path=?", (project_id, path)).fetchone()
     v = put_metadata(con, project_id, path, data)
-    if created:
-        sync.retire(f"{sync.FILE_ROOM}{project_id}/{path}")
+    if created and isinstance(con, db.Connection):  # a rollback keeps the old file, and its room with it
+        con.after_commit.append(lambda: sync.retire(f"{sync.FILE_ROOM}{project_id}/{path}"))
     backups.setdefault((project_id, path), _old(project_id, path))
     store.put(project_id, path, data)
     if path.lower().endswith(".bib"):
@@ -205,16 +205,17 @@ def _current(con: sqlite3.Connection, project_id: str, path: str, version_: str 
     return row
 
 
-def write(project_id: str, path: str, data: bytes, user: str, *, version_: str | None = None, force: bool = False) -> dict:
-    """Create or overwrite a file. Overwriting needs the current version unless forced."""
+def write(project_id: str, path: str, data: bytes, user: str, *, version_: str | None = None, force: bool = False, born: str | None = None) -> dict:
+    """Create or overwrite a file. Overwriting needs the current version unless forced. born: the file the caller has open,
+    another one with the same content is refused too."""
     path = clean(path, new=False)
     backups: Backups = {}
     with lock(project_id):
         try:
             with db.tx() as con:
                 projects.require(con, project_id, user, edit=True)
-                row = con.execute("SELECT version FROM project_files WHERE project_id=? AND path=?", (project_id, path)).fetchone()
-                if row and not force and version_ != row["version"]:
+                row = con.execute("SELECT version,born FROM project_files WHERE project_id=? AND path=?", (project_id, path)).fetchone()
+                if row and not force and (version_ != row["version"] or born not in (None, row["born"])):
                     raise HTTPException(409, "File exists or changed meanwhile; reload it or choose another name")
                 if not row:
                     if version_ and not force:

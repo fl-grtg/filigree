@@ -48,6 +48,7 @@ def get_file(project_id: str, path: str, req: Request, user: str = Depends(deps.
         allowed = project_files.visible(con, project_id, user)
         if allowed is not None and path not in allowed:
             raise HTTPException(404, "File not found")
+        row = con.execute("SELECT born FROM project_files WHERE project_id=? AND path=?", (project_id, path)).fetchone()  # before the bytes: a file created in between refuses the save
     finally:
         con.close()
     data = project_files.read(project_id, path)
@@ -55,15 +56,16 @@ def get_file(project_id: str, path: str, req: Request, user: str = Depends(deps.
     mime = "application/octet-stream" if name.lower().endswith(".svg") else mimetypes.guess_type(name)[0] or "application/octet-stream"
     return Response(data, media_type=mime, headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}",
                                                     "X-File-Version": project_files.version(data),  # the exact bytes sent: a tab saves against them
+                                                    "X-File-Born": row["born"] if row else "",
                                                     "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
 
 
 @router.put("/api/projects/{project_id}/files/{path:path}")
-async def put_file(project_id: str, path: str, req: Request, version: str = "", force: bool = False, user: str = Depends(deps.me)) -> dict:
+async def put_file(project_id: str, path: str, req: Request, version: str = "", force: bool = False, born: str | None = None, user: str = Depends(deps.me)) -> dict:
     # Text tabs autosave at the document cadence; uploads share the tight files bucket.
     deps.limited(req, "save" if project_files.is_text(path) else "files")
     data = await deps.read_capped_body(req, UPLOAD_MAX)
-    return await asyncio.to_thread(project_files.write, project_id, path, data, user, version_=version or None, force=force)
+    return await asyncio.to_thread(project_files.write, project_id, path, data, user, version_=version or None, force=force, born=born)
 
 
 @router.delete("/api/projects/{project_id}/files/{path:path}")

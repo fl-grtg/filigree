@@ -22,7 +22,7 @@ function context(extra = {}) {
     window: {}, user: 'ann', ytext: null, stashFileLive: () => true, addEventListener() {},
     docId: 'document-a', docRole: 'owner', activeFile: 'chapter.typ', openN: 1,
     tplName: '', tplDirty: false, tabDirty: true, tabSaveFlight: null,
-    tabVersions: new Map(), fileCache: new Map(), text: 'Draft', navigator: { onLine: true },
+    tabVersions: new Map(), tabBorn: new Map(), fileCache: new Map(), text: 'Draft', navigator: { onLine: true },
     tabCanEdit: () => true, tabName: k => k, tabReq: key => key, lastFiles: [], TextEncoder,
     putFile: (url, body) => c.api('PUT', url, body),
     fileLive: null, mainThreads: null, canFileLive: () => false, liveTab: () => false, closeFileLive() {}, pushPresence() {}, renderPeers() {},
