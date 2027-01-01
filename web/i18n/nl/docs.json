@@ -102,7 +102,7 @@
   "wNew": "Nieuw project",
   "wRecent": "Recent bewerkt",
   "wSharedBy": "gedeeld door {owner}",
-  "wTemplates": "Beginnen met een sjabloon",
+  "wLeadNew":"Kies hoe je wilt beginnen. Niets ligt vast.","wStart":"Eerste stappen","wStartHide":"Verbergen","wStartPaper":"Een wetenschappelijk werk schrijven","wStartPaperSub":"Kies een sjabloon en begin met schrijven","wStartImport":"Bestaand werk importeren","wStartSlides":"Een presentatie maken","wStartSlidesSub":"Begin met een paar kant-en-klare dia’s","wStartTeam":"Samenwerken met anderen","wStartTeamSub":"Maak een project en nodig anderen uit","wStartLearn":"Typst leren","wStartLearnSub":"Probeer het uit in een kort voorbeelddocument","wTemplates": "Beginnen met een sjabloon",
   "wTitle": "Welkom terug",
   "wTutorial": "Handleiding",
   "welcome": "Welkom",

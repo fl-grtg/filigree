@@ -102,7 +102,7 @@
   "wNew": "Nowy projekt",
   "wRecent": "Ostatnio edytowane",
   "wSharedBy": "Projekt udostępniony przez użytkownika {owner}",
-  "wTemplates": "Zacznij od szablonu",
+  "wLeadNew":"Wybierz, od czego chcesz zacząć. Wszystko można później zmienić.","wStart":"Pierwsze kroki","wStartHide":"Ukryj","wStartPaper":"Napisać pracę naukową","wStartPaperSub":"Wybierz szablon i zacznij pisać","wStartImport":"Zaimportować istniejącą pracę","wStartSlides":"Przygotować prezentację","wStartSlidesSub":"Zacznij od gotowych slajdów","wStartTeam":"Współpracować z innymi","wStartTeamSub":"Utwórz projekt i zaproś do niego inne osoby","wStartLearn":"Nauczyć się Typst","wStartLearnSub":"Poćwicz na krótkim przykładowym dokumencie","wTemplates": "Zacznij od szablonu",
   "wTitle": "Witaj ponownie",
   "wTutorial": "Samouczek",
   "welcome": "Witaj",

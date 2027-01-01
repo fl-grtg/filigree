@@ -224,7 +224,7 @@ function watchSidebar() { // live sidebar: external list changes (MCP, other tab
 }
 if (!window.__sideArmed) { window.__sideArmed = true; addEventListener('online', () => { watchSidebar(); sidebar().catch(() => {}) }) } // sleep/offline: re-arm stream + catch up
 let sideResourcesDirty = false
-let projects = []
+let projects = [], sideLoaded = false // loaded: an empty list means no projects, not an unfinished request
 let sideN = 0
 // A redraw between press and release removes the pressed element and the browser sends no click: it waits until the click is through.
 let pressed = null, pressT = 0
@@ -289,7 +289,7 @@ async function refreshSidebar() {
   }
   if (sideResourcesDirty) { sideResourcesDirty = false; await resSync() }
   if (document.body.classList.contains('dnd-active')) { window.__sidebarDeferred = true; return } // a refresh already in flight must not repaint mid-drag
-  lastOwn = d.own; lastShared = d.shared; lastTrash = d.trash
+  lastOwn = d.own; lastShared = d.shared; lastTrash = d.trash; sideLoaded = true
   if (holdPaint('side', () => sidebar().catch(() => {}))) return
   if (opened === openN) {
     if (docId && docRole && ![...d.own, ...d.shared, ...d.trash].some(x => x.id === docId)) closeView()

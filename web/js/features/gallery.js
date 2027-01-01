@@ -82,6 +82,7 @@ function templateGallery(template, project, inp, yes) {
   return {
     rail, stage, focus,
     choose: file => upload.choose([file]),
+    upload: () => { upload.open(); upload.focus() },
     convert: () => !!upload?.convert(),
     result: () => upload?.result() || { title: inp.value, tpl: selected.value },
     close: () => { rail.remove(); stage.remove(); upload?.close() },
@@ -194,7 +195,7 @@ function projectUploadPanel(inp, yes, setActive, focusTemplate) {
       return
     }
     if (user !== who) return
-    if (pane.isConnected) { askRes(); return openImportedFile(result) }
+    if (pane.isConnected) return askRes({ open: () => openImportedFile(result) })
     await sidebar() // closed meanwhile: keep what is open
     toast({ title: t('import.imported', { name: title }), type: 'success', duration: 15000, action: { label: t('import.open'), onClick: () => openImportedFile(result).catch(e => toast(e.message)) } })
   }
@@ -212,7 +213,7 @@ function projectUploadPanel(inp, yes, setActive, focusTemplate) {
     e.preventDefault(); card.classList.remove('over'); choose(e.dataTransfer.files)
   }
   return {
-    pane, clear, choose, convert, open: () => open(),
+    pane, clear, choose, convert, open: () => open(), focus: () => drop.focus(),
     result: () => file && { file, documents: preview?.selected(), title: inp.value.trim() || suggested },
     close: () => { card.ondragover = card.ondragleave = card.ondrop = null; card.classList.remove('over'); busy(false) },
   }

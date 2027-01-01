@@ -82,7 +82,7 @@ async function login(u, p) {
     loadServerFonts()
     watchSidebar()
     await loadTpl(); const joined = await checkJoin()
-    if (openN === 0 && !docId && !tplName && !hadJoin && !joined) {
+    if (openN === 0 && !docId && !tplName && !hadJoin && !joined && !welcomeStartsOn()) {
       const pick = (lastOwn.find(x => x.title === 'Tutorial') || lastOwn[0] || lastShared[0])
       if (pick) openDoc(pick.id)
     }
@@ -150,15 +150,16 @@ function askNewDoc({ project = false, template = 'blank', file = null } = {}) {
       $('mNo').onclick = yes.onclick = inp.onkeydown = null
       yes.disabled = false
       close.remove(); label.remove(); gallery.close(); inp.removeAttribute('maxlength')
-      prev?.focus?.(); res(v)
+      welcomeTwin(prev)?.focus(); res(v)
     }
-    askRes = () => done(null)
+    askRes = v => done(v || null)
     close.onclick = $('mNo').onclick = () => done(null)
     yes.onclick = () => { if (!gallery.convert()) done(gallery.result()) }
     inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); yes.click() } }
     if (mobileLayout.matches) gallery.focus()
     else { inp.focus(); inp.select() }
     if (file) gallery.choose(file)
+    else if (template === 'upload') gallery.upload()
   })
 }
 function askNewTpl(uploadName, headTitle) { // one dialog: name + folder radio (like askNewDoc, not 3 cascades)
@@ -190,13 +191,14 @@ async function newProjectFromMenu(template, file) {
   if (!r) return
   const b = $('new'); b.disabled = true
   try {
+    if (r.open) return await r.open() // the dialog already made the project
     const title = r.title.trim() || t('projects.new')
     if (r.documents) {
       const result = await importProjectZip(r.file, title, r.documents)
       return await openImportedProject(result)
     }
     const content = r.file ? await r.file.text() : galleryContent(r.tpl)
-    openDoc((await api('POST', '/api/docs/create', { title, content, folder: '' })).id)
+    await openDoc((await api('POST', '/api/docs/create', { title, content, folder: '' })).id)
   } catch (e) { toast(e.message) } finally { b.disabled = false }
 }
 window.newProjectFromMenu = newProjectFromMenu // menubar proxy (classic ui-layer): File > New project opens the centered dialog

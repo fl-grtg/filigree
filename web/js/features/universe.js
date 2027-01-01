@@ -114,7 +114,7 @@ function universePanel(inp, yes, setActive) {
     try {
       const result = await api('POST', '/api/packages/project', { name: p.name, version: p.template.version, title: inp.value.trim() || p.name })
       if (!pane.isConnected) { await sidebar(); return } // the dialog was closed meanwhile: show the project, keep what is open
-      askRes(); await openImportedProject(result)
+      askRes({ open: () => openImportedProject(result) })
     } catch (e) {
       if (!pane.isConnected) { toast(e.message); return }
       yes.disabled = detail.inert = rail.inert = false; say(failure(e), true)
