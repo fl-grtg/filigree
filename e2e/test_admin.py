@@ -3,7 +3,7 @@ import sqlite3
 from contextlib import closing
 
 import pytest
-from helpers import login, register, register_api
+from helpers import login, open_settings, register, register_api
 from playwright.sync_api import expect
 
 
@@ -190,3 +190,40 @@ def test_the_buttons_of_the_invitations_are_equally_wide_in_every_language(boss)
         boxes = boss.locator("#invite, .mgRows .btn").evaluate_all(
             "list => list.map(b => [Math.round(b.getBoundingClientRect().width), Math.round(b.getBoundingClientRect().right), b.scrollWidth <= b.clientWidth])")
         assert len(boxes) >= 3 and len({tuple(b) for b in boxes}) == 1 and boxes[0][2], (lang, boxes)
+
+
+def test_a_storage_limit_below_the_use_is_announced(boss, other):
+    register(other, "ad_lim")
+    _open(boss, "ad_lim")
+    info = boss.get_by_role("complementary", name="ad_lim")
+
+    def choose(kind):
+        boss.locator("#act-limit").click()
+        boss.locator("#ask .choice").click()
+        box = boss.locator("#ask").bounding_box()
+        boss.get_by_role("menuitem", name=kind).click()
+        assert boss.locator("#ask").bounding_box() == box  # nothing moves
+
+    choose("Unlimited")
+    expect(boss.locator("#ask input")).to_be_hidden()
+    boss.locator("#ask .primary").click()
+    expect(info).to_contain_text("of ∞")
+    open_settings(other)
+    other.locator('.setNavItem[data-category="storage"]').click()
+    expect(other.locator(".storageUsage")).to_contain_text("of ∞")
+
+    def much_in_use(route):
+        body = route.fetch().json()
+        route.fulfill(json={**body, "users": [{**u, "storage": 3 * 1024**3} for u in body["users"]]})
+
+    boss.route("**/api/admin", much_in_use)
+    choose("Own limit")
+    boss.locator("#ask input").fill("5")
+    expect(boss.locator("#ask [role=status]")).to_be_hidden()
+    boss.locator("#ask input").fill("2.5")
+    expect(boss.locator("#ask [role=status]")).to_be_visible()
+    expect(boss.locator("#ask [role=status]")).to_contain_text("nothing new is saved")
+    boss.locator("#ask .primary").click()
+    expect(info).to_contain_text("3 GB of 2.5 GB")
+    boss.locator("#nav-log").click()
+    expect(boss.get_by_role("listitem").filter(has_text="ad_boss set the storage limit of ad_lim to 2.5 GB")).to_be_visible()

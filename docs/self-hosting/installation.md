@@ -117,6 +117,10 @@ docker compose exec app python scripts/admin.py add alice
 
 `remove alice` takes the role away and `list` shows all administrators. Without Docker, run `python scripts/admin.py add alice` with the same `DATA_DIR` as the app.
 
+### Storage limits
+
+Everybody starts with `MAX_BYTES_PER_USER` (2 GB). To change that for one user, open the account and choose **Change storage limit**: the server default, an own limit or unlimited. A project counts for its owner. If more is already in use, nothing is deleted, but new files, versions and changes to documents are not saved until there is room. The limits per file always apply.
+
 ## Forgotten passwords
 
 Open the account under **Administration** and choose **New password**. You get a link to pass on; it works once, for 24 hours. Setting the password signs the user out everywhere.

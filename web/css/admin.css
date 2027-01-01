@@ -112,6 +112,20 @@ h1, h2, h3, p, dl, dd, ul { margin: 0; padding: 0; }
 :is(#ask, .solo) :is(.field, .link) :is(input, select) { min-height: 38px; padding: 8px 12px; border-radius: var(--r-md); font-size: 14px; font-weight: 400; }
 #ask input[type=number] { width: 100%; background: var(--field); border: 1px solid var(--line-2); }
 #ask input[type=number]:focus { border-color: var(--acc); box-shadow: var(--ring); }
+.choice { position: relative; width: 100%; min-height: 38px; padding: 8px 30px 8px 12px; text-align: left; background: var(--field); border: 1px solid var(--line-2); border-radius: var(--r-md); font-size: 14px; font-weight: 400; }
+.choice::after { content: ''; position: absolute; top: calc(50% - 5px); right: 13px; width: 7px; height: 7px; transform: rotate(45deg); border: solid var(--sub); border-width: 0 1.5px 1.5px 0; }
+.choice:hover { background: var(--hover); }
+.choice:has(+ :popover-open) { border-color: var(--acc); box-shadow: var(--ring); }
+.limit > :first-child { display: flex; gap: 8px; margin: 14px 0 10px; }
+.limit > :last-child { display: grid; }
+#ask .limit p { grid-area: 1 / 1; margin: 0; }
+.gb { position: relative; flex: 0 0 116px; }
+.gb::after { content: 'GB'; position: absolute; top: 50%; right: 12px; transform: translateY(-50%); color: var(--sub); font-size: 13px; pointer-events: none; }
+#ask .gb input { height: 100%; padding: 8px 38px 8px 12px; border-radius: var(--r-md); font-size: 14px; appearance: textfield; }
+.gb input::-webkit-inner-spin-button { display: none; }
+.choices { position: fixed; inset: auto; margin: 0; padding: 4px; background: var(--card); border: 0; border-radius: var(--r-pop); box-shadow: var(--sh-pop); }
+.choices button { display: block; width: 100%; min-height: var(--menu-row); padding: 3px 8px; background: none; border: 0; border-radius: var(--r-xs); text-align: left; font: 400 13px/1.4 var(--ui); color: var(--text); }
+.choices button:is(:hover, :focus-visible) { background: var(--hover); }
 #ask .check { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 14px; }
 #ask .check input { margin-top: 2px; flex: none; }
 #ask .check span span { display: block; color: var(--sub); font-size: 12px; }
