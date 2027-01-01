@@ -6,6 +6,7 @@ import json
 import logging
 import shutil
 import sqlite3
+from functools import partial
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
 
@@ -156,7 +157,7 @@ async def save_doc(doc_id: str, b: DocSave, req: Request, user: str = Depends(de
             if len(content.encode("utf-8")) > MAX_TXT:
                 raise HTTPException(400, f"Doc too large (max {MAX_TXT_LABEL})")
             with db.tx() as con:
-                row = con.execute("SELECT trashed, owner, content FROM docs WHERE id=?", (doc_id,)).fetchone()
+                row = con.execute("SELECT trashed, owner, content, guest_refs FROM docs WHERE id=?", (doc_id,)).fetchone()
                 if not row:
                     raise HTTPException(404, "Doc gone")
                 if row["trashed"]:
@@ -166,12 +167,15 @@ async def save_doc(doc_id: str, b: DocSave, req: Request, user: str = Depends(de
                 # the gap between check and BEGIN IMMEDIATE).
                 if deps._tx_role(con, user, doc_id) not in ("owner", "editor"):
                     raise HTTPException(403, "Reviewer can only comment")
+                guest = not db.member_on(con, user, doc_id)
                 if live is None or b.force:  # else the text is the room's: the room saves it with its CRDT state below
                     # Without a room the stored CRDT state stays: the next load catches it up to this text by spans.
-                    con.execute("UPDATE docs SET content=?, updated_at=? WHERE id=?", (content, db.now_iso(), doc_id))
+                    known = resources.load_refs(row["guest_refs"]) if r is None else r.refs
+                    known = resources.refs_after(known, row["content"] if live is None else live, content, guest)
+                    con.execute("UPDATE docs SET content=?, guest_refs=?, updated_at=? WHERE id=?", (content, resources.dump_refs(known), db.now_iso(), doc_id))
                     quota_svc.check_growth(row["owner"], len(row["content"].encode("utf-8")), len(content.encode("utf-8")), con)  # in the write tx: an over-quota save rolls back, nothing to undo afterwards
             if r is not None and b.force:
-                sync.set_text(doc_id, r, content)  # before the save_lock opens: a trash in between snapshots this text
+                sync.set_text(doc_id, r, content, partial(resources.refs_after, guest=guest))  # before the save_lock opens: a trash in between snapshots this text
         return row["owner"], content, live, (live is None or b.force) and content != row["content"]
 
     try:
@@ -324,7 +328,7 @@ def duplicate_doc(doc_id: str, req: Request, user: str = Depends(deps.me)) -> di
                 # connection before inserting (role may change in the gap).
                 if deps._tx_role(con, user, doc_id) not in ("owner", "editor"):
                     raise HTTPException(403, "Reviewer can only comment")
-                d = con.execute("SELECT title, content, folder, trashed, owner, project_id, export_settings FROM docs WHERE id=?",
+                d = con.execute("SELECT title, content, folder, trashed, owner, project_id, export_settings, guest_refs FROM docs WHERE id=?",
                                 (doc_id,)).fetchone()
                 if not d:
                     raise HTTPException(404, "Doc gone")
@@ -351,7 +355,7 @@ def duplicate_doc(doc_id: str, req: Request, user: str = Depends(deps.me)) -> di
                     title, i = f"{base} {i}", i + 1
                     if i > 99:
                         raise HTTPException(400, "Too many copies")
-                text = project_files.doc_text(doc_id, d["content"])
+                text, known = project_files.doc_refs(doc_id, d["content"], d["guest_refs"])
                 if guest_copy and pid:
                     # A guest's copy lands in a project of their own with the files the document reaches.
                     reached = project_files.visible(con, pid, user) or set()
@@ -359,9 +363,10 @@ def duplicate_doc(doc_id: str, req: Request, user: str = Depends(deps.me)) -> di
                     for path in sorted(reached):
                         project_files.put(con, new_pid, path, project_files.read(pid, path), backups)
                     pid = new_pid
-                con.execute("INSERT INTO docs (id, owner, title, content, folder, project_id, created_at, updated_at, export_settings) "
-                            "VALUES (?,?,?,?,?,?,?,?,?)",
-                            (nid, target_owner, title, text, d["folder"], pid, now, now, d["export_settings"]))
+                con.execute("INSERT INTO docs (id, owner, title, content, folder, project_id, created_at, updated_at, export_settings, guest_refs) "
+                            "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                            (nid, target_owner, title, text, d["folder"], pid, now, now, d["export_settings"],
+                             None if guest_copy else resources.dump_refs(known)))
                 if not pid:  # a document from before projects: its copy gets one, with the templates it uses
                     pid = projects.attach_doc(con, nid)
                 quota_svc.check_quota(target_owner, 0, con)

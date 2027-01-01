@@ -22,6 +22,7 @@ import posixpath
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from functools import partial
 
 from fastapi import HTTPException, Request
 
@@ -644,6 +645,7 @@ async def set_doc(ctx: Ctx, doc_id: str, fn) -> tuple[str, str]:
     try:
         row = con.execute("SELECT trashed FROM docs WHERE id=?", (doc_id,)).fetchone()
         role = apikeys.cap_min(ctx.cap, db.role_on(con, ctx.user, doc_id) or "")
+        guest = not db.member_on(con, ctx.user, doc_id)
     finally:
         con.close()
     if not row:
@@ -652,7 +654,7 @@ async def set_doc(ctx: Ctx, doc_id: str, fn) -> tuple[str, str]:
         raise err(410, "gone", "The document is in the trash; restore it first")
     if role not in ("owner", "editor"):
         raise err(403, "forbidden", "Your role may only read, comment and propose")
-    old, new = await sync.edit_doc(doc_id, guarded)
+    old, new = await sync.edit_doc(doc_id, guarded, partial(resources.refs_after, guest=guest))
     if old != new:
         try:
             snapsvc.auto_snap(doc_id, old, label=agents.actor(ctx.user, ctx.author), actor=ctx.user)

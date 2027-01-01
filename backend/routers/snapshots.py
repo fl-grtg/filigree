@@ -7,13 +7,14 @@ import posixpath
 import sqlite3
 import subprocess
 from contextlib import closing
+from functools import partial
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
 from backend import config, db, deps, render, sync
 from backend.constants import EXPORT_MAX
 from backend.schemas import GitTokenTest, SnapNew, SnapRename, SnapRestore, SnapSelection, VersionSettings
-from backend.services import integrations, quota
+from backend.services import integrations, quota, resources
 from backend.services.locks import _export_lock
 from backend.services.project_git import origin as _origin
 from backend.services.snapshots import prune_snaps
@@ -95,7 +96,7 @@ async def restore_snap(doc_id: str, sid: str, req: Request, user: str = Depends(
                 s = con.execute("SELECT content FROM snapshots WHERE id=? AND doc_id=?", (sid, doc_id)).fetchone()
                 if not s:
                     raise HTTPException(404, "Version not found")
-                cur = con.execute("SELECT content, trashed FROM docs WHERE id=?", (doc_id,)).fetchone()
+                cur = con.execute("SELECT content, trashed, guest_refs FROM docs WHERE id=?", (doc_id,)).fetchone()
                 if not cur:
                     raise HTTPException(404, "Doc gone")
                 if cur["trashed"]:
@@ -108,9 +109,15 @@ async def restore_snap(doc_id: str, sid: str, req: Request, user: str = Depends(
                             (db.new_id("s_"), doc_id, before, "Before restore", db.now_iso()))
                 prune_snaps(con, doc_id)
                 quota.check_quota(owner, max(0, len((s["content"] or "").encode("utf-8")) - len((cur["content"] or "").encode("utf-8"))), con)
-                con.execute("UPDATE docs SET content=?, updated_at=? WHERE id=?", (s["content"], db.now_iso(), doc_id))
+                # A version can hold what a guest wrote: restoring it opens no file to guests, whoever restores it.
+                track = None if db.member_on(con, user, doc_id) else partial(resources.refs_after, guest=True)
+                known = resources.load_refs(cur["guest_refs"]) if r is None else r.refs
+                if track:
+                    known = track(known, before or "", s["content"] or "")
+                con.execute("UPDATE docs SET content=?, guest_refs=?, updated_at=? WHERE id=?",
+                            (s["content"], resources.dump_refs(known), db.now_iso(), doc_id))
             if r is not None:
-                sync.set_text(doc_id, r, s["content"])
+                sync.set_text(doc_id, r, s["content"], track)
         return owner, s["content"]
 
     try:

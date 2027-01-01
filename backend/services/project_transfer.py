@@ -53,10 +53,10 @@ def transfer(source: str, target: str, kind: str, doc_id: str, name: str,
                     if con.execute('SELECT 1 FROM docs WHERE project_id=? AND folder=? AND title=? COLLATE NOCASE AND trashed=0 AND id<>?', (target, dest_folder, title, doc_id if move else '')).fetchone():
                         raise HTTPException(409, 'Name already exists in target folder')
                     live = sync.room_snapshot(doc_id)
-                    yjs, text = live if live is not None else (d['yjs'], d['content'])
+                    yjs, text, known = live if live is not None else (d['yjs'], d['content'], resources.load_refs(d['guest_refs']))
                     if source != target:
                         paths = {r[0] for r in con.execute('SELECT path FROM project_files WHERE project_id=?', (source,))}
-                        for path in sorted(resources.reachable(paths, project_files.texts(con, source), d['folder'], text)):
+                        for path in sorted(resources.reachable(paths, project_files.texts(con, source), d['folder'], text, known)):
                             data = project_files.read(source, path)
                             there = con.execute('SELECT version FROM project_files WHERE project_id=? AND path=? COLLATE NOCASE', (target, path)).fetchone()
                             if there and there[0] != project_files.version(data):
@@ -70,7 +70,7 @@ def transfer(source: str, target: str, kind: str, doc_id: str, name: str,
                         if source != target:
                             projects.keep_file_comments(con, doc_id)
                             con.execute("DELETE FROM comments WHERE doc_id=? AND path<>''", (doc_id,))  # no other document took them: they stay with the old project's files, never travel
-                        con.execute('UPDATE docs SET project_id=?,owner=?,title=?,folder=?,content=?,yjs=?,updated_at=? WHERE id=?', (target, target_owner, title, dest_folder, text, yjs, now, doc_id))
+                        con.execute('UPDATE docs SET project_id=?,owner=?,title=?,folder=?,content=?,yjs=?,guest_refs=?,updated_at=? WHERE id=?', (target, target_owner, title, dest_folder, text, yjs, resources.dump_refs(known), now, doc_id))
                         if source != target:
                             con.execute('DELETE FROM invites WHERE doc_id=?', (doc_id,))
                             con.execute("DELETE FROM comments WHERE doc_id=? AND package_id<>''", (doc_id,))  # the old project's proposals stay there
@@ -78,7 +78,7 @@ def transfer(source: str, target: str, kind: str, doc_id: str, name: str,
                             con.execute('DELETE FROM shares WHERE doc_id=?', (doc_id,))
                             con.execute('DELETE FROM read_tokens WHERE doc_id=?', (doc_id,))
                     else:
-                        con.execute('INSERT INTO docs(id,owner,title,content,folder,project_id,created_at,updated_at,export_settings) VALUES (?,?,?,?,?,?,?,?,?)', (new_id, target_owner, title, text, dest_folder, target, now, now, d['export_settings']))
+                        con.execute('INSERT INTO docs(id,owner,title,content,folder,project_id,created_at,updated_at,export_settings,guest_refs) VALUES (?,?,?,?,?,?,?,?,?,?)', (new_id, target_owner, title, text, dest_folder, target, now, now, d['export_settings'], resources.dump_refs(known)))
                 else:
                     name = project_files.clean(name, new=False)
                     if duplicate:
