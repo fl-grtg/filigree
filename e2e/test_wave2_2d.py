@@ -1,5 +1,5 @@
 """Wave 2D: settings language without reload + visible keyboard focus."""
-from helpers import create_doc, open_settings, put_source, register, wait_doc_sync
+from helpers import create_doc, open_settings, put_source, register, settings_loaded, wait_doc_sync
 from playwright.sync_api import expect
 
 
@@ -99,8 +99,7 @@ def test_editor_color_theme(page):
     expect(heading).to_have_css("color", "rgb(86, 156, 214)")
     page.reload()
     expect(editor).to_have_css("background-color", "rgb(30, 30, 30)")
-    pop = _open_settings(page)
-    pop.locator('.setNavItem[data-category="editor"]').click()
+    settings_loaded(page)  # the address keeps the settings open
     pop.get_by_role("group", name="Color theme").get_by_role("button", name="Default").click()
     expect(raw).to_have_css("color", before)
 
