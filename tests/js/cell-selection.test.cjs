@@ -7,7 +7,7 @@ const plain = value => JSON.parse(JSON.stringify(value))
 function gridContext() {
   const handlers = new Map(), saved = []
   const grid = { hidden: true, classList: { toggle() {} }, addEventListener(type, run) { handlers.set(type, run) }, querySelectorAll: () => [], focus() {}, setPointerCapture() {}, contains: () => true }
-  const c = vm.createContext({ window: {}, el: () => grid, $: () => ({ append() {} }), docId: '', tplName: '', activeFile: '', tabName: () => 'main.typ',
+  const c = vm.createContext({ window: {}, el: () => grid, $: () => ({ append() {} }), docId: '', tplName: '', activeFile: '', tabName: () => 'main.typ', getT: () => '', textChanges: () => [],
     ResizeObserver: class { observe() {} }, MutationObserver: class { observe() {} }, cm: { contentDOM: {}, state: { doc: { length: 0 } }, dispatch: value => saved.push(value) }, document: {} })
   vm.runInContext(source, c)
   vm.runInContext("csvEditable = true; csvIdentity = 'sheet'; csvRows = [['a','b','c'],['d','e','f'],['g','h','i']]; csvAnchor=[0,0]; csvSelection=[1,1]; csvSelected=true", c)
