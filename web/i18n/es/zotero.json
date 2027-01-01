@@ -92,7 +92,7 @@
   "directionNoWrite": "La sincronización en ambos sentidos requiere una clave de Zotero con permiso de escritura en esta biblioteca.",
   "groupLibrary": "{name} (grupo)",
   "personalLibrary": "Biblioteca de {name}",
-  "mirrorReadonly": "Este archivo se genera a partir de Zotero y no se puede modificar mediante una propuesta. Quien tenga acceso a esa biblioteca debe editar la entrada en Zotero.",
+  "mirrorReadonly": "Este archivo se genera a partir de Zotero y no se puede modificar mediante una sugerencia. Quien tenga acceso a esa biblioteca debe editar la entrada en Zotero.",
   "proposalPushes": "Este archivo se sincroniza en ambos sentidos: los cambios aceptados se envían a Zotero con la clave de {name}.",
   "about": "Acerca de Zotero",
   "aboutText": "Conecta tu biblioteca con una clave personal de la API de Zotero para buscar referencias e importar colecciones como archivos BibLaTeX.",

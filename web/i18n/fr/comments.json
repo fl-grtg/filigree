@@ -73,12 +73,12 @@
   "detached": "Le passage cité n’existe plus. Ce commentaire est supprimé après un jour.",
   "completedPackage": "Terminée",
   "commentAfterSending": "Ce texte n’existe que dans le brouillon. Envoyez la suggestion avant d’en discuter.",
-  "proposedEdit": "Modifié dans la proposition",
-  "proposedDone": "Résolu dans la proposition",
-  "proposedReopen": "Rouvert dans la proposition",
-  "proposedDelete": "Supprimé dans la proposition",
+  "proposedEdit": "Modifié dans la suggestion",
+  "proposedDone": "Résolu dans la suggestion",
+  "proposedReopen": "Rouvert dans la suggestion",
+  "proposedDelete": "Supprimé dans la suggestion",
   "keep": "Conserver le commentaire",
   "withdraw": "Retirer la modification",
-  "proposedEditAndDone": "Modifié et résolu dans la proposition",
-  "proposedEditAndReopen": "Modifié et rouvert dans la proposition"
+  "proposedEditAndDone": "Modifié et résolu dans la suggestion",
+  "proposedEditAndReopen": "Modifié et rouvert dans la suggestion"
 }

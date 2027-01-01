@@ -28,7 +28,7 @@
   "pdfaWorks": "L’export PDF/A fonctionne.",
   "picture": "{name} sera floue à l’impression : {dpi} ppp à cette taille, 150 ou plus est préférable",
   "pictureAny": "Une image sera floue à l’impression : {dpi} ppp à cette taille, 150 ou plus est préférable",
-  "proposal": "Proposition ouverte : {name}",
+  "proposal": "Suggestion ouverte : {name}",
   "published": "{name} a été publié depuis, avec le DOI {doi}",
   "reference": "@{name} ne mène nulle part : aucune étiquette ni aucune source ne porte ce nom",
   "restMany": "{n} points sont ignorés.",

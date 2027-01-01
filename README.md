@@ -68,7 +68,7 @@ The [installation guide](docs/self-hosting/installation.md) covers the full setu
 
 ## Agents
 
-Claude Code, Codex, OpenCode and other MCP clients can read projects, edit files, render pages and comment. With a reviewer key, an agent can only comment and propose changes, and you decide what goes in.
+Claude Code, Codex, OpenCode and other MCP clients can read projects, edit files, render pages and comment. With a reviewer key, an agent can only comment and suggest changes, and you decide what goes in.
 
 To connect one, copy the setup prompt from **Settings > API and agent** and paste it into your agent. You can also [set it up by hand](docs/usage/agents-and-mcp.md#connecting-a-client).
 

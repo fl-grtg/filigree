@@ -92,7 +92,7 @@
   "directionNoWrite": "Synchronizacja w obie strony wymaga klucza Zotero z prawem zapisu w tej bibliotece.",
   "groupLibrary": "{name} (grupa)",
   "personalLibrary": "Biblioteka użytkownika {name}",
-  "mirrorReadonly": "Zawartość tego pliku pochodzi z Zotero i nie można jej zmienić za pomocą propozycji. Osoba z dostępem do tej biblioteki musi zmienić wpis w Zotero.",
+  "mirrorReadonly": "Zawartość tego pliku pochodzi z Zotero i nie można jej zmienić za pomocą sugestii. Osoba z dostępem do tej biblioteki musi zmienić wpis w Zotero.",
   "proposalPushes": "Ten plik jest synchronizowany w obie strony. Zaakceptowane zmiany zostaną wysłane do Zotero za pomocą klucza użytkownika {name}.",
   "about": "O Zotero",
   "aboutText": "Połącz swoją bibliotekę za pomocą osobistego klucza API Zotero, aby wyszukiwać pozycje bibliograficzne i importować kolekcje jako pliki BibLaTeX.",

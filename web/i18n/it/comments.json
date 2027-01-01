@@ -71,14 +71,14 @@
   "previousThread": "Elemento precedente",
   "nextThread": "Elemento successivo",
   "detached": "Il passaggio citato non esiste più. Il commento viene eliminato dopo un giorno.",
-  "completedPackage": "Completata",
+  "completedPackage": "Completato",
   "commentAfterSending": "Questo testo esiste solo nella bozza. Invia il suggerimento prima di iniziare a discuterne.",
-  "proposedEdit": "Modificato nella proposta",
-  "proposedDone": "Risolto nella proposta",
-  "proposedReopen": "Riaperto nella proposta",
-  "proposedDelete": "Eliminato nella proposta",
+  "proposedEdit": "Modificato nel suggerimento",
+  "proposedDone": "Risolto nel suggerimento",
+  "proposedReopen": "Riaperto nel suggerimento",
+  "proposedDelete": "Eliminato nel suggerimento",
   "keep": "Mantieni commento",
   "withdraw": "Ritira modifica",
-  "proposedEditAndDone": "Modificato e risolto nella proposta",
-  "proposedEditAndReopen": "Modificato e riaperto nella proposta"
+  "proposedEditAndDone": "Modificato e risolto nel suggerimento",
+  "proposedEditAndReopen": "Modificato e riaperto nel suggerimento"
 }
