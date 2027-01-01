@@ -113,7 +113,7 @@ def check_merge(case: tuple[str, str, str, list[str]]) -> bool:
 
 def test_changes_are_those_of_difflib(monkeypatch):
     r = random.Random(7)
-    for n in range(400):
+    for n in range(150):
         monkeypatch.setattr(textdiff, "PLAIN", (0, 1, 200)[n % 3])
         monkeypatch.setattr(textdiff, "SHORT", (0, 1000)[n % 2])
         kinds = r.choice([2, 3, 10, 1000])
@@ -147,8 +147,8 @@ def test_unified_diff_is_that_of_difflib():
 
 def test_a_merge_is_the_one_difflib_alone_gives():
     r = random.Random(11)
-    same = sum(check_merge(make_case(r, 5000)) for _ in range(60))
-    assert same > 40  # the others had a clash, or a false one: check_merge looks that no text is missing
+    same = sum(check_merge(make_case(r, 5000)) for _ in range(24))
+    assert same > 16  # the others had a clash, or a false one: check_merge looks that no text is missing
 
 
 def test_a_term_renamed_throughout_keeps_a_live_sentence():

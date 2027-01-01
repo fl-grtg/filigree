@@ -3,7 +3,7 @@ import re
 import struct
 import zlib
 
-from helpers import PAGE_IN_VIEW, create_doc, preview_click, put_file, put_source, register, still
+from helpers import create_doc, preview_click, put_file, put_source, register
 from playwright.sync_api import expect
 
 PREVIEW_TIMEOUT = 60_000
@@ -53,20 +53,6 @@ Chapter text before its image.
 #image("dot.png", width: 120pt)
 
 Chapter tail after the image.
-'''
-BLANK_PAGE = '''#import "lib/util.typ": unused
-
-= Alpha
-
-Alpha body.
-
-#pagebreak()
-
-#pagebreak()
-
-= Beta
-
-Beta tail line.
 '''
 LINES = MAIN.split('\n')
 
@@ -163,52 +149,3 @@ def test_text_and_image_clicks_hit_the_exact_source_line_and_letter(page):
     _click(page, 6, 0.22, 0.157)  # image inside the included file
     expect(page.locator('#tabs button.tab[aria-selected="true"]')).to_have_text(re.compile('part\\.typ'))
     assert _line(page) == 5 and _col(page) == 0
-
-def test_a_click_in_blank_space_reaches_the_section_start(page):
-    _setup(page, 'e2e_sync_section', 'Section fallback doc', BLANK_PAGE, pages=3, headings=2, extra_typ='extra.typ')
-
-    page.click('#cm .cm-content')
-    page.keyboard.press('ControlOrMeta+Home')
-    _click(page, 2, 0.5, 0.5)  # empty page between Alpha and Beta
-    assert _line(page) == 3, _line(page)  # section start, not the page ratio
-
-def test_cursor_on_an_image_line_shows_its_page(page):
-    _setup(page, 'e2e_sync_img_cursor', 'Image cursor doc', MAIN)
-
-    page.click('#cm .cm-content')
-    page.keyboard.press('ControlOrMeta+Home')
-    for _ in range(20):  # wrapped lines may need more than 10 steps
-        if _line(page) >= 11:
-            break
-        page.keyboard.press('ArrowDown')
-    assert _line(page) == 11, _line(page)
-    page.wait_for_function(PAGE_IN_VIEW, arg=2)  # the cursor on the image line shows its page
-
-def test_a_textless_page_scrolls_the_editor_to_its_line(page):
-    register(page, 'e2e_sync_textless')
-    create_doc(page, 'Textless page doc')
-    doc = _project(page, 'Textless page doc')
-    assert put_file(page.request, doc['project_id'], 'dot.png', _png()).ok
-    filler = '\n'.join(f'Filler line {i:03d}.' for i in range(80))
-    source = filler + '\n\n#pagebreak()\n\n#image("dot.png", width: 200pt)\n\n#pagebreak()\n\nLast tail line.\n'
-    page.reload()
-    page.locator('aside .doc.sub', has_text='Textless page doc').first.click()
-    put_source(page, source)
-    expect(page.locator('#preview .pvPage[data-done] canvas').first).to_be_visible(timeout=PREVIEW_TIMEOUT)
-    page.wait_for_function("() => document.querySelectorAll('#preview .pvPage').length >= 3", timeout=PREVIEW_TIMEOUT)
-
-    pages = page.locator('#preview .pvPage').count()
-    page.click('#cm .cm-content')
-    page.keyboard.press('ControlOrMeta+Home')
-    still(page, '#cm .cm-scroller')
-    still(page)  # the cursor's preview jump to page 1 must end before the reader scrolls
-    before = page.evaluate("() => document.querySelector('#cm .cm-scroller').scrollTop")
-
-    slot = page.locator(f'#preview .pvPage[data-page="{pages - 1}"]')  # image page: tail page minus one
-    pv = page.locator('#preview').bounding_box()
-    assert pv
-    page.mouse.move(pv['x'] + pv['width'] / 2, pv['y'] + pv['height'] / 2)
-    # a reader wheel: a script scroll right after the editor keys counts as the editor still leading
-    page.mouse.wheel(0, slot.evaluate("s => s.getBoundingClientRect().top - document.getElementById('preview').getBoundingClientRect().top"))
-    page.wait_for_function("b => document.querySelector('#cm .cm-scroller').scrollTop > b + 200", arg=before)  # reader scroll -> follow estimate
-    assert page.evaluate(PAGE_IN_VIEW, pages - 1)

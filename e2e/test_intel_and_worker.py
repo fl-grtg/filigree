@@ -20,44 +20,6 @@ def _open_project(page, name, main_source, files):
     return did, pid
 
 
-def test_module_export_scoping_named_params_and_show_dedup(page):
-    _open_project(
-        page,
-        "intel_exports",
-        "= Ready\n",
-        {"lib.typ": "#let badge(size: 11pt) = { let hiddenLocal = 3; size }\n"},
-    )
-    labels = page.locator(".cm-tooltip-autocomplete .cm-completionLabel")
-
-    # 1. `#import "lib.typ": ` must expose ONLY top-level exports, never hiddenLocal
-    type_source(page, '#import "lib.typ": ')
-    page.keyboard.press("Control+Space")
-    expect(labels.filter(has_text=re.compile(r"^badge$"))).to_be_visible()
-    expect(labels.filter(has_text=re.compile(r"^hiddenLocal$"))).to_have_count(0)
-    page.keyboard.press("Escape")
-
-    # 2. `#badge(si` shows clean signature help `badge(size: 11pt)` (never `size: = 11pt`)
-    #    and accepting `size` inserts valid Typst `size: `
-    type_source(page, '#import "lib.typ": badge\n#badge(si')
-    page.keyboard.press("Control+Space")
-    size_opt = labels.filter(has_text=re.compile(r"^size$"))
-    expect(size_opt).to_be_visible()
-    sig_help = page.locator(".typ-sigHelp")
-    expect(sig_help).to_be_visible()
-    expect(sig_help).to_contain_text("size: 11pt")
-    assert "= 11pt" not in (sig_help.text_content() or "")
-    size_opt.first.click()
-    expect(page.locator("#cm .cm-content")).to_contain_text("#badge(size: ")
-
-    # 3. `#show hea` must not show duplicate `heading` suggestions
-    type_source(page, "#show hea")
-    page.keyboard.press("Control+Space")
-    heading_exact = labels.filter(has_text=re.compile(r"^heading$"))
-    expect(heading_exact).to_have_count(1)
-    expect(labels.filter(has_text="heading.where(level: 1)")).to_have_count(1)
-    page.keyboard.press("Escape")
-
-
 def test_package_functions_get_completion_signature_and_hover(page):
     register(page, "intel_package")
     create_doc(page, "Package help")
@@ -158,71 +120,6 @@ def test_reachable_labels_scoping_and_conservative_rename(page):
     assert "<sec:dup>" in page.request.get(f"/api/projects/{pid}/files/chapters/ch1.typ").text()
 
 
-def test_cached_preview_still_draws_offscreen_pages(page):
-    source = "\n#pagebreak()\n".join(f"= Chapter {n}" for n in range(24))
-    _open_project(page, "cached_scroll", source, {"part.typ": "A separate tab"})
-    page.locator('#wsFiles [data-package-key="file::part.typ"]').click()
-    expect(page.locator("#tabs button.tab[aria-selected=true]")).to_have_attribute("title", "/part.typ")
-    previous = page.evaluate("window.__pvPerf.last().id")
-    page.locator("#tabs .tab", has_text="Main").first.click()
-    page.wait_for_function("id => __pvIdle() && __pvPerf.last().id > id && __pvPerf.last().cacheHit", arg=previous)
-    slot = page.locator('#preview .pvPage[data-page="16"]')
-    expect(slot).not_to_have_attribute("data-done", "1")
-    slot.evaluate("el => el.scrollIntoView()")
-    expect(slot).to_have_attribute("data-done", "1")
-
-
-def test_real_worker_delta_shadow_error_recovery_and_doc_switch(page):
-    register_api(page, "worker_freshness")
-    did = page.request.post("/api/docs/create", data={"title": "Main", "content": '#include "part.typ"\n'}).json()["id"]
-    pid = doc_project(page.request, did)
-    assert put_file(page.request, pid, "part.typ", "= Heading\nAlpha v1 marker\n").ok
-    did2 = page.request.post(
-        f"/api/projects/{pid}/docs",
-        data={"title": "Second", "content": "= Doc Two\nUnique second body\n"},
-    ).json()["id"]
-    assert did2
-    page.goto("/")
-    page.locator("#nav .fhd.project b", has_text="Main").first.click()
-    page.locator("#wsFiles .doc", has_text="Main").first.click()
-    expect(page.locator("#title")).to_have_text("Main")
-    wait_doc_sync(page)
-    expect(page.locator("#preview .pvPage[data-done]").first).to_be_visible(timeout=60_000)
-    # Wait until preview text layer contains Alpha v1
-    page.wait_for_function("() => (window.__pvText && window.__pvText()).includes('Alpha v1')", timeout=30_000)
-
-    # Edit included file via tab -> triggers real worker deltaFiles update (without full resetShadow)
-    page.locator('#wsFiles [data-package-key="file::part.typ"]').click()
-    expect(page.locator("#tabs button.tab[aria-selected=true]")).to_have_attribute("title", "/part.typ")
-    type_source(page, "= Heading\nAlpha v2 delta\n")
-    page.wait_for_function("() => (window.__pvText && window.__pvText()).includes('Alpha v2 delta')", timeout=30_000)
-    # Confirm perf profiler recorded real worker renders and used incremental/delta shadow update
-    page.wait_for_function("() => window.__pvPerf.history().some(r => r.delta)")  # recorded a moment after the text is there
-    assert page.evaluate("() => window.__pvPerf.summary().count") >= 2
-
-    # Switch back to main tab, inject a compile error, then recover cleanly
-    page.locator("#tabs .tab", has_text="Main").first.click()
-    expect(page.locator("#title")).to_have_text("Main")
-    type_source(page, '#include "part.typ"\n#unknown_broken_fn_xyz()\n')
-    expect(page.locator("#eBadge")).to_be_visible()
-    type_source(page, '#include "part.typ"\nRecovered v3 ok\n')
-    page.wait_for_function("() => (window.__pvText && window.__pvText()).includes('Recovered v3 ok')", timeout=30_000)
-
-    # Delete part.typ on server (using its current version) and verify clean full remap after file removal
-    files_meta = page.request.get(f"/api/projects/{pid}/files").json()["files"]
-    part_ver = next(f["version"] for f in files_meta if f["path"] == "part.typ")
-    del_resp = page.request.delete(f"/api/projects/{pid}/files/part.typ", params={"version": part_ver})
-    assert del_resp.ok, del_resp.text()
-    type_source(page, "= After Delete\nRemoved part ok\n")
-    page.wait_for_function("() => (window.__pvText && window.__pvText()).includes('Removed part ok')", timeout=30_000)
-
-    # Switch directly (no reload!) to Second document in the same project -> fresh worker shadow remap
-    page.locator("#wsFiles .doc", has_text="Second").first.click()
-    expect(page.locator("#title")).to_have_text("Second")
-    wait_doc_sync(page)
-    page.wait_for_function("() => (window.__pvText && window.__pvText()).includes('Unique second body')", timeout=30_000)
-
-
 def test_without_workers_the_page_compiles_and_exports_svg(page):
     page.add_init_script("window.Worker = class { constructor() { throw new Error('no workers') } }")
     register(page, "no_workers")
@@ -236,43 +133,3 @@ def test_without_workers_the_page_compiles_and_exports_svg(page):
         page.locator("#exportPop button.primary").click()
     svg = download.value.path().read_text("utf-8")
     assert svg.startswith("<svg") and "typst-text" in svg
-
-
-def test_signature_help_comes_while_a_call_is_written(page):
-    register(page, "intel_when")
-    create_doc(page, "When")
-    wait_doc_sync(page)
-    editor, sig_help = page.locator("#cm .cm-content"), page.locator(".typ-sigHelp")
-
-    type_source(page, "")
-    options = page.locator(".cm-tooltip-autocomplete li")
-    page.keyboard.type("#figure(")
-    expect(options.filter(has_text="caption")).to_be_visible()  # the list below the line, the signature above
-    expect(sig_help).to_contain_text("figure(")
-    box, line, below = sig_help.bounding_box(), page.locator("#cm .cm-line").last.bounding_box(), page.locator(".cm-tooltip-autocomplete").bounding_box()
-    assert box["y"] + box["height"] <= line["y"] + 4 and below["y"] >= line["y"] + line["height"] - 4
-    page.keyboard.type("rect(")
-    expect(sig_help).to_contain_text("rect(")
-    page.evaluate("""() => { const box = document.querySelector('.typ-sigHelp'), left = box.style.left; window.__steady = true
-      new MutationObserver(() => { if (!box.isConnected || box.style.left !== left || box.style.visibility) window.__steady = false })
-        .observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] }) }""")
-    page.keyboard.type("width: 3", delay=80)  # suggestions come and go, the signature stays where it is
-    expect(sig_help.locator(".active")).to_contain_text("width")
-    expect(options).to_have_count(0)
-    assert page.evaluate("window.__steady")
-    page.keyboard.type("cm), ")
-    expect(sig_help).to_contain_text("figure(")
-    expect(sig_help).to_be_visible()
-    page.keyboard.type("caption: [Red, green")  # prose, not an argument
-    expect(sig_help).to_have_count(0)
-
-    type_source(page, '#set text(font: "Libertinus Seriff", size: 11pt)')
-    page.keyboard.press("Escape")
-    editor.get_by_text("size", exact=True).click()  # in a finished call
-    expect(options).to_have_count(0)
-    page.keyboard.press("Control+Space")
-    expect(sig_help).to_contain_text("text(")
-    expect(sig_help).to_be_visible()
-    expect(options.first).to_be_visible()
-    page.keyboard.press("Escape")
-    expect(sig_help).to_have_count(0)

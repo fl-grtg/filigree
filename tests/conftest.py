@@ -89,10 +89,12 @@ def _empty_db(tmp_path_factory):
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(db, "DB_PATH", path)
         db.init_db()
-        con = db.connect()
-        con.execute("PRAGMA wal_checkpoint(TRUNCATE)")  # the copy takes only the main file
-        con.close()
-    return path
+        # The copy takes only the main file. backup() puts everything into it, whatever still holds the database open.
+        copy, source = sqlite3.connect(path.with_name("copy.db")), db.connect()
+        source.backup(copy)
+        source.close()
+        copy.close()
+    return path.with_name("copy.db")
 
 
 @pytest.fixture()

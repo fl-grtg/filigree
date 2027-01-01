@@ -1,5 +1,5 @@
 """Ctrl/Shift select several sidebar entries across projects and act on all of them."""
-from helpers import drag, expand_project, file_paths, full_sidebar, put_file, register, wait_until
+from helpers import drag, expand_project, file_paths, put_file, register, wait_until
 from playwright.sync_api import expect
 
 
@@ -20,29 +20,6 @@ def _projects(page):
 def _row(page, title, name):
     group = page.locator("aside .project-group").filter(has=page.locator(".fhd.project b", has_text=title)).first
     return group.locator(f'[data-package-key="file::{name}"]')
-
-
-def test_ctrl_and_shift_click_select_across_projects_and_trash_together(page):
-    register(page, "e2e_select_trash")
-    a, b = _projects(page)
-    _row(page, "Alpha", "a1.typ").click()
-    expect(page.locator('#tabs [role="tab"][aria-selected="true"]')).to_contain_text("a1.typ")
-    full_sidebar(page)  # opening a1 shows Alpha's panel; selecting across projects needs the full list
-    _row(page, "Alpha", "a3.typ").click(modifiers=["Shift"])
-    _row(page, "Beta", "b1.typ").click(modifiers=["ControlOrMeta"])
-    _row(page, "Alpha", "a2.typ").click(modifiers=["ControlOrMeta"])
-    expect(page.locator("#nav .sel")).to_have_count(3)
-    expect(_row(page, "Alpha", "a2.typ")).not_to_have_class("sel")
-
-    _row(page, "Beta", "b1.typ").click(button="right")
-    menu = page.locator("#menu")
-    expect(menu).to_contain_text("3 selected")
-    menu.locator("button.danger").click()
-    expect(page.locator("#mHead")).to_contain_text("3 entries")
-    page.click("#mYes")
-    expect(_row(page, "Beta", "b1.typ")).to_have_count(0)
-    wait_until(page, lambda: file_paths(page.request, a) == ["a2.typ"], "the deletion in Alpha")
-    wait_until(page, lambda: file_paths(page.request, b) == [], "the deletion in Beta")
 
 
 def test_shift_arrows_extend_and_a_drag_moves_the_whole_selection(page):

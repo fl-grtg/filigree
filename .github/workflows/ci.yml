@@ -184,7 +184,8 @@ jobs:
           enable-cache: true
           cache-dependency-glob: "requirements/*.txt"
       - run: uv pip install --system -r requirements/app.txt -r requirements/e2e.txt
-      - name: Install Typst, build the page and install Chromium
+      - name: Install Typst and Chromium, build the page and run the tests
+        # Chromium arrives while pytest starts the app servers and collects the tests: the first test waits for it.
         run: |
           v=$(sed -n 's/^ENV TYPST_VERSION=\([^ ]*\).*/\1/p' Dockerfile)
           sum=$(sed -n 's/.*"x86_64-unknown-linux-musl"; TYPST_SHA256="\([0-9a-f]*\)".*/\1/p' Dockerfile)
@@ -194,21 +195,25 @@ jobs:
             tar -xJf /tmp/typst.tar.xz -C /tmp
             sudo install /tmp/typst-x86_64-unknown-linux-musl/typst /usr/local/bin/typst
           ) & typst=$!
-          python web/build.py & page=$!
-          # Python compiles a package on its first import. Once here, not once in each of the test workers and their servers.
-          DATA_DIR=$(mktemp -d) python -c "import backend.main" & server=$!
-          pytest e2e --collect-only -q > /dev/null & suite=$!
-          playwright install --only-shell chromium
-          # ubuntu-latest already ships Chromium's shared libs; --with-deps mostly
-          # downloads CJK fonts and hits intermittent 3-4 min Azure apt-mirror stalls.
-          # Only fall back to install-deps if launching the headless shell actually fails.
-          python -c '
-          from playwright.sync_api import sync_playwright
-          with sync_playwright() as p:
-              p.chromium.launch().close()
-          ' || playwright install-deps chromium-headless-shell
-          wait $typst; wait $page; wait $server; wait $suite
-      - run: pytest e2e -q -n 4 --dist worksteal --durations=10 --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+          (
+            trap 'echo $? > "$E2E_BROWSER_READY"' EXIT
+            playwright install --only-shell chromium
+            # ubuntu-latest already ships Chromium's shared libs; --with-deps mostly
+            # downloads CJK fonts and hits intermittent 3-4 min Azure apt-mirror stalls.
+            # Only fall back to install-deps if a library is missing.
+            if ldd ~/.cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell | grep "not found"; then
+              playwright install-deps chromium-headless-shell
+            fi
+          ) & browser=$!
+          # Python compiles a package on its first import. Once here, not once in each of the test workers.
+          python -c "import playwright.sync_api, xdist.remote" & client=$!
+          DATA_DIR=$(mktemp -d) python -c "import backend.main" &  # a head start for the app server, nothing waits for it
+          python web/build.py
+          wait $typst; wait $client
+          pytest e2e -q -n 4 --dist worksteal --durations=10 --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+          wait $browser
+        env:
+          E2E_BROWSER_READY: ${{ runner.temp }}/browser-ready
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

@@ -299,6 +299,7 @@ async function refreshSidebar() {
   paintOwn(); paintTrash(d.trash); paintShared(d.shared); paintSecs(); paintTabs()
   paintTpls()
   if (welcomeOn()) paintWelcome() // recent documents follow the list
+  else welcomeStartsOn() // remembers the first project, even if it is gone before the start page shows again
   if (held && !held.el.isConnected) sideFocusBack(held)
   const nv = $('nav'); nv.onscroll = updNavFade; updNavFade()
   watchHitBadges()
