@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>filigree demo</title>
+<link rel="icon" href="icon.png">
+<style>
+  :root { /* the colors of web/css/00-tokens.css */
+    color-scheme: light dark;
+    --bg: light-dark(#f5f5f6, #111113);
+    --line: light-dark(rgba(15, 17, 22, .1), rgba(255, 255, 255, .13));
+    --text: light-dark(#19191c, #ededef);
+    --sub: light-dark(#545662, #b4b4bf);
+    --ink: light-dark(#16181d, #f2f2f4);
+    --on-ink: light-dark(#fff, #111214);
+    --acc: light-dark(#2459ad, #94b6ec);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0; min-height: 100dvh; padding: 24px; display: flex; flex-direction: column; align-items: center; text-align: center;
+    background: var(--bg); color: var(--sub);
+    font: 15px/1.5 "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", sans-serif;
+  }
+  a { color: inherit; text-decoration-color: var(--line); text-underline-offset: 4px; }
+  a:hover { color: var(--text); text-decoration-color: currentColor; }
+  :is(a, button):focus-visible { outline: 2px solid var(--acc); outline-offset: 3px; border-radius: 6px; }
+  .repo { position: fixed; top: 12px; right: 12px; display: flex; }
+  .repo a { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; }
+  .repo a:hover { background: var(--line); }
+  .repo svg { width: 20px; height: 20px; fill: currentColor; }
+  main { margin-block: auto; padding-block: 32px; width: min(100%, 340px); display: flex; flex-direction: column; align-items: center; }
+  .logo { position: relative; width: 80px; height: 80px; }
+  .logo img { display: block; width: 100%; height: 100%; }
+  .logo::after { /* on dark, the black icon needs an edge */
+    content: ''; position: absolute; inset: -2px; border: 2px solid light-dark(transparent, #fff); border-radius: 19.5px;
+  }
+  h1 { margin: 28px 0 0; color: var(--text); font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: -.02em; text-wrap: balance; }
+  h1:focus { outline: none; }
+  p { margin: 0; text-wrap: balance; }
+  .bar { width: 200px; height: 4px; margin: 24px 0 0; border-radius: 2px; background: var(--line); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 2px; background: var(--acc); transform-origin: left; transform: scaleX(0); }
+  #hint { margin-top: 16px; min-height: 3em; }
+  .failed .bar { display: none; }
+  .failed #hint { margin-top: 8px; min-height: 0; }
+  button { min-height: 44px; margin-top: 24px; padding: 0 22px; border: 0; border-radius: 10px; background: var(--ink); color: var(--on-ink); font: inherit; font-weight: 600; cursor: pointer; }
+  button:hover { opacity: .88; }
+  #direct { margin-top: 8px; padding: 10px; }
+  footer { font-size: 13.5px; }
+  footer nav { display: flex; justify-content: center; gap: 4px 20px; }
+  footer nav a { padding: 10px 0; }
+</style>
+</head>
+<body>
+<nav class="repo" aria-label="filigree on GitHub">
+  <a target="_blank" href="https://github.com/fl-grtg/filigree" title="GitHub" aria-label="GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a>
+  <a target="_blank" href="https://github.com/fl-grtg/filigree/issues" title="Issues" aria-label="Issues"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 9.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z"/><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Z"/></svg></a>
+</nav>
+<main id="main">
+  <div class="logo"><img src="icon.png" alt="filigree"></div>
+  <div role="status"><h1 id="title" tabindex="-1">Preparing your demo</h1></div>
+  <div class="bar" id="bar" role="progressbar" aria-label="Preparing your demo" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+  <p id="hint" role="status"></p>
+  <button id="retry" type="button" hidden>Try again</button>
+  <a id="direct" href="https://mybinder.org/v2/gh/fl-grtg/filigree/demo?urlpath=typst/">Open on Binder instead</a>
+</main>
+<footer>
+  <p>Free thanks to Binder, a service funded by donations.</p>
+  <nav><a target="_blank" href="https://jupyter.org/about#donate">Donate to Binder</a><a target="_blank" href="https://mybinder.org">Binder website</a></nav>
+</footer>
+
+<script type="module">
+const BINDER = 'https://mybinder.org'
+const SPEC = 'gh/fl-grtg/filigree/demo'
+const PATH = 'typst/'
+const PREPARING = 'Preparing your demo'
+const SILENCE = 5 * 60_000 // without even a heartbeat from Binder for this long, the start has failed
+
+const $ = id => document.getElementById(id)
+let run // the current attempt
+
+function say(title, hint = '') {
+  if ($('title').textContent !== title) $('title').textContent = title
+  if ($('hint').textContent !== hint) $('hint').textContent = hint
+}
+
+function show(share) {
+  $('bar').firstElementChild.style.transform = `scaleX(${share})`
+  $('bar').setAttribute('aria-valuenow', Math.round(share * 100))
+}
+
+// Binder says nothing between "launching" and "ready", so the bar follows the usual duration and never quite arrives.
+function tick(me) {
+  if (run !== me || me.done) return
+  const seconds = (Date.now() - me.since) / 1000
+  show(.96 * (1 - Math.exp(-seconds / (me.building ? 120 : 11))))
+  if (me.building) say(PREPARING, 'A new version is being built. This can take a few minutes.')
+  else say(PREPARING, seconds < 35 ? 'About 20 seconds' : 'Binder is busy. This takes longer than usual.')
+  if (Date.now() - me.heard > SILENCE) fail(me, 'Binder has stopped responding')
+}
+
+function stop(me) {
+  me.done = true
+  clearInterval(me.timer)
+  me.abort.abort()
+}
+
+function fail(me, status, hint) {
+  if (run !== me || me.done) return
+  stop(me)
+  $('main').className = 'failed'
+  $('retry').hidden = false
+  say(status, hint)
+}
+
+function explain(message) {
+  if (/too many users/i.test(message)) return ['All demo places are taken', 'Try again in a few minutes.']
+  const detail = message.trim().split('\n')[0].slice(0, 200)
+  return ['Binder could not start the demo', detail]
+}
+
+function handle(me, event) {
+  const phase = (event.phase ?? '').toLowerCase()
+  if (phase === 'failed') return fail(me, ...explain(event.message ?? ''))
+  if (phase === 'ready') {
+    const url = new URL(PATH, event.url)
+    url.searchParams.set('token', event.token)
+    stop(me)
+    show(1)
+    say('Opening the editor', 'Redirecting you now…')
+    return location.replace(url) // replace: the back button must not start another demo
+  }
+  const building = ['waiting', 'fetching', 'building', 'pushing'].includes(phase)
+  if (building && !me.building) Object.assign(me, { building, since: Date.now() })
+  if (me.building && (phase === 'built' || phase === 'launching')) Object.assign(me, { building: false, since: Date.now() - 10_000 })
+  tick(me)
+}
+
+async function start() {
+  if (run) stop(run)
+  const me = run = { since: Date.now(), heard: Date.now(), abort: new AbortController() }
+  $('main').className = ''
+  $('retry').hidden = true
+  say(PREPARING, 'About 20 seconds')
+  show(0)
+  me.timer = setInterval(tick, 200, me)
+  try {
+    // fetch, not EventSource: that one hides the status and would start a second demo when it reconnects
+    const res = await fetch(`${BINDER}/build/${SPEC}`, { headers: { Accept: 'text/event-stream' }, signal: me.abort.signal })
+    if (res.status === 429) return fail(me, 'Too many starts from your network', 'Open the demo on Binder instead.')
+    if (!res.ok && !res.headers.get('content-type')?.startsWith('text/event-stream')) return fail(me, ...explain(`Error ${res.status}`))
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+    for (let rest = ''; !me.done;) {
+      const { value, done } = await reader.read()
+      if (done) break
+      me.heard = Date.now() // also Binder's heartbeat, which is all it sends during a long step
+      const lines = (rest + value).split('\n')
+      rest = lines.pop()
+      for (const line of lines) if (line.startsWith('data:') && !me.done) handle(me, JSON.parse(line.slice(5)))
+    }
+    fail(me, 'The connection to Binder was lost')
+  } catch (error) {
+    if (me.done) return
+    console.error(error)
+    fail(me, 'Binder cannot be reached', 'Check your internet connection.')
+  }
+}
+
+$('retry').addEventListener('click', () => {
+  $('title').focus() // the button disappears
+  start()
+})
+addEventListener('pagehide', () => stop(run))
+addEventListener('pageshow', e => { if (e.persisted) start() }) // back from another page
+start()
+</script>
+</body>
+</html>

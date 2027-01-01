@@ -2,13 +2,25 @@
 
 [Back to the documentation index](../README.md)
 
-The picture in the README opens a demo on [mybinder.org](https://mybinder.org), a free public service. Binder builds [`docker/demo/`](../../docker/demo) and starts one container per visitor. Nobody has to sign in, and we run no server.
+The picture in the README opens <https://fl-grtg.github.io/filigree/demo/>. That page starts a demo on [mybinder.org](https://mybinder.org), a free public service. Binder builds [`docker/demo/`](../../docker/demo) and starts one container per visitor. Nobody has to sign in, and we run no server.
 
 ## How it works
 
 - Binder can only start Jupyter. Jupyter starts [`demo.py`](../../docker/demo/demo.py) and shows it below `/typst/` with `jupyter-server-proxy`.
 - `demo.py` starts the editor, creates the account `demo` and imports the project in `docker/demo/sample/`. It signs every request in as `demo`.
 - The editor expects to live at `/`. `demo.py` rewrites the addresses in its pages to the path that Binder assigns. If the editor gets a new kind of absolute address, `prefixed()` may have to learn it.
+
+## The page that starts it
+
+[`pages/demo/index.html`](../../pages/demo/index.html) asks Binder for a session, shows the progress and then opens the editor. The link works from anywhere, and every visit starts a session of its own.
+
+- The workflow `pages` publishes the folder `pages/` on GitHub Pages when it changes on `main`. In the repository settings, the source of Pages must be "GitHub Actions".
+- The browser of the visitor talks to the [API of Binder](https://binderhub.readthedocs.io/en/latest/api.html) directly. Binder allows each IP address about 10 such starts per hour, so a server of ours in between would soon reach the limit.
+- Binder reports almost nothing while a session starts. The progress bar follows the usual duration.
+- If the start fails, the page offers another try and the link to Binder's own page, which has no such limit: <https://mybinder.org/v2/gh/fl-grtg/filigree/demo?urlpath=typst/>.
+- `icon.png` is a link to the icon of the editor, so the two stay the same.
+
+To look at the page, run `python -m http.server -d pages` and open <http://localhost:8000/demo/>. It starts a real session.
 
 ## How it follows the stable release
 
