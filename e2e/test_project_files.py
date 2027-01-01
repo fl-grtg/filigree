@@ -417,3 +417,31 @@ def test_work_with_others_shares_an_imported_file_and_a_universe_template(page):
     expect(invite).to_be_visible()
     expect(page.locator("#wsHead .fhd.project")).to_contain_text("Thesis")
     expect(page.locator("#cm .cm-content")).to_contain_text("Imported text")
+
+
+def test_open_tab_of_a_recreated_file_shows_the_new_one(page):
+    page.add_init_script("window.sockets = []; window.WebSocket = class extends WebSocket { constructor(...a) { super(...a); sockets.push(this) } }")
+    register(page, "recreated_file")
+    pid, did = _project(page)
+    path, url = "Chapters/part.typ", f"/api/projects/{pid}/files/Chapters/part.typ"
+    page.locator(f'aside [data-package-key="document:{did}:"]').first.click()
+    page.locator(f'#wsFiles [data-package-key="file::{path}"]').click()
+    editor = page.locator("#cm .cm-content")
+    expect(editor).to_have_text("Part text")
+    page.context.set_offline(True)  # the page misses the deletion
+    page.evaluate("Promise.all(sockets.filter(s => s.readyState < 2).map(s => new Promise(r => { s.addEventListener('close', r); s.close() })))")
+    page.click("#cm .cm-content")
+    page.keyboard.press("End")
+    page.keyboard.type(" unsaved")
+    expect(page.locator("#save")).to_contain_text("Offline")
+    version = next(f["version"] for f in page.request.get(f"/api/projects/{pid}/files").json()["files"] if f["path"] == path)
+    assert page.request.delete(f"{url}?version={version}").ok
+    assert put_file(page.request, pid, path, "New text").ok
+    page.context.set_offline(False)
+    expect(editor).to_have_text("New text")
+    expect(page.locator("#tabs button.tab[aria-selected=true]")).to_have_attribute("title", f"/{path}")
+    assert page.request.get(url).text() == "New text"
+    page.click("#cm .cm-content")
+    page.keyboard.press("End")
+    page.keyboard.type(" goes on")
+    wait_until(page, lambda: page.request.get(url).text() == "New text goes on")

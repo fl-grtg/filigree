@@ -67,7 +67,8 @@ def test_file_routes_versions_and_trash(c):
     v = r.json()["version"]
     assert v == project_files.version(b"\x89PNG")
     listed = c.get(f"/api/projects/{pid}/files").json()
-    assert listed == {"files": [{"path": "img/logo.png", "size": 4, "version": v, "updated_at": listed["files"][0]["updated_at"]}], "readonly": False}
+    assert listed == {"files": [{"path": "img/logo.png", "size": 4, "version": v, "updated_at": listed["files"][0]["updated_at"],
+                                 "born": listed["files"][0]["born"]}], "readonly": False}
     got = c.get(f"/api/projects/{pid}/files/img/logo.png")
     assert got.content == b"\x89PNG"
     assert got.headers["content-disposition"] == "attachment; filename*=UTF-8''logo.png"

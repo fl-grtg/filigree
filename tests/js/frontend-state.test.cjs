@@ -184,10 +184,10 @@ test('a proposal notification stays unread when its proposal did not open', asyn
 const live = read('web/js/features/file-live.js')
 const liveCtx = extra => {
   const stash = {}, handlers = {}, save = { textContent: '' }
-  const prov = { wsconnected: true, synced: true, on: (ev, fn) => { handlers[ev] = fn }, awareness: { on() {} }, destroy() {} }
-  const c = vm.createContext({ stash, handlers, save, TEXT_EXT: /\.typ$/, docProject: 'p', docId: 'd', activeFile: 'a.typ', window: {}, fileLive: null, mainThreads: null, navigator: { onLine: true }, addEventListener() {},
+  const prov = { wsconnected: true, synced: true, on: (ev, fn) => { handlers[ev] = fn }, awareness: { on() {} }, destroy() {}, disconnect() {} }
+  const c = vm.createContext({ stash, handlers, save, lastFiles: [{ path: 'a.typ', born: 'b1' }], TEXT_EXT: /\.typ$/, docProject: 'p', docId: 'd', activeFile: 'a.typ', window: {}, fileLive: null, mainThreads: null, navigator: { onLine: true }, addEventListener() {},
     location: { protocol: 'http:', host: 'h' }, setTimeout: () => 0, clearTimeout() {}, t: k => k, $: () => save, text: 'abc',
-    Y: { Doc: class { getText() { return { observe: fn => { c.typed = () => fn({}, { origin: 'local' }) }, toString: () => c.text } } destroy() {} } }, WebsocketProvider: function () { return prov },
+    Y: { Doc: class { getText() { return { observe: fn => { c.typed = () => fn({}, { origin: 'local' }) }, toString: () => c.text } } destroy() {} } }, WebsocketProvider: function (url, room) { c.room = room; return prov },
     yPush() { c.typed() }, getT: () => c.text, renderPeers() {}, closePop() {}, loadComments: async () => {}, TextEncoder,
     fileStashKey: (d, k) => d + '/' + k, ...extra })
   vm.runInContext(read('web/js/features/drafts.js') + live, c)
@@ -207,6 +207,22 @@ test('typing in a live module while its room is down marks it unsaved and stashe
   assert.equal(c.fileLive.dirty, true)
   assert.equal(save.textContent, 'docs.offlineRetry')
   c.closeFileLive() // tab switch while offline
+  assert.deepEqual({ ...stash }, { 'd/a.typ': 'abc offline' })
+})
+
+test('a tab whose file was deleted and created again opens the new one and keeps its typing as a draft', async () => {
+  const calls = []
+  const { c, prov, handlers, stash } = liveCtx({ shadow: 'main', setT: v => calls.push(v), toast: m => calls.push(m),
+    loadProjectFiles: async () => { calls.push('list') }, switchTab: async name => { calls.push([name, c.activeFile]); return true } })
+  const opened = c.openFileLive('a.typ'); handlers.synced(true); c.fileLive = await opened
+  assert.equal(c.room, 'file/p/a.typ?born=b1')
+  prov.synced = false; c.text = 'abc offline'; c.fileLocal(null, 3)
+  handlers['connection-close']({ code: 4403 })
+  assert.ok(c.fileLive) // no access or gone: the file list decides
+  handlers['connection-close']({ code: 4410 })
+  await new Promise(setImmediate)
+  assert.deepEqual(calls, ['list', 'main', ['a.typ', '']])
+  assert.equal(c.fileLive, null)
   assert.deepEqual({ ...stash }, { 'd/a.typ': 'abc offline' })
 })
 

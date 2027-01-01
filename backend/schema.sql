@@ -291,6 +291,7 @@ CREATE TABLE IF NOT EXISTS project_files (
  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
  path TEXT NOT NULL, size INTEGER NOT NULL DEFAULT 0, mtime REAL NOT NULL DEFAULT 0,
  type TEXT NOT NULL DEFAULT '', version TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL,
+ born TEXT NOT NULL DEFAULT '', -- new for every file created, also at the path of a deleted one. '' = older than this column
  PRIMARY KEY(project_id, path)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_project_files_nocase ON project_files(project_id, path COLLATE NOCASE);

@@ -1,6 +1,9 @@
 // --- Live module files: a text file tab joins that file's own Yjs room, so everybody in the project types into the same module at once ---
 const FILE_LIVE_WAIT = 5000 // ms until a tab falls back to the plain file (offline, no access)
-function fileRoomName(project, path) { return 'file/' + project + '/' + path.split('/').map(encodeURIComponent).join('/') }
+function fileRoomName(project, path) { // born: a file created again at this path is another room, also between the tabs of this browser
+  const born = lastFiles.find(f => f.path === path)?.born
+  return 'file/' + project + '/' + path.split('/').map(encodeURIComponent).join('/') + (born == null ? '' : '?born=' + encodeURIComponent(born))
+}
 function canFileLive(path) { return TEXT_EXT.test(path) && !!docProject && !openedTrashed && !window.changeSession && !path.startsWith('@') }
 function liveTab(path) { return !!fileLive && fileLive.synced && fileLive.path === path && activeFile === path && !window.changeSession }
 function closeFileLive() {
@@ -11,6 +14,14 @@ function closeFileLive() {
   leaveFileComments()
   dropFileLive(f)
   renderPeers()
+}
+async function fileRecreated(f) { // the file was deleted and created again: open the new one, unsent typing waits as a draft
+  f.prov.disconnect()
+  if (fileLive !== f || docId !== f.doc || !stashFileLive(f)) return
+  await loadProjectFiles(true)
+  if (fileLive !== f || activeFile !== f.path || docId !== f.doc || window.changeSession || window.suggestionDraft) return
+  closeFileLive(); activeFile = ''; setT(shadow)
+  if (!await switchTab(f.path) && !activeFile) await switchTab('')
 }
 function dropFileLive(f) { f.prov.destroy(); f.ydoc.destroy() }
 function stashFileLive(f) { return !f?.edited || !roomUnsent(f.prov, f.ytext, f.path) || stashRoom(fileStashKey(f.doc, f.path), f.ydoc, f.ytext) } // the room dies with the tab, the draft waits for the restore offer
@@ -50,7 +61,10 @@ function openFileLive(path) { // resolves with the synced room, null when it is 
       if (s === true && !f.synced) { f.synced = true; f.shadow = yt.toString(); done(true) }
       else if (s === true && f.dirty && roomFits(yt, path)) { f.dirty = false; if (liveTab(f.path) && docId === f.doc) $('save').textContent = t('docs.saved') } // back online: the offline edits went out with the resync
     })
-    pp.on('connection-close', e => { if (!f.synced && e?.code === 4403) done(false) })
+    pp.on('connection-close', e => {
+      if (!f.synced && (e?.code === 4403 || e?.code === 4410)) done(false)
+      else if (f.synced && e?.code === 4410) fileRecreated(f).catch(err => toast(err.message))
+    })
   })
 }
 function fileLocal(changes, oldLen) { // own typing in the live tab -> its room

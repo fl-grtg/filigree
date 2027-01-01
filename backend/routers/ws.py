@@ -31,4 +31,4 @@ async def ws_file(ws: WebSocket, project_id: str, path: str) -> None:
         await ws.accept()
         await ws.close(code=4403)
         return
-    await sync.handle(ws, file_rooms.key(project_id, path))
+    await sync.handle(ws, file_rooms.key(project_id, path), ws.query_params.get("born"))

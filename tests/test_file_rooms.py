@@ -226,6 +226,53 @@ def test_deleted_file_closes_room(c):
     assert key not in sync.rooms
 
 
+@pytest.mark.parametrize("content", [b"", b"= New\n", b"= Intro\nHello\n"])
+def test_recreated_file_never_takes_unsaved_text_of_the_deleted_one(c, content):
+    register_user(c, "alice")
+    pid = _project(c)
+    path = "chapters/intro.typ"
+    key = file_rooms.key(pid, path)
+    sync.edit_text(key, lambda s: s + "unsaved\n")
+    version = project_files.version(b"= Intro\nHello\n")
+    assert c.delete(f"/api/projects/{pid}/files/{path}", params={"version": version}).status_code == 200
+    assert put_file(c, pid, path, content).status_code == 200  # before the flusher noticed the deletion
+    assert c.get(f"/api/projects/{pid}/files/{path}").content == content
+    asyncio.run(sync.sync_file_rooms())
+    sync.flush_all()
+    assert project_files.store.get(pid, path) == content
+    assert c.get(f"/api/projects/{pid}/files/{path}").content == content
+
+
+def test_tab_of_a_deleted_file_never_joins_the_new_one(c):
+    register_user(c, "alice")
+    pid = _project(c)
+    path = "chapters/intro.typ"
+
+    def url():
+        file, = [f for f in c.get(f"/api/projects/{pid}/files").json()["files"] if f["path"] == path]
+        return f"/ws/file/{pid}/{path}?born={file['born']}"
+
+    old = url()
+    with c.websocket_connect(old) as ws:
+        doc = _join(ws)
+        put_file(c, pid, path, b"= Overwritten\n", force="true")
+        assert url() == old  # still the same file
+        version = project_files.version(b"= Overwritten\n")
+        assert c.delete(f"/api/projects/{pid}/files/{path}", params={"version": version}).is_success
+        put_file(c, pid, path, b"= New\n")
+        _send_insert(ws, doc, 0, "late ")
+        with pytest.raises(WebSocketDisconnect) as e:
+            while True:
+                ws.receive_bytes()
+        assert e.value.code == 4403
+    with c.websocket_connect(old) as ws:  # the tab reconnects by itself
+        with pytest.raises(WebSocketDisconnect) as e:
+            ws.receive_bytes()
+        assert e.value.code == 4410
+    with c.websocket_connect(url()) as ws:
+        assert str(_join(ws).get("typst", type=Text)) == "= New\n"
+
+
 def test_member_removed_loses_room(c):
     register_user(c, "alice")
     pid = _project(c)
