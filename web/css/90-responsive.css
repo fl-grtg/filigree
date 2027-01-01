@@ -5,10 +5,8 @@
   :root { --menu-row: 34px; }
   #editWrap { --find-row: 36px; }
 }
-@media (pointer: coarse) and (min-width: 1101px) and (max-width: 1280px) {
-  .dhLeft { position: static; margin-right: 4px; }
-  .dhSide { position: static; margin-left: 2px; }
-  #docHead .l1 { max-width: 100%; }
+/* In languages with long menu names the button labels would take the title's place. */
+@media (min-width: 1101px) and (max-width: 1440px) {
   #exportBtn span, #histBtn span { display: none; }
   #exportBtn, #histBtn { width: 32px; padding: 0; }
 }
@@ -17,9 +15,6 @@
   #menuMore { display: inline-flex; }
   header { grid-template-columns: auto minmax(0, 1fr) auto; }
   #docHead { align-items: flex-start; max-width: 100%; }
-  .dhLeft { position: static; margin-right: 4px; }
-  .dhSide { position: static; margin-left: 2px; }
-  #docHead .l1 { max-width: 100%; }
   #exportBtn span, #shareBtn span, #histBtn span { display: none; }
   #exportBtn, #shareBtn, #histBtn, #inboxBtn { width: 32px; height: 32px; padding: 0; }
   #viewSeg button { width: 34px; height: 28px; }
@@ -110,9 +105,8 @@ html.touch-input aside .has-proposal .fhd.project:not(.menu-open) > .mini:not(.p
   #inboxN { right: 1px; top: 2px; }
   header .hr :is(#peers, #histBtn, #exportBtn, #shareBtn) { display: none; }
   #docHead { align-items: stretch; max-width: none; }
-  .dhLeft, .dhSide { position: static; margin: 0; gap: 0; flex: none; }
+  .dhLeft, .dhSide { margin: 0; gap: 0; flex: none; }
   .dhSide { margin-left: 0; }
-  #docHead .l1 { max-width: 100%; }
   #docCrumb { height: 44px; padding-inline: 4px; }
   #title { font-size: 15px; letter-spacing: -.015em; }
   #docCrumb::after { content: ''; flex: none; width: 5px; height: 5px; margin: 0 4px 3px 9px; border: solid var(--faint); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }

@@ -17,7 +17,7 @@ header button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px
 #menubar button[aria-expanded="true"] { background: var(--sel); }
 #menuMore { display: none; }
 #docHead { display: flex; flex-direction: column; align-items: center; min-width: 0; max-width: min(44vw, 560px); line-height: 1.2; overflow: visible; }
-#docHead .l1 { position: relative; display: flex; align-items: center; min-width: 0; max-width: calc(100% - 200px); }
+#docHead .l1 { position: relative; display: flex; align-items: center; min-width: 0; max-width: 100%; }
 #docCrumb { position: relative; display: flex; align-items: center; min-width: 0; max-width: 100%; height: 28px; padding: 0 8px; box-sizing: border-box; border-radius: var(--r-sm); font-size: 13.5px; cursor: default; -webkit-user-select: none; user-select: none; }
 #docCrumb:hover { background: var(--hover); }
 #docCrumb:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
@@ -45,12 +45,12 @@ body:has(:is(#cBadge, #inboxBtn, #histBtn, #shareBtn, #exportBtn, #menubar butto
 .diFoot:has(> #renBtn[style*="none"]) { display: none; }
 #renBtn { display: flex; align-items: center; gap: 6px; width: 100%; height: 26px; min-height: 0; min-width: 0; padding: 0 8px; border-radius: var(--r-xs); background: transparent; color: var(--sub); font-size: 12px; font-weight: 500; cursor: pointer; text-align: left; }
 #renBtn:hover, #renBtn:focus-visible { background: var(--hover); color: var(--text); }
-.dhLeft { position: absolute; right: 100%; margin-right: 6px; display: flex; align-items: center; }
+.dhLeft { margin-right: 4px; display: flex; align-items: center; }
 .diRow { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding: 2px 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .diRow:has(> span:empty) { display: none; }
 .diL { color: var(--sub); }
 .diRow > span:last-child { color: var(--text); text-align: right; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dhSide { position: absolute; left: 100%; margin-left: 2px; display: flex; align-items: center; gap: 6px; }
+.dhSide { margin-left: 2px; display: flex; align-items: center; gap: 6px; }
 #roBanner { font-size: 11px; font-weight: 500; color: var(--sub); white-space: nowrap; padding: 0 7px; border-radius: 10px; background: var(--hover); }
 #wsTxt, #save, #pos, #words { white-space: nowrap; }
 #wsDot.syncIco { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-width: 0; padding: 0; border-radius: var(--r-sm); background: transparent; color: var(--faint); cursor: pointer; flex: none; }
