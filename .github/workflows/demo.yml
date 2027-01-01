@@ -11,7 +11,7 @@ concurrency: demo
 jobs:
   demo:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: write
     steps:
@@ -21,7 +21,19 @@ jobs:
       - name: Pin the stable image
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/filigree:stable"
-          digest=$(docker buildx imagetools inspect "$image" --format '{{json .Manifest}}' | jq -er .digest)
+          digest() { docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' | jq -er .digest; }
+          # A release starts this workflow while "ci" still publishes its image. Until then, stable is the previous release.
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            release="${image%:*}:${GITHUB_REF_NAME#v}"
+            until expected=$(digest "$release") && [[ "$(digest "$image")" == "$expected" ]]; do
+              if (( SECONDS > 900 )); then
+                echo "::error::$image is not $release after 15 minutes. Run this workflow again once the image is published."
+                exit 1
+              fi
+              sleep 15
+            done
+          fi
+          digest=$(digest "$image")
           sed -i "s|^FROM .*|FROM $image@$digest|" docker/demo/Dockerfile
           grep -Fx "FROM $image@$digest" docker/demo/Dockerfile
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
