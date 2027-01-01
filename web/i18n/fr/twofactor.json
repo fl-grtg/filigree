@@ -10,5 +10,7 @@
  "wrong": "Ce code est incorrect ou a déjà servi.",
  "wait": "Trop de codes incorrects. Attendez une heure ou utilisez un code de secours.",
  "download": "Télécharger",
- "saved": "Je les ai enregistrés"
+ "saved": "Je les ai enregistrés",
+ "onText": "Activée",
+ "offText": "Demande un code après le mot de passe."
 }

@@ -303,6 +303,7 @@ document.addEventListener('submit', function (e) { // form is parsed below: capt
     <label class="sr-only" for="inv" data-i18n="shell.invPh">Invite code (optional)</label><input id="inv" placeholder="Invite code (optional)" data-i18n-ph="shell.invPh" autocomplete="off" aria-describedby="regHint" style="display:none">
     <p class="vp" id="regHint" style="display:none" data-i18n="shell.regHint">Ask your team for an invite code to join this server.</p>
     <button id="go" type="submit" data-i18n="login.signIn">Sign in</button>
+    <button class="btn passkeyBtn" id="passkeyGo" type="button" hidden><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="5.2" cy="10.8" r="2.7"/><path d="M7.2 8.8l5.6-5.6M10.6 5.4l1.9 1.9"/></svg><span data-i18n="passkeys.signIn">Sign in with a passkey</span></button>
     <button class="mode" id="mode" type="button" data-i18n-html="login.noAccount">Don't have an account? <b>Sign up</b></button>
   </div>
   <div id="err" role="alert"></div>

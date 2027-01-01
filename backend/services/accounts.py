@@ -95,6 +95,7 @@ def listing() -> list[dict]:
             out.append({
                 "name": name, "admin": bool(r["is_admin"]), "blocked": r["blocked_at"], "created": r["created_at"], "seen": r["last_seen"],
                 "password": auth.has_password(r["hash"]), "sso": bool(r["oidc_sub"]), "two_factor": auth.two_factor_on(con, name), "avatar": bool(r["avatar"]),
+                "passkeys": con.execute("SELECT COUNT(*) FROM passkeys WHERE username=?", (name,)).fetchone()[0],
                 "storage": quota.user_bytes(name, con), "limit": quota.user_cap(name, con), "own_limit": r["storage_limit"], "projects": projects, "shared": shared,
                 "sessions": con.execute("SELECT COUNT(*) FROM sessions WHERE username=? AND expires>?", (name, db.now_iso())).fetchone()[0],
                 "keys": con.execute("SELECT COUNT(*) FROM api_keys WHERE username=? AND revoked=0 AND (expires_at='' OR expires_at>?)",
@@ -221,6 +222,15 @@ def reset_two_factor(actor: str, name: str) -> bool:
         note(con, actor, "two_factor_off", name)
     ratelimit.forget(f"two-factor:{name}")  # wrong codes of before must not lock a new setup
     return True
+
+
+def reset_passkeys(actor: str, name: str) -> None:
+    """For somebody who lost a device: none of their passkeys signs in any more, the password still does."""
+    with db.tx() as con:
+        _still_admin(con, actor)
+        _row(con, name)
+        if n := con.execute("DELETE FROM passkeys WHERE username=?", (name,)).rowcount:
+            note(con, actor, "passkeys_off", name, str(n))
 
 
 def invites() -> list[dict]:

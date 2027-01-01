@@ -216,8 +216,8 @@ test('a legacy ?token= login link leaves the address bar after the exchange', as
 
 test('the admin invite-code field stays unless the join link itself admits sign-up', () => {
   const src = source
-  const fields = { inv: { style: {}, dataset: {} }, regHint: { style: {} } }
-  const c = vm.createContext({ $: id => fields[id], regMode: true, linkSignup: false, joinToken: () => 'tok' })
+  const fields = { inv: { style: {}, dataset: {} }, regHint: { style: {} }, passkeyGo: {} }
+  const c = vm.createContext({ $: id => fields[id], passkeysWork: () => true, regMode: true, linkSignup: false, joinToken: () => 'tok' })
   vm.runInContext(src.slice(src.indexOf('function paintRegFields('), src.indexOf("$('mode').onclick")), c)
   c.paintRegFields()
   assert.equal(fields.inv.style.display, '') // invite-only without REGISTRATION_INVITE_LINKS: the code is still needed
@@ -227,6 +227,11 @@ test('the admin invite-code field stays unless the join link itself admits sign-
   assert.equal(fields.regHint.style.display, '')
   fields.inv.dataset.link = '1'; c.paintRegFields()
   assert.equal(fields.inv.style.display, 'none') // an invitation link brought the code along
+  assert.equal(fields.passkeyGo.hidden, true) // a new account has no passkey yet
+  c.regMode = false; c.paintRegFields()
+  assert.equal(fields.passkeyGo.hidden, false)
+  c.passkeysWork = () => false; c.paintRegFields()
+  assert.equal(fields.passkeyGo.hidden, true) // plain HTTP or an IP address
 })
 
 test('login and session restore remove #login and enable/clear static non-login inputs', async () => {

@@ -11,7 +11,7 @@ from backend.services import accounts, two_factor
 router = APIRouter(prefix="/api/me/two-factor")
 
 
-def _with_password(b: TwoFactor, req: Request, user: str = Depends(deps.me)) -> str:
+def with_password(b: TwoFactor, req: Request, user: str = Depends(deps.me)) -> str:
     """The second step follows a password: accounts that only use single sign-on have none here."""
     deps.limited(req, "pw")
     if config.load().DISABLE_PASSWORD_LOGIN:
@@ -20,13 +20,13 @@ def _with_password(b: TwoFactor, req: Request, user: str = Depends(deps.me)) -> 
     return user
 
 
-def _with_both(b: TwoFactor, user: str = Depends(_with_password)) -> str:
+def _with_both(b: TwoFactor, user: str = Depends(with_password)) -> str:
     two_factor.require(user, b.code)
     return user
 
 
 @router.post("/setup")
-def setup(user: str = Depends(_with_password)) -> dict:
+def setup(user: str = Depends(with_password)) -> dict:
     return two_factor.begin(user)
 
 

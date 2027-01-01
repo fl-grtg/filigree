@@ -11,7 +11,7 @@ Everything lives in `DATA_DIR` (`/app/data` in the container):
 | `app.db` | SQLite database: accounts, projects, documents, comments, versions, API keys. |
 | `files/` | Uploaded project files (images, bibliographies, fonts, modules) and the PDFs of sources. |
 | `git/` | Git repositories of projects that save their versions with Git. |
-| `.secret_key` | Key that encrypts the secrets in `app.db`: Git access tokens, Zotero keys and the secrets of two-factor sign-in. Kept out of the backup archive on purpose, so store it separately. Without it, people enter their tokens again, and app codes no longer work: they sign in with a backup code, or you [turn two-factor sign-in off](installation.md#lost-second-factor) for them. |
+| `.secret_key` | Key that encrypts the secrets in `app.db`: Git access tokens, Zotero keys and the secrets of two-factor sign-in. Kept out of the backup archive on purpose, so store it separately. Without it, people enter their tokens again, and app codes no longer work: they sign in with a backup code or a passkey, or you [turn two-factor sign-in off](installation.md#lost-second-factor) for them. |
 | `.invite_token` | Code of the setup link. Exists only until the first account is created. |
 | `backup/` | Backups written by the backup script. |
 | `package-cache/` | Downloaded `@preview` packages. Not part of a backup: the server downloads them again. |

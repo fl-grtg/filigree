@@ -36,7 +36,7 @@ def turn_on(page) -> tuple[str, list[str]]:
     box.locator("button[type=submit]").click()
     expect(box).to_have_count(0)
     expect(pop).to_be_visible()
-    expect(pop.locator("#tfRow button")).to_have_count(2)
+    expect(pop.locator("#tfRow button")).to_have_text("Manage")
     return secret, codes
 
 
@@ -59,15 +59,16 @@ def test_turn_on_sign_in_and_turn_off(page):
     _wait_app(page)
 
     pop = open_settings(page)
-    pop.locator("#tfRow .btnDanger").click()
+    pop.locator("#tfRow button").click()
     box = page.locator(".tfBox")
+    box.locator(".tfPick.bad").click()
     box.locator("input[type=password]").fill(PW)
     box.locator(".pwToggle").click()
     expect(box.locator(".pwField input")).to_have_attribute("type", "text")
     box.locator("input[name=one-time-code]").fill(codes[0])
     box.locator("button[type=submit]").click()
     expect(box).to_have_count(0)
-    expect(pop.locator("#tfRow .btnDanger")).to_have_count(0)
+    expect(pop.locator("#tfRow button")).to_have_text("Turn on")
     assert page.request.get("/api/me").json()["two_factor"] is False
 
 

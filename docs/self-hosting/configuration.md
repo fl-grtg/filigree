@@ -76,7 +76,7 @@ Rate limits are counted per client and endpoint group. All values are requests p
 
 | Setting | Default | Applies to |
 |---|---|---|
-| `RATE_LOGIN_PER_MIN` | `10` | Login attempts. Two-factor sign-in counts twice: password, then code. Wrong app codes also have a fixed limit of 10 per hour and account |
+| `RATE_LOGIN_PER_MIN` | `10` | Login attempts. Two-factor sign-in counts twice (password, then code), and so does a passkey (challenge, then answer). Wrong app codes also have a fixed limit of 10 per hour and account |
 | `RATE_REGISTER_PER_HOUR` | `20` | Registrations (per hour). An invitation from the administration page has its own limit, so that a team can sign up from one network |
 | `RATE_AUTH_PER_MIN` | `60` | Session checks and logout |
 | `RATE_JOIN_PER_MIN` | `30` | Invite redemptions |
@@ -90,7 +90,7 @@ Rate limits are counted per client and endpoint group. All values are requests p
 | `RATE_COMMENTS_PER_MIN` | `30` | Comment writes |
 | `RATE_EXPORT_PER_MIN` | `5` | ZIP exports |
 | `RATE_EXPORT_DOC_PER_MIN` | `10` | Per-document exports (PDF, SVG, PNG, ZIP, Word, LaTeX) |
-| `RATE_PW_PER_MIN` | `10` | Password changes and changes of two-factor sign-in |
+| `RATE_PW_PER_MIN` | `10` | Password changes, changes of two-factor sign-in, adding and removing passkeys |
 | `RATE_INVITE_PER_MIN` | `10` | Invite creations |
 | `RATE_SHARE_PER_MIN` | `10` | Share changes |
 | `RATE_SNAPSHOTS_PER_MIN` | `60` | Version reads and writes |

@@ -234,8 +234,9 @@ def test_every_mint_of_a_session_is_known():
         text = path.read_text(encoding="utf-8")
         if n := text.count("auth.mint(") + text.count("auth.mint,") + text.count("return mint("):
             found[path.relative_to(db.ROOT / "backend").as_posix()] = n
-    # auth.py: password; routers/auth.py: login link, registration, new password; oidc.py: the provider's own second step
-    assert found == {"auth.py": 1, "routers/auth.py": 3, "routers/oidc.py": 1}
+    # auth.py: password; routers/auth.py: login link, registration, new password; oidc.py: the provider's own second step;
+    # services/passkeys.py: the device asked for a PIN, fingerprint or face, which is a second factor of its own
+    assert found == {"auth.py": 1, "routers/auth.py": 3, "routers/oidc.py": 1, "services/passkeys.py": 1}
 
 
 # --- turning it off, new backup codes ---

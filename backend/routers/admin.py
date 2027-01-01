@@ -115,6 +115,14 @@ def reset_two_factor(name: str, req: Request, admin: str = Depends(deps.admin)) 
     return {"ok": True}
 
 
+@router.post("/api/admin/users/{name}/reset-passkeys")
+def reset_passkeys(name: str, req: Request, admin: str = Depends(deps.admin)) -> dict:
+    deps.limited(req, "auth")
+    _other(admin, name)  # the own ones need the password, see the settings
+    accounts.reset_passkeys(admin, name)
+    return {"ok": True}
+
+
 @router.get("/api/admin/users/{name}/delete")
 def deletion_preview(name: str, req: Request, admin: str = Depends(deps.admin)) -> dict:
     deps.limited(req, "auth")

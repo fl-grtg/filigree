@@ -8,7 +8,7 @@ The shipped setup listens on `127.0.0.1:8978` only. To make the app reachable fr
 
 - Terminate TLS and forward to `127.0.0.1:8978` (or to the container on a shared Docker network).
 - Forward WebSocket upgrades. Live editing uses `/ws/...`.
-- Pass the original `Host` header unchanged. The server rejects state-changing requests whose `Origin` does not match `Host`.
+- Pass the original `Host` header unchanged, with the port if it is not 443. The server rejects state-changing requests whose `Origin` does not match `Host`, and [passkeys](installation.md#passkeys) only work at the address in it.
 - Set `X-Forwarded-Proto` and `X-Forwarded-For`.
 - Allow 100 MB project ZIPs plus multipart overhead. The examples use 110 MB to accommodate both decimal and binary units. The app still limits ordinary requests to 32 MB.
 

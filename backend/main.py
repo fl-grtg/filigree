@@ -35,6 +35,7 @@ from backend.routers import (
     oidc,
     package_index,
     packages,
+    passkeys,
     project_files,
     project_folders,
     projects,
@@ -259,6 +260,7 @@ async def sqlite_busy_handler(req: Request, exc: sqlite3.OperationalError) -> JS
 app.include_router(ws.router)
 app.include_router(auth.router)
 app.include_router(two_factor.router)
+app.include_router(passkeys.router)
 app.include_router(admin.router)
 app.include_router(oidc.router)
 app.include_router(docs.router)
