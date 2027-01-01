@@ -28,6 +28,8 @@ Binder builds again for every new commit, so the link must not point to `main`. 
 
 Before that, the workflow builds the demo and uses it in a browser with [`check.py`](../../docker/demo/check.py). If the check fails, the demo stays on the previous release. Afterwards it asks Binder to build the new version, so that visitors rarely wait for a build.
 
+A release starts the workflow `demo` while `ci` is still publishing the image. The workflow therefore waits until `stable` is the image of the new release. If that takes longer than 15 minutes, it fails; run it again by hand once the image is published.
+
 ## Try it locally
 
 ```bash
