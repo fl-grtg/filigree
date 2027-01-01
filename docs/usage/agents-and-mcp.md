@@ -24,7 +24,7 @@ Each key has:
 | Expiry | optional | The key stops working after this date. |
 | Scope | optional, `/Project` or `/Project/Folder` | Only this project is visible. A folder restricts writes and reference rewrites, not reading or comments. Folder keys cannot merge packages or correct another author's proposal. |
 
-Keys can be revoked at any time. The app keeps a log of the last 500 tool calls per key.
+Keys can be revoked at any time. Open upload and download links of a key end with it. The app keeps a log of the last 500 tool calls per key.
 
 ### Collaboration
 

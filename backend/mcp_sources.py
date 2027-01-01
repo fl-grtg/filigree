@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from typing import Any, Literal
 
@@ -218,12 +218,12 @@ async def look(c: fs.Ctx, base: str, project: str, action: str, source: str, que
             "expires_in": int(transfer.TTL), "hint": f"curl -sS -o '{name}' '<url>'"}
 
 
-async def _add(c: fs.Ctx, node: dict[str, Any], query: str, title: str, file: str) -> dict[str, Any]:
-    """An entry in the .bib file, or the one the project has already."""
+async def _add(c: fs.Ctx, node: dict[str, Any], query: str, title: str, file: str, check: Callable[[], None] | None = None) -> dict[str, Any]:
+    """An entry in the .bib file, or the one the project has already. `check` runs before anything is written."""
     if not query and not title:
         raise fs.err(400, "bad_request", "query (DOI, arXiv ID, ISBN or an id from sources find) or title is needed")
     target = _file(node, file) or next(iter(await asyncio.to_thread(source_list.bib_files, node["project_id"])), "references.bib")
-    return await cite_project.cite(node["project_id"], c.user, query, target, title)
+    return await cite_project.cite(node["project_id"], c.user, query, target, title, check=check)
 
 
 async def _find_work(c: fs.Ctx, node: dict[str, Any], key: str, path: str, package: str = "") -> Work:
@@ -467,13 +467,14 @@ async def change(c: fs.Ctx, base: str, project: str, action: str, source: str, q
     return {"pdf": pdf["id"], "source": target["entries"][0]["key"]}
 
 
-async def receive(c: fs.Ctx, want: dict[str, Any], chunks: AsyncIterator[bytes]) -> dict[str, Any]:
-    """The PDF behind an upload_pdf link."""
+async def receive(c: fs.Ctx, want: dict[str, Any], chunks: AsyncIterator[bytes], check: Callable[[], None]) -> dict[str, Any]:
+    """The PDF behind an upload_pdf link. `check` refuses a key that ended while the PDF arrived or its work was looked up."""
     pid = want["project_id"]
     node = _node(c, want["project"])
     _need_direct(c, node)
     tmp = await sources.store_stream(pid, chunks)
     try:
+        check()
         facts, source_id = want["facts"], want["source_id"]
         if facts is None:
             query, title = want["query"], want["title"]
@@ -484,7 +485,7 @@ async def receive(c: fs.Ctx, want: dict[str, Any], chunks: AsyncIterator[bytes])
                     info = {"meta": "", "text": {}, "title": ""}
                 query = "" if title else pdf_text.find_doi(info["meta"]) or pdf_text.find_doi("\n".join(info["text"].values()))
                 title = title or info["title"]
-            done = await _add(c, node, query, title or "PDF", want["file"])
+            done = await _add(c, node, query, title or "PDF", want["file"], check)
             work = await _find_work(c, node, done["key"], done["bib_path"])
             if work["pdf"]:
                 raise fs.err(409, "exists", f"@{done['key']} is this work and has a PDF", hint="upload_pdf with source=<key> replaces it, or pass title for a new source")

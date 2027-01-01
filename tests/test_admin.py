@@ -254,10 +254,11 @@ def test_a_role_that_ended_in_flight_does_nothing_more(admin):
 
 
 def test_block_drops_transfer_links(admin):
-    from types import SimpleNamespace
-
+    from backend.mcp_fs import Ctx
     from backend.routers import transfer
-    token = transfer.offer_download(SimpleNamespace(user="bob"), "a.txt", "text/plain", b"x")
+    with db.tx() as con:
+        kid = con.execute("SELECT id FROM api_keys WHERE username='bob' AND revoked=0").fetchone()["id"]
+    token = transfer.offer_download(Ctx("bob", key_id=kid), "a.txt", "text/plain", b"x")
     assert admin.get(f"/api/transfer/{token}").status_code == 200
     admin.post("/api/admin/users/bob/block", json={"on": True})
     assert admin.get(f"/api/transfer/{token}").status_code == 404

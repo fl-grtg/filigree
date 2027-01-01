@@ -238,10 +238,11 @@ CREATE TRIGGER IF NOT EXISTS docs_fts_au AFTER UPDATE ON docs
 END;
 
 -- notifications: written by services/notifications.py, read by routers/notifications.py. No FK to
--- docs on purpose: the inbox keeps its text snapshot after doc delete.
+-- docs on purpose: the inbox keeps its text snapshot after doc delete. It goes with its account: the
+-- name is free again afterwards.
 CREATE TABLE IF NOT EXISTS notifications (
     id TEXT PRIMARY KEY,
-    recipient TEXT NOT NULL,
+    recipient TEXT NOT NULL REFERENCES users(name) ON DELETE CASCADE,
     type TEXT NOT NULL DEFAULT '',
     doc_id TEXT NOT NULL DEFAULT '',
     text TEXT NOT NULL DEFAULT '',

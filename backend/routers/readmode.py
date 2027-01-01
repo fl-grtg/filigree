@@ -68,14 +68,12 @@ def make_read_token(doc_id: str, b: ReadTokenNew, req: Request, user: str = Depe
     exp = ""
     if b.expires_in_days:
         exp = (datetime.now(UTC) + timedelta(days=min(b.expires_in_days, READ_TOKEN_DAYS_MAX))).isoformat()
-    con = db.connect()
-    try:
+    with db.tx() as con:
+        if deps._tx_role(con, user, doc_id) != "owner":  # the document may have moved to another owner since
+            raise HTTPException(403, "Only owner can share read links")
         con.execute("INSERT INTO read_tokens (token_hash, doc_id, hint, created_at, expires_at) "
                     "VALUES (?,?,?,?,?)", (auth.sha(tok), doc_id, hint, now, exp))
-        con.commit()
-        return {"token": tok, "hint": hint, "expires_at": exp}
-    finally:
-        con.close()
+    return {"token": tok, "hint": hint, "expires_at": exp}
 
 
 @router.get("/api/docs/{doc_id}/read-tokens")

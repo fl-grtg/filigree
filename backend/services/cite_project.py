@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from collections.abc import Callable
 from itertools import count
 from string import ascii_lowercase
 from typing import Any
@@ -80,9 +81,14 @@ async def _find(q: str, title: str) -> tuple[dict[str, Any], bool]:
         return cite_entry.from_title(title, "" if lost else q), False
 
 
-async def cite(project_id: str, user: str, q: str, path: str, title: str = "", key: str = "") -> dict[str, Any]:
+async def cite(project_id: str, user: str, q: str, path: str, title: str = "", key: str = "",
+               check: Callable[[], None] | None = None) -> dict[str, Any]:
+    """`check` runs after the lookup, which can take a while, and before the entry is written."""
     target = bib_append.bib_path(path)
-    return await bib_append.add_entry(project_id, user, target, await plan(project_id, q, target, title, key))
+    pick = await plan(project_id, q, target, title, key)
+    if check:
+        check()
+    return await bib_append.add_entry(project_id, user, target, pick)
 
 
 async def plan(project_id: str, q: str, target: str, title: str = "", wanted: str = "") -> bib_append.Pick:

@@ -361,7 +361,9 @@ async def transfer_entry(project_id: str, b: TransferEntry, req: Request, user: 
     audience = doc_users(b.doc_id) if b.kind == 'document' else []
     result = await asyncio.to_thread(transfer, project_id, b.target_project_id, b.kind, b.doc_id, b.name, b.target_name, b.move, user, b.duplicate, b.target_folder, deps.req_lang(req))
     if b.move and b.kind == 'document':
-        for username in audience:
+        room = sync.rooms.get(b.doc_id)
+        connected = {u for u in room.users.copy().values() if u} if room else set()  # someone may have joined since audience was read
+        for username in connected.union(audience):
             sync.drop_role_cache(username)
             if not db.doc_role(username, b.doc_id):
                 await sync.kick_user(b.doc_id, username)
