@@ -155,6 +155,7 @@ def test_scroll_memory_is_local_to_this_device(browser, base_url):
     create_doc(page, 'Device scroll')
     type_source(page, '\n\n#pagebreak()\n\n'.join(f'= Section {i}\n\nBody {i}.' for i in range(1, 21)))
     expect(page.locator('#preview .pvPage[data-done]').first).to_be_visible(timeout=PREVIEW_TIMEOUT)
+    _follow_off(page)  # else the preview follows the editor away from the spot set here
     _scroll_to(page, 900, 1200)
 
     second = browser.new_context(base_url=base_url, locale='en-US')
