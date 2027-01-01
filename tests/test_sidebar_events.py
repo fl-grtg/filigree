@@ -186,6 +186,12 @@ def test_events_unauthed(c):
     assert c.get("/api/events").status_code == 401
 
 
+def test_head_requests_do_not_use_up_the_streams(c):
+    register_user(c, "header")
+    assert [c.head("/api/events").status_code for _ in range(6)] == [200] * 6
+    assert "header" not in main._SIDEBAR_Q
+
+
 def test_a_burst_of_producers_never_passes_the_queue_cap():
     import asyncio
 
