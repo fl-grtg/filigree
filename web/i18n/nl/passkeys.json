@@ -1,0 +1,20 @@
+{
+ "title": "Passkeys",
+ "signIn": "Inloggen met een passkey",
+ "add": "Passkey toevoegen",
+ "removeText": "Met ‘{name}’ kun je dan niet meer inloggen. Je wachtwoord blijft werken.",
+ "about": "Log in zonder wachtwoord en code.",
+ "name": "Naam, bijvoorbeeld ‘Werklaptop’",
+ "created": "Toegevoegd op {date}",
+ "used": "laatst gebruikt op {date}",
+ "unused": "nog niet gebruikt",
+ "elsewhere": "Werkt alleen op {address}",
+ "needHttps": "Passkeys vereisen een HTTPS-adres met een domeinnaam (of localhost).",
+ "unsupported": "Deze browser of dit apparaat ondersteunt geen passkeys.",
+ "cancelled": "Geannuleerd of de tijd is verstreken.",
+ "failed": "Deze passkey is niet geaccepteerd. Probeer het opnieuw of gebruik je wachtwoord.",
+ "other": "Deze passkey hoort bij een ander account.",
+ "twice": "Dit apparaat heeft al een passkey voor je account.",
+ "many": "Je hebt het maximale aantal passkeys bereikt. Verwijder er eerst een.",
+ "twoFactorNote": "Met je passkeys log je nog steeds in zonder code. Verwijder eerst passkeys die je niet herkent."
+}

@@ -1,0 +1,20 @@
+{
+ "title": "Passkey",
+ "signIn": "Accedi con una passkey",
+ "add": "Aggiungi passkey",
+ "removeText": "“{name}” non ti farà più accedere. La tua password funziona ancora.",
+ "about": "Accedi senza password né codice.",
+ "name": "Nome, ad esempio “Portatile di lavoro”",
+ "created": "Aggiunta il {date}",
+ "used": "ultimo uso il {date}",
+ "unused": "non ancora usata",
+ "elsewhere": "Funziona solo su {address}",
+ "needHttps": "Le passkey richiedono un indirizzo HTTPS con un nome di dominio (o localhost).",
+ "unsupported": "Questo browser o dispositivo non supporta le passkey.",
+ "cancelled": "Annullato o tempo scaduto.",
+ "failed": "Questa passkey non è stata accettata. Riprova o usa la password.",
+ "other": "Questa passkey appartiene a un altro account.",
+ "twice": "Questo dispositivo ha già una passkey per il tuo account.",
+ "many": "Hai raggiunto il limite di passkey. Rimuovine prima una.",
+ "twoFactorNote": "Le tue passkey continuano ad accedere senza codice. Rimuovi prima quelle che non riconosci."
+}

@@ -157,6 +157,8 @@ const LINKS = {
     run: async () => { await act(name, 'admin', { on: false }); if (name === data.me) location.reload(); else await finish(t('admin.dropOk', { name })) } }),
   tf: name => ask({ title: t('admin.tfQ', { name }), body: [para(t('admin.tfQT'))], ok: t('admin.tfReset'), bad: true,
     run: async () => { await act(name, 'reset-two-factor'); await finish(t('admin.logTwoFactor', { actor: data.me, target: name })) } }),
+  pk: name => ask({ title: t('admin.pkQ', { name }), body: [para(t('admin.pkQT'))], ok: t('admin.pkReset'), bad: true,
+    run: async () => { await act(name, 'reset-passkeys'); await finish(t('admin.logPasskeys', { actor: data.me, target: name })) } }),
   del: async name => {
     const plan = await api('GET', `/api/admin/users/${encodeURIComponent(name)}/delete`)
     const typed = h('input', { type: 'text', autocomplete: 'off', spellcheck: false })
@@ -181,6 +183,7 @@ function info(u) {
     action(u, 'reset', 'key', t('admin.reset'), { off: me || !u.password || !data.password_login }),
     action(u, 'out', 'out', t('admin.out'), { off: me }),
     action(u, 'tf', 'shieldOff', t('admin.tfReset'), { off: me || !u.two_factor }),
+    action(u, 'pk', 'key', t('admin.pkReset'), { off: me || !u.passkeys }),
     action(u, 'limit', 'disk', t('admin.limit')),
     u.admin ? action(u, 'drop', 'shieldOff', t('admin.drop')) : action(u, 'make', 'shield', t('admin.make')),
     u.blocked ? action(u, 'unblock', 'open', t('admin.unblock')) : action(u, 'block', 'block', t('admin.block'), { off: me }),
@@ -269,7 +272,7 @@ function inviteList() {
 }
 const LOG = {
   admin_on: 'admin.logAdminOn', admin_off: 'admin.logAdminOff', block: 'admin.logBlock', unblock: 'admin.logUnblock', sign_out: 'admin.logOut', reset_link: 'admin.logReset', reset_used: 'admin.logResetUsed',
-  create: 'admin.logCreate', invite: 'admin.logInvite', joined: 'admin.logJoined', invite_off: 'admin.logInviteOff', delete: 'admin.logDelete', handover: 'admin.logHandover', rename: 'admin.logRename', storage_limit: 'admin.logLimit', two_factor_off: 'admin.logTwoFactor',
+  create: 'admin.logCreate', invite: 'admin.logInvite', joined: 'admin.logJoined', invite_off: 'admin.logInviteOff', delete: 'admin.logDelete', handover: 'admin.logHandover', rename: 'admin.logRename', storage_limit: 'admin.logLimit', two_factor_off: 'admin.logTwoFactor', passkeys_off: 'admin.logPasskeys',
   integration_on: 'admin.logIntOn', integration_off: 'admin.logIntOff', zotero_app: 'admin.logApp', zotero_app_off: 'admin.logAppOff',
 }
 function logList() {

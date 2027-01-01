@@ -1,0 +1,20 @@
+{
+ "title": "Passkeys",
+ "signIn": "Mit Passkey anmelden",
+ "add": "Passkey hinzufügen",
+ "removeText": "„{name}“ meldet dich dann nicht mehr an. Dein Passwort funktioniert weiter.",
+ "about": "Melde dich ohne Passwort und Code an.",
+ "name": "Name, zum Beispiel „Arbeitslaptop“",
+ "created": "Hinzugefügt am {date}",
+ "used": "zuletzt genutzt am {date}",
+ "unused": "noch nicht genutzt",
+ "elsewhere": "Funktioniert nur unter {address}",
+ "needHttps": "Passkeys brauchen eine HTTPS-Adresse mit Domainnamen (oder localhost).",
+ "unsupported": "Dieser Browser oder dieses Gerät unterstützt keine Passkeys.",
+ "cancelled": "Abgebrochen oder Zeit abgelaufen.",
+ "failed": "Dieser Passkey wurde nicht akzeptiert. Versuche es erneut oder nimm dein Passwort.",
+ "other": "Dieser Passkey gehört zu einem anderen Konto.",
+ "twice": "Dieses Gerät hat schon einen Passkey für dein Konto.",
+ "many": "Mehr Passkeys sind nicht möglich. Entferne zuerst einen.",
+ "twoFactorNote": "Deine Passkeys melden weiterhin ohne Code an. Entferne zuerst alle, die du nicht kennst."
+}

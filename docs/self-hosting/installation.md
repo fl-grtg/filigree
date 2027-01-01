@@ -102,11 +102,11 @@ Administrators open **Administration** from their avatar menu, or go to `/admin`
 - see all accounts with their storage, number of projects and when they were last active,
 - invite people with a link, for one person or for a whole team. Everybody chooses their own name and password,
 - create an account themselves and pass on the name and password,
-- send a link for a new password, turn off two-factor sign-in for somebody who lost their phone, sign somebody out everywhere, block or delete an account,
+- send a link for a new password, turn off two-factor sign-in or remove the passkeys of somebody who lost their phone, sign somebody out everywhere, block or delete an account,
 - turn the Git and Zotero integrations on or off for the whole server, and set up the [sign-in with Zotero](configuration.md#zotero),
 - make other people administrators and see who changed what.
 
-Administrators do not see the titles or contents of other people's projects there. Someone who can create a password link could use it to sign in as that user, so the log records every link. With two-factor sign-in the link alone is not enough; turning that off for a user is recorded too. API keys and agents cannot manage accounts.
+Administrators do not see the titles or contents of other people's projects there. Someone who can create a password link could use it to sign in as that user, so the log records every link. With two-factor sign-in the link alone is not enough; turning that off for a user is recorded too, and so is removing their passkeys. API keys and agents cannot manage accounts.
 
 An integration that is off disappears from the editor for everyone: no commits, pushes or syncs run, and its settings are hidden. Nothing is deleted. Tokens, Zotero connections and linked files work again once it is back on. Files linked to Zotero stay protected until someone unlinks them in the file menu.
 
@@ -147,6 +147,17 @@ docker compose exec app python scripts/admin.py reset-2fa alice
 ```
 
 Both ways appear in the log. A new password, by link or with `scripts/reset_password.py`, leaves two-factor sign-in on. Codes depend on the time: if nobody's codes are accepted, check the clock of the server. It may be off by up to 30 seconds.
+
+## Passkeys
+
+Users with a password can add [passkeys](../usage/using-the-editor.md#passkeys) themselves. There is nothing to configure, but the address matters:
+
+- The app has to be reached over HTTPS at a domain name, or at `localhost`. Plain HTTP and bare IP addresses do not work, and the option stays hidden there.
+- **Changing the domain or the port makes all existing passkeys useless.** Browsers bind them to the address, so they cannot be moved. Nobody is locked out: people sign in with their password (and code), remove the old passkeys and add new ones. Decide on the final domain before people add passkeys.
+
+If somebody lost a device and cannot remove its passkey, open the account under **Administration** and choose **Remove passkeys**. This removes all passkeys of the account and appears in the log. Their password keeps working. Devices stay signed in, so also use **Sign out everywhere**.
+
+If an account was taken over, keep this order: **Sign out everywhere**, send a password link, and choose **Remove passkeys** once the new password is set. Before that, whoever knows the old password can add another passkey, and a new password does not remove it.
 
 ## Health check
 

@@ -1,6 +1,6 @@
 // --- The session ended while the page is open (signed out elsewhere, expired): sign in on top of the work, never reload it away ---
 let sessionLeft = false // signing out on purpose: the page reloads anyway
-const sessionBrand = $('login').querySelector('.brand').cloneNode(true), sessionEye = $('showPw').cloneNode(true) // the sign-in card leaves the page after signing in
+const sessionBrand = $('login').querySelector('.brand').cloneNode(true), sessionEye = $('showPw').cloneNode(true), sessionPasskey = $('passkeyGo').cloneNode(true) // the sign-in card leaves the page after signing in
 let sessionBox = null, sessionChecking = false, sessionLater = false
 async function sessionEnded(method, url) { // api() got a 401
   if (!user || sessionLeft || sessionBox || sessionChecking || /^\/api\/login\b/.test(url)) return
@@ -46,7 +46,17 @@ function openSessionBox(config) {
     const name = el('input', 'sr-only'), { field, input: pw } = passwordField(t('shell.pwPh')), go = el('button', 'save primary', t('login.signIn'))
     name.value = user; name.autocomplete = 'username'; name.readOnly = true; name.tabIndex = -1; name.setAttribute('aria-hidden', 'true') // unseen: tells password managers which account
     go.type = 'submit'
-    form.append(name, field, go, err)
+    form.append(name, field, go)
+    if (passkeysWork()) {
+      const key = sessionPasskey.cloneNode(true)
+      key.removeAttribute('id'); key.hidden = false; key.lastElementChild.textContent = t('passkeys.signIn')
+      key.onclick = async () => {
+        key.disabled = true; err.textContent = ''
+        try { await passkeyLogin(user); sessionBack() } catch (x) { err.textContent = loginError(x) } finally { key.disabled = false }
+      }
+      form.append(key)
+    }
+    form.append(err)
     let code = null // for two-factor sign-in, once the password was right
     form.onsubmit = async e => {
       e.preventDefault()

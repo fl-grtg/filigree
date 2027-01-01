@@ -42,6 +42,10 @@ class CodeNeeded(Exception):
     """The password was right, but the account asks for a second step and got no code."""
 
 
+class PasskeyGone(Exception):
+    """The passkey was removed, or used once more, while this sign-in was under way."""
+
+
 def two_factor_on(con: _sqlite3.Connection, username: str) -> bool:
     return con.execute("SELECT 1 FROM two_factor WHERE username=? AND enabled_at<>''", (username,)).fetchone() is not None
 
@@ -280,9 +284,11 @@ def detect_os(headers: Mapping[str, str] | None) -> str:
     return ""
 
 
-def mint(username: str, os_name: str = "", *, inherit_device_from: str = "", single_step: bool = False) -> str:
+def mint(username: str, os_name: str = "", *, inherit_device_from: str = "", single_step: bool = False,
+         passkey: tuple[str, int, int] | None = None) -> str:
     """A new session. single_step: only a password or a login link was shown, which is no longer enough
-    if two-factor sign-in was turned on meanwhile (raises CodeNeeded)."""
+    if two-factor sign-in was turned on meanwhile (raises CodeNeeded). passkey: the one that signed in (id, count before,
+    count now), which must still be there (raises PasskeyGone)."""
     token = secrets.token_urlsafe(32)
     try:
         seconds = int(config.load().SESSION_SECONDS)
@@ -298,6 +304,9 @@ def mint(username: str, os_name: str = "", *, inherit_device_from: str = "", sin
         con.execute("BEGIN IMMEDIATE")
         if single_step and two_factor_on(con, username):
             raise CodeNeeded
+        if passkey and not con.execute("UPDATE passkeys SET sign_count=?, last_used=? WHERE id=? AND username=? AND sign_count=?",
+                                       (passkey[2], db.now_iso(), passkey[0], username, passkey[1])).rowcount:
+            raise PasskeyGone
         con.execute("INSERT INTO sessions (token_hash, username, expires, os, device_name) "
                     "VALUES (?,?,?,?,COALESCE((SELECT device_name FROM sessions WHERE username=? AND token_hash=?), ''))",
                     (sha(token), username, expires, (os_name or "")[:40], username, inherit_device_from))

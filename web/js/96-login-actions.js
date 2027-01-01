@@ -53,6 +53,7 @@ function paintRegFields() { // the join link itself admits the new account when 
   const code = regMode && !(joinToken() && linkSignup) && !$('inv').dataset.link // an invitation link brought its code along
   $('inv').style.display = code ? '' : 'none'
   $('regHint').style.display = code ? '' : 'none'
+  $('passkeyGo').hidden = regMode || !passkeysWork()
 }
 $('mode').onclick = e => {
   e.preventDefault(); regMode = !regMode
@@ -62,12 +63,12 @@ $('mode').onclick = e => {
   dropLoginCode()
   $('err').textContent = ''
 }
-async function login(u, p) {
+async function login(u, p, passkey = false) {
   const go = $('go'), mode = $('mode')
   go.disabled = true; mode.disabled = true; go.textContent = regMode ? t('login.signingUp') : t('login.signingIn')
   try {
-    const body = regMode ? { username: u, password: p, invite: $('inv').value.trim() || joinToken() || undefined } : { username: u, password: p, code: loginCode ? readCode(loginCode) : undefined }
-    const d = await api('POST', regMode ? '/api/register' : '/api/login', body)
+    const body = regMode ? { username: u, password: p, invite: $('inv').value.trim() || joinToken() || undefined } : { username: u, password: p, code: loginCode && !passkey ? readCode(loginCode) : undefined }
+    const d = passkey ? await passkeyLogin() : await api('POST', regMode ? '/api/register' : '/api/login', body)
     user = d.user // session via cookie only (HttpOnly)
     $('p').value = ''; $('inv').value = ''; if ($('u')) $('u').value = ''
     try { const who = user, me = await api('GET', '/api/me'); avatarV = me.hasAvatar ? 1 : 0; hasPassword = me.has_password !== false; isAdmin = window.isAdmin = !!me.is_admin; importReady = !!me.import_files; integrationsOn = me.integrations || integrationsOn; loadSpell(me.spell_language, who) } catch (e) {} // avatar must show without reload
@@ -92,9 +93,10 @@ async function login(u, p) {
     globalThis.startLinks?.()
   } finally { go.disabled = false; mode.disabled = false; go.textContent = regMode ? t('login.signUp') : t('login.signIn') }
 }
+const loginError = e => /account is blocked/.test(e.message) ? t('login.blocked') : codeError(e)
 $('login').onsubmit = e => { e.preventDefault(); login($('u').value, $('p').value).catch(err => {
   if (err.detail?.code === 'two_factor') askLoginCode()
-  else $('err').textContent = /account is blocked/.test(err.message) ? t('login.blocked') : codeError(err)
+  else $('err').textContent = loginError(err)
   if (/invite/i.test(err.message)) { delete $('inv').dataset.link; $('inv').value = ''; paintRegFields() } // used up or expired: room for another code
 }) }
 $('out').onclick = () => api('POST', '/api/logout').then(() => { // a failed logout keeps the session: say so, never reload into it as if signed out

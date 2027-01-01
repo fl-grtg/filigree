@@ -58,6 +58,10 @@ Restart the container (`docker compose up -d`). The login page now shows a sign-
 
 The second step of a sign-in through the provider is up to the provider: turn it on there. The app's own [two-factor sign-in](../usage/using-the-editor.md#two-factor-sign-in) protects the password form only. It is not offered to accounts without a password, nor with `DISABLE_PASSWORD_LOGIN=true`.
 
+## Passkeys
+
+The app's own [passkeys](../usage/using-the-editor.md#passkeys) never get around the provider. With `DISABLE_PASSWORD_LOGIN=true` nobody can add one or sign in with one, including passkeys from before. On a server with both ways, only accounts with a password can have them. To sign in with a passkey through the provider, set it up there.
+
 ## Restricting access by group
 
 ```dotenv

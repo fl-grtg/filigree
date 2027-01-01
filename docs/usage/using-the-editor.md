@@ -8,7 +8,7 @@ The editor shows the Typst source on one side and the compiled PDF on the other.
 
 Errors and warnings of the Typst compiler appear next to the document title and on their lines. A warning, for example for a font that is not installed, does not stop the PDF. Select the counter to see all of them. Hover over a marked line to read the message and, for common mistakes, apply a fix.
 
-If you are signed out while you work, for example because the session was ended on another device, the editor asks for your password (and your code, with [two-factor sign-in](#two-factor-sign-in)) on top of the page. Your text stays where it is and is saved after you sign in.
+If you are signed out while you work, for example because the session was ended on another device, the editor asks for your password (and your code, with [two-factor sign-in](#two-factor-sign-in)) or your [passkey](#passkeys) on top of the page. Your text stays where it is and is saved after you sign in.
 
 ### Typst navigation
 
@@ -274,6 +274,20 @@ With two-factor sign-in, your password alone is not enough to sign in: the edito
 Every code works once. If you just used one, wait for the next. Without your phone, enter a backup code instead. After ten wrong app codes the account accepts only backup codes for up to an hour. Creating new backup codes, which replace the old ones, and turning two-factor sign-in off both ask for your password and a code.
 
 If you lose the phone and the backup codes, ask your administrator to turn it off for you. A new password does not turn it off. API keys and agents keep working without a code. If you sign in through a provider (single sign-on), the provider is responsible for the second step.
+
+### Passkeys
+
+With a passkey you sign in with the fingerprint, face or PIN of your device, or with a security key, instead of typing a password. Choose **Sign in with a passkey** on the sign-in page; you do not enter a name either. Because the device checks that it is you, no code of two-factor sign-in is asked for.
+
+To add one, open **Settings > Account > Passkeys**, choose **Add passkey**, give it a name and confirm your password, and your code if two-factor sign-in is on. Add one for every device that does not share passkeys through a password manager. The list shows when each was added and last used. Select the name to change it.
+
+- **Your password keeps working.** Removing a passkey asks for the password (and code) and never locks you out.
+- **Lost a device?** Remove its passkey here and end its session under **Settings > Devices**. If you cannot confirm the removal, your administrator can remove all your passkeys.
+- A new password does not remove passkeys, and neither does turning on two-factor sign-in. Remove any you do not recognize.
+- Passkeys need HTTPS and a domain name, or `localhost`. Otherwise the sign-in page does not offer them and the settings say why.
+- A passkey belongs to the address it was made at. If your server moves to another domain or port, sign in with your password, remove the old passkeys and add new ones. The list marks those of another address.
+
+Accounts without a password, which sign in through a provider, have no passkeys here.
 
 Administrators see your name, storage, number of projects and when you were last active, but not the titles or contents of your projects.
 

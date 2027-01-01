@@ -3,7 +3,7 @@ document.body.appendChild($('setPop'))
 $('userMain').onclick = e => {
   e.stopPropagation()
   if (showPop('setPop')) {
-    apiKeys = null; sessList = null; gitTokenForget = false; gitHostDraft = null; window.zoteroResetSettings?.()
+    apiKeys = null; sessList = null; passkeyList = null; gitTokenForget = false; gitHostDraft = null; window.zoteroResetSettings?.()
     $('setPop').classList.remove('setDetail')
     renderSettings()
   }
@@ -19,7 +19,7 @@ const SETTINGS_CATS = [
   ['integrations', 'settings.navIntegrations'], ['api', 'settings.navApi'], ['storage', 'settings.navStorage']
 ]
 const SETTINGS_IN = { // settings the command search finds by their own name
-  account: ['settings.changeAvatar', 'settings.changeName', 'settings.changePassword', 'twofactor.title'],
+  account: ['settings.changeAvatar', 'settings.changeName', 'settings.changePassword', 'twofactor.title', 'passkeys.title'],
   appearance: ['settings.language', 'settings.theme', 'settings.palette', 'settings.uiSize'],
   editor: ['settings.lineWrap', 'editor.spell', 'settings.editorFontSize', 'settings.tabWidth', 'settings.editorTheme', 'settings.previewZoom'],
   integrations: ['settings.gitGroup', 'zotero.title'], api: ['settings.keys'], storage: ['settings.backup'],
@@ -527,7 +527,7 @@ function closeSettingsMenu() {
   if (settingsMenuOpen()) window.closeMenu(false)
 }
 let settingsMenuWait = null
-window.__setIdle = () => !sessLoading && !apiKeysLoading && !zoteroStatusLoading // test hook: every answer the dialog redraws itself for has arrived
+window.__setIdle = () => !sessLoading && !passkeysLoading && !apiKeysLoading && !zoteroStatusLoading // test hook: every answer the dialog redraws itself for has arrived
 function renderLoadedSettings() { // data arrived in the background: never close the menu the user just opened
   if ($('setPop').querySelector('input[type="range"]:active')) { // nor replace the slider under the pointer: the drag would be lost
     for (const end of ['pointerup', 'pointercancel']) addEventListener(end, () => setTimeout(renderLoadedSettings), { once: true })
@@ -658,6 +658,70 @@ function renderSettings() {
     input.dataset.settingField = key
     if (fieldValues.has(key)) input.value = fieldValues.get(key)
     return input
+  }
+  // The name of a device or passkey in its row, edited in place. off: the row's other button. listed(): the item is still in its list
+  const nameHeading = (item, off, { field, title, fallback = '', listed, send }) => {
+    const heading = el('div', 'sessHeading'), nm = el('span', 'sessName')
+    const edit = icoBtn('sessRename', ICO_EDIT)
+    edit.prepend(nm)
+    edit.type = 'button'; edit.title = title
+    const paintName = () => {
+      nm.textContent = nm.title = item.name || fallback
+      edit.setAttribute('aria-label', `${edit.title}: ${nm.textContent}`)
+      off.setAttribute('aria-label', `${off.textContent}: ${nm.textContent}`)
+    }
+    paintName()
+    heading.append(edit)
+    const startRename = e => {
+      e?.stopPropagation() // replacing the clicked button would look like an outside click
+      const form = mkForm('sessEdit'), input = keepField(el('input'), field)
+      input.setAttribute('aria-label', edit.title)
+      input.placeholder = fallback || item.name; input.required = !fallback; input.maxLength = 64; input.enterKeyHint = 'done'
+      if (!fieldValues.has(field)) input.value = item.retryName ?? item.name
+      delete item.retryName
+      const save = icoBtn('ghost', ICO_CHECK), cancel = icoBtn('ghost', ICO_X)
+      save.type = 'submit'; save.title = t('common.save'); save.setAttribute('aria-label', save.title)
+      cancel.type = 'button'; cancel.title = t('common.cancel'); cancel.setAttribute('aria-label', cancel.title)
+      const ownsFocus = () => document.activeElement === document.body || form.contains(document.activeElement)
+      const finish = () => {
+        const focus = ownsFocus()
+        form.replaceWith(edit)
+        fieldValues.delete(field)
+        if (focus) edit.focus({ preventScroll: true })
+      }
+      cancel.onclick = e => { e.stopPropagation(); finish() }
+      form.onkeydown = e => {
+        if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); cancel.click() }
+      }
+      form.onsubmit = async e => {
+        e.preventDefault()
+        if (save.disabled) return
+        const name = input.value.trim()
+        if (name === item.name) return finish()
+        item.saving = save.disabled = cancel.disabled = input.disabled = true
+        try {
+          item.name = await send(name); item.saving = false
+          if (heading.isConnected) { paintName(); finish() }
+          else if (listed()) renderSettings()
+        } catch (err) {
+          settingsError(err.message)
+          item.saving = save.disabled = cancel.disabled = input.disabled = false
+          if (heading.isConnected) {
+            if (ownsFocus()) input.focus({ preventScroll: true })
+          } else if (listed()) {
+            item.retryName = input.value
+            renderSettings()
+          }
+        }
+      }
+      form.append(input, save, cancel)
+      edit.replaceWith(form)
+      if (e) { input.focus(); input.select() }
+    }
+    edit.onclick = startRename
+    if (item.saving) edit.disabled = off.disabled = true
+    else if (fieldValues.has(field) || item.retryName != null) startRename()
+    return heading
   }
   const categories = settingsCats()
   if (!categories.some(([id]) => id === settingsCategory)) settingsCategory = 'account'
@@ -882,7 +946,7 @@ function renderSettings() {
     if (emailRevision === gitEmail.revision) gitEmail.saved = d.git_email || ''
     if (tokenRevision === gitTokenRevision) { gitHasToken = !!d.has_git_token; gitHost = d.git_host || '' }
     paintGitEmail(); paintGit()
-    twoFactor = d.two_factor; paintTwoFactor()
+    twoFactor = d.two_factor; paintTwoFactor(); paintPasskeys()
     if (!d.storage) return
     const used = Math.max(0, Number(d.storage.used) || 0), limit = Math.max(0, Number(d.storage.limit) || 0)
     const ratio = limit ? Math.min(100, used / limit * 100) : 0
@@ -944,6 +1008,7 @@ function renderSettings() {
     }
     pr.append(newPasswordField, oldPasswordField, pok); put('account', grp(t('settings.pwGroup'), sec(pr)))
     put('account', grp(t('twofactor.title'), sec(twoFactorRow())))
+    put('account', grp(t('passkeys.title'), sec(passkeyRows(nameHeading))))
   }
   const bk = el('div', 'row')
   const bb = el('button', 'btnSecondary', t('settings.backupBtn'))
@@ -1101,74 +1166,14 @@ function renderSettings() {
   } else if (!sessList.length) sSecs.push(sec(el('div', null, t('settings.noSessions'))))
   else {
     const srows = sessList.map(s => {
-      const r = el('div', 'sessRow'), left = el('div', 'sessLeft'), heading = el('div', 'sessHeading')
+      const r = el('div', 'sessRow'), left = el('div', 'sessLeft')
       const hash = s.id.slice(0, 8)
-      const nm = el('span', 'sessName')
-      const edit = icoBtn('sessRename', ICO_EDIT)
-      edit.prepend(nm)
-      edit.type = 'button'; edit.title = t('settings.renameDevice')
       const rb = icoBtn('sessOut', signOutIcon)
       rb.classList.add('btnSecondary')
       rb.append(t('settings.endSession'))
       rb.type = 'button'
-      const paintName = () => {
-        nm.textContent = nm.title = s.name || hash
-        edit.setAttribute('aria-label', `${edit.title}: ${nm.textContent}`)
-        rb.setAttribute('aria-label', `${rb.textContent}: ${nm.textContent}`)
-      }
-      paintName()
-      heading.append(edit)
-      const field = 'deviceName-' + s.id
-      const startRename = e => {
-        e?.stopPropagation() // replacing the clicked button would look like an outside click
-        const form = mkForm('sessEdit'), input = keepField(el('input'), field)
-        input.setAttribute('aria-label', edit.title)
-        input.placeholder = hash; input.maxLength = 64; input.enterKeyHint = 'done'
-        if (!fieldValues.has(field)) input.value = s.retryName ?? s.name
-        delete s.retryName
-        const save = icoBtn('ghost', ICO_CHECK), cancel = icoBtn('ghost', ICO_X)
-        save.type = 'submit'; save.title = t('common.save'); save.setAttribute('aria-label', save.title)
-        cancel.type = 'button'; cancel.title = t('common.cancel'); cancel.setAttribute('aria-label', cancel.title)
-        const ownsFocus = () => document.activeElement === document.body || form.contains(document.activeElement)
-        const finish = () => {
-          const focus = ownsFocus()
-          form.replaceWith(edit)
-          fieldValues.delete(field)
-          if (focus) edit.focus({ preventScroll: true })
-        }
-        cancel.onclick = e => { e.stopPropagation(); finish() }
-        form.onkeydown = e => {
-          if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); cancel.click() }
-        }
-        form.onsubmit = async e => {
-          e.preventDefault()
-          if (save.disabled) return
-          const name = input.value.trim()
-          if (name === s.name) return finish()
-          s.saving = save.disabled = cancel.disabled = input.disabled = true
-          try {
-            const saved = await api('PATCH', '/api/sessions/' + encodeURIComponent(s.id), { name })
-            s.name = saved.name; s.saving = false
-            if (r.isConnected) { paintName(); finish() }
-            else if (sessList?.includes(s)) renderSettings()
-          } catch (err) {
-            settingsError(err.message)
-            s.saving = save.disabled = cancel.disabled = input.disabled = false
-            if (r.isConnected) {
-              if (ownsFocus()) input.focus({ preventScroll: true })
-            } else if (sessList?.includes(s)) {
-              s.retryName = input.value
-              renderSettings()
-            }
-          }
-        }
-        form.append(input, save, cancel)
-        edit.replaceWith(form)
-        if (e) { input.focus(); input.select() }
-      }
-      edit.onclick = startRename
-      if (s.saving) edit.disabled = rb.disabled = true
-      else if (fieldValues.has(field) || s.retryName != null) startRename()
+      const heading = nameHeading(s, rb, { field: 'deviceName-' + s.id, title: t('settings.renameDevice'), fallback: hash, listed: () => sessList?.includes(s),
+        send: async name => (await api('PATCH', '/api/sessions/' + encodeURIComponent(s.id), { name })).name })
       const os = s.os || t('settings.osUnknown')
       const ex = el('span', 'val')
       if (s.current) ex.append(el('span', 'sessCurrent', t('settings.thisDevice')), ' · ')

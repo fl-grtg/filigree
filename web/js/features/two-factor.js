@@ -15,7 +15,7 @@ function readCode(input) { // 6 digits, or the 16 characters of a backup code: a
   input.focus()
   throw new Error(t('twofactor.incomplete'))
 }
-const codeError = e => ({ two_factor_wrong: t('twofactor.wrong'), two_factor_wait: t('twofactor.wait') })[e.detail?.code] || e.message
+const codeError = e => ({ two_factor: t('twofactor.incomplete'), two_factor_wrong: t('twofactor.wrong'), two_factor_wait: t('twofactor.wait') })[e.detail?.code] || passkeyError(e) || e.message
 function askLoginCode() {
   if (!loginCode) $('go').before(loginCode = codeField())
   loginCode.focus()
@@ -77,7 +77,7 @@ function copyRow(node, text, file) { // with a file name also as a download
 }
 function turnOnTwoFactor() {
   const step = twoFactorDialog(), pw = passwordField(t('settings.currentPasswordPlaceholder'))
-  step('twofactor.title', [pw.field], 'twofactor.next', async () => {
+  step('twofactor.title', [...(passkeyList?.length ? [el('p', 'vp', t('passkeys.twoFactorNote'))] : []), pw.field], 'twofactor.next', async () => {
     const { secret, uri } = await api('POST', '/api/me/two-factor/setup', { password: pw.input.value })
     const qr = el('div', 'tfQr'), code = codeField(t('twofactor.code'))
     qr.innerHTML = qrSvg(qrCode(uri))

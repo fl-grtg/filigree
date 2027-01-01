@@ -1,0 +1,20 @@
+{
+ "title": "Klucze dostępu",
+ "signIn": "Zaloguj się kluczem dostępu",
+ "add": "Dodaj klucz dostępu",
+ "removeText": "Klucz „{name}” nie będzie już logować. Hasło nadal działa.",
+ "about": "Loguj się bez hasła i kodu.",
+ "name": "Nazwa, na przykład „Laptop służbowy”",
+ "created": "Dodano {date}",
+ "used": "ostatnio użyto {date}",
+ "unused": "jeszcze nieużywany",
+ "elsewhere": "Działa tylko pod adresem {address}",
+ "needHttps": "Klucze dostępu wymagają adresu HTTPS z nazwą domeny (lub localhost).",
+ "unsupported": "Ta przeglądarka lub to urządzenie nie obsługuje kluczy dostępu.",
+ "cancelled": "Anulowano lub upłynął czas.",
+ "failed": "Ten klucz dostępu nie został przyjęty. Spróbuj ponownie lub użyj hasła.",
+ "other": "Ten klucz dostępu należy do innego konta.",
+ "twice": "To urządzenie ma już klucz dostępu do Twojego konta.",
+ "many": "Osiągnięto limit kluczy dostępu. Najpierw usuń jeden.",
+ "twoFactorNote": "Klucze dostępu nadal logują bez kodu. Najpierw usuń te, których nie rozpoznajesz."
+}

@@ -1,0 +1,20 @@
+{
+ "title": "Passkeys",
+ "signIn": "Sign in with a passkey",
+ "add": "Add passkey",
+ "removeText": "“{name}” will no longer sign you in. Your password still does.",
+ "about": "Sign in without password or code.",
+ "name": "Name, for example “Work laptop”",
+ "created": "Added {date}",
+ "used": "last used {date}",
+ "unused": "not used yet",
+ "elsewhere": "Works only at {address}",
+ "needHttps": "Passkeys need an HTTPS address with a domain name (or localhost).",
+ "unsupported": "This browser or device does not support passkeys.",
+ "cancelled": "Cancelled or timed out.",
+ "failed": "This passkey was not accepted. Try again or use your password.",
+ "other": "This passkey belongs to another account.",
+ "twice": "This device already has a passkey for your account.",
+ "many": "You have reached the limit of passkeys. Remove one first.",
+ "twoFactorNote": "Your passkeys keep signing in without a code. Remove any you do not recognize first."
+}

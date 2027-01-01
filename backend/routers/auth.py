@@ -629,6 +629,7 @@ async def rename_me(b: NameChange, req: Request, user: str = Depends(deps.me)) -
             con.execute("UPDATE password_resets SET username=? WHERE username=?", (new, user))
             con.execute("UPDATE two_factor SET username=? WHERE username=?", (new, user))  # a new name must not shed the second step
             con.execute("UPDATE backup_codes SET username=? WHERE username=?", (new, user))
+            con.execute("UPDATE passkeys SET username=? WHERE username=?", (new, user))
             con.execute("UPDATE password_resets SET created_by=? WHERE created_by=?", (new, user))
             con.execute("UPDATE signup_invites SET used_by=? WHERE used_by=?", (new, user))
             con.execute("UPDATE signup_invites SET created_by=? WHERE created_by=?", (new, user))

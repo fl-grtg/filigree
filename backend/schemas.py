@@ -17,6 +17,30 @@ class TwoFactor(BaseModel):
     code: str = Field(default="", max_length=40)
 
 
+_B64URL = r"^[A-Za-z0-9_-]*$"
+
+
+class PasskeyAnswer(BaseModel):
+    """What the browser signed (PublicKeyCredential), binary values as base64url without padding."""
+    id: str = Field(max_length=1400, pattern=_B64URL)
+    client_data: str = Field(max_length=8000, pattern=_B64URL)
+    authenticator_data: str = Field(max_length=8000, pattern=_B64URL)
+    signature: str = Field(max_length=8000, pattern=_B64URL)
+    user_handle: str = Field(default="", max_length=100, pattern=_B64URL)
+    username: str = Field(default="", max_length=20)  # set: only this account may come out of it
+
+
+class PasskeyNew(BaseModel):
+    id: str = Field(max_length=1400, pattern=_B64URL)
+    client_data: str = Field(max_length=8000, pattern=_B64URL)
+    attestation: str = Field(max_length=64_000, pattern=_B64URL)
+    name: str = Field(default="", max_length=64, pattern=r"^[^\x00-\x1f\x7f]*$")
+
+
+class PasskeyName(BaseModel):
+    name: str = Field(min_length=1, max_length=64, pattern=r"^[^\x00-\x1f\x7f]*$")
+
+
 class Register(BaseModel):
     username: str = Field(max_length=20)
     password: str = Field(max_length=200)

@@ -1,0 +1,20 @@
+{
+ "title": "Clés d'accès",
+ "signIn": "Se connecter avec une clé d'accès",
+ "add": "Ajouter une clé d'accès",
+ "removeText": "« {name} » ne permettra plus de vous connecter. Votre mot de passe fonctionne toujours.",
+ "about": "Connexion sans mot de passe ni code.",
+ "name": "Nom, par exemple « Portable du bureau »",
+ "created": "Ajoutée le {date}",
+ "used": "dernière utilisation le {date}",
+ "unused": "pas encore utilisée",
+ "elsewhere": "Fonctionne uniquement sur {address}",
+ "needHttps": "Les clés d'accès nécessitent une adresse HTTPS avec un nom de domaine (ou localhost).",
+ "unsupported": "Ce navigateur ou cet appareil ne prend pas en charge les clés d'accès.",
+ "cancelled": "Annulé ou délai dépassé.",
+ "failed": "Cette clé d'accès n'a pas été acceptée. Réessayez ou utilisez votre mot de passe.",
+ "other": "Cette clé d'accès appartient à un autre compte.",
+ "twice": "Cet appareil a déjà une clé d'accès pour votre compte.",
+ "many": "Vous avez atteint la limite de clés d'accès. Supprimez-en une d'abord.",
+ "twoFactorNote": "Vos clés d'accès continuent de vous connecter sans code. Supprimez d'abord celles que vous ne reconnaissez pas."
+}
