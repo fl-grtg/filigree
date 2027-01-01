@@ -86,17 +86,24 @@ def test_inbox_item_needs_an_existing_account(c):
         con.execute("INSERT INTO notifications (id, recipient, created_at) VALUES ('n_x', 'gone', 'now')")
 
 
-def test_migration_drops_inboxes_of_deleted_accounts_and_keeps_the_others(c):
+def test_upgrade_drops_inboxes_of_deleted_accounts_and_keeps_the_others(c):
     register_user(c, "alice")
-    old = {"id": "n_keep", "recipient": "alice", "type": "mention", "doc_id": "d1", "text": "Hi", "is_read": 1,
-           "created_at": "2026-01-01", "project_id": "p1", "ref": "c1", "actor": "bob"}
+    register_user(c, "veteran")
+    item = {"id": "n_keep", "recipient": "alice", "type": "mention", "doc_id": "d1", "text": "Hi", "is_read": 1,
+            "created_at": db.now_iso(), "project_id": "p1", "ref": "c1", "actor": "bob"}
+    before = "2026-01-01T00:00:00+00:00"
+    undated = {**item, "id": "n_undated", "recipient": "veteran", "created_at": before}
     with db.tx() as con:
+        con.execute("UPDATE users SET created_at='' WHERE name='veteran'")  # registered before accounts had a date
         con.execute("DROP TABLE notifications")
         db._migrate_v13(con)
         db._migrate_v29(con)
-        for row in (old, {**old, "id": "n_orphan", "recipient": "gone"}):
+        for row in (item, undated, {**item, "id": "n_orphan", "recipient": "gone"}, {**item, "id": "n_inherited", "created_at": before}):
             con.execute(f"INSERT INTO notifications ({','.join(row)}) VALUES ({','.join('?' * len(row))})", tuple(row.values()))
-        db._migrate_v66(con)
-        db._migrate_v66(con)
-        assert [dict(r) for r in con.execute("SELECT * FROM notifications")] == [old]
+        con.execute("DELETE FROM schema_version WHERE v=66")
+    db.init_db()
+    db.init_db()
+    with db.tx() as con:
+        assert [dict(r) for r in con.execute("SELECT * FROM notifications ORDER BY rowid")] == [item, undated]
         assert "idx_notifications_recipient" in {r["name"] for r in con.execute("PRAGMA index_list(notifications)")}
+        assert con.execute("PRAGMA foreign_key_list(notifications)").fetchone()["on_delete"] == "CASCADE"

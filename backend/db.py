@@ -949,7 +949,8 @@ def _migrate_v65(con: sqlite3.Connection) -> None:
 
 def _migrate_v66(con: sqlite3.Connection) -> None:
     # The inbox goes with its account: whoever registered the free name afterwards could read it.
-    # SQLite cannot add a foreign key to a table, so it is made anew, without the items of accounts that are gone.
+    # SQLite cannot add a foreign key to a table, so it is made anew, without the items of accounts that are gone
+    # and without those older than their account: it took over the name. Accounts without a date keep all of theirs.
     if any(r["table"] == "users" for r in con.execute("PRAGMA foreign_key_list(notifications)")):
         return
     con.execute("CREATE TABLE notifications_new (id TEXT PRIMARY KEY, recipient TEXT NOT NULL REFERENCES users(name) ON DELETE CASCADE, "
@@ -957,8 +958,8 @@ def _migrate_v66(con: sqlite3.Connection) -> None:
                 "is_read INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, project_id TEXT NOT NULL DEFAULT '', "
                 "ref TEXT NOT NULL DEFAULT '', actor TEXT NOT NULL DEFAULT '')")
     cols = "id, recipient, type, doc_id, text, is_read, created_at, project_id, ref, actor"
-    con.execute(f"INSERT INTO notifications_new ({cols}) SELECT {cols} FROM notifications "
-                "WHERE recipient IN (SELECT name FROM users) ORDER BY rowid")
+    con.execute(f"INSERT INTO notifications_new ({cols}) SELECT {cols} FROM notifications n "
+                "WHERE EXISTS (SELECT 1 FROM users u WHERE u.name=n.recipient AND n.created_at>=u.created_at) ORDER BY n.rowid")
     con.execute("DROP TABLE notifications")
     con.execute("ALTER TABLE notifications_new RENAME TO notifications")
     con.execute("CREATE INDEX idx_notifications_recipient ON notifications(recipient, created_at)")
