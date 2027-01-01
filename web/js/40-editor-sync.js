@@ -11,6 +11,50 @@ const diffMap = (old, v) => { // position mapper for the diff fallback
   const { a, b } = diffSpan(old, v), d = v.length - old.length
   return (p, end) => p <= a ? p : p >= old.length - b ? p + d : end ? v.length - b : a
 }
+function commonWords(a, b) { // pairs of equal words, in order (Myers); texts too far apart are aligned piece by piece, so the work stays bounded
+  const LIMIT = 512, pairs = []
+  let i = 0, j = 0
+  while (i < a.length && j < b.length) {
+    const n = a.length - i, m = b.length - j, trace = [], far = new Int32Array(2 * LIMIT + 3), mid = LIMIT + 1
+    let d = 0, x = 0, y = 0, best
+    search: for (; ; d++) {
+      trace.push(far.slice(mid - d - 1, mid + d + 2)) // what the round before reached: enough to walk back
+      best = -1
+      for (let k = -d; k <= d; k += 2) {
+        let p = k === -d || (k !== d && far[mid + k - 1] < far[mid + k + 1]) ? far[mid + k + 1] : far[mid + k - 1] + 1
+        while (p < n && p - k < m && a[i + p].text === b[j + p - k].text) p++
+        far[mid + k] = p
+        if (p <= n && p - k <= m && 2 * p - k > best) { best = 2 * p - k; x = p; y = p - k }
+        if (p === n && p - k === m) break search
+      }
+      if (d === LIMIT) break
+    }
+    const found = [], nextI = i + x, nextJ = j + y
+    for (; d >= 0; d--) {
+      const before = trace[d], at = k => before[k + d + 1], k = x - y
+      const down = k === -d || (k !== d && at(k - 1) < at(k + 1)), start = d ? (down ? at(k + 1) : at(k - 1) + 1) : 0
+      while (x > start) { x--; y--; found.push([a[i + x], b[j + y]]) }
+      if (down) y--; else x--
+    }
+    for (const pair of found.reverse()) pairs.push(pair)
+    i = nextI; j = nextJ
+  }
+  return pairs
+}
+function textChanges(old, v) { // a rewritten text as small changes: what stays is never deleted, so peers' typing and comment anchors in it survive
+  const { a, b } = diffSpan(old, v), oldEnd = old.length - b, newEnd = v.length - b, changes = []
+  const words = (s, from, to) => Array.from(s.slice(from, to).matchAll(/[\p{L}\p{N}_]+|\n|\S/gu), m => ({ text: m[0], at: from + m.index }))
+  let x = a, y = a
+  const until = (p, q) => { // between two words that stayed
+    const was = old.slice(x, p), now = v.slice(y, q)
+    if (was === now) return
+    const s = diffSpan(was, now)
+    changes.push({ from: x + s.a, to: p - s.b, insert: now.slice(s.a, now.length - s.b) })
+  }
+  for (const [o, n] of commonWords(words(old, a, oldEnd), words(v, a, newEnd))) { until(o.at, n.at); x = o.at + o.text.length; y = n.at + n.text.length }
+  until(oldEnd, newEnd)
+  return changes
+}
 const deltaMap = delta => (p, end) => { // position mapper from a Y delta (start sticks right, end sticks left: inserts before/after stay out)
   let o = 0, n = 0
   for (const d of delta) {
@@ -41,13 +85,15 @@ function yPush(yd, yt, base, changes, oldLen) { // editor changes -> Y text; bas
     })
     if (split) { setYText(now, yd, yt); return now }
     yd.transact(() => {
-      let adj = 0 // later changes shift by earlier ones (iterChanges reports old-doc positions)
-      changes.iterChanges((fromA, toA, _fb, _tb, ins) => {
-        const s = ins.toString(), del = toA - fromA
-        if (del) yt.delete(fromA + adj, del)
-        if (s) yt.insert(fromA + adj, s)
-        adj += s.length - del
+      const delta = [] // one pass over the text: with a search for every edit, a large reformat or its undo freezes the tab
+      let at = 0
+      changes.iterChanges((from, to, _fb, _tb, ins) => {
+        if (from > at) delta.push({ retain: from - at })
+        if (to > from) delta.push({ delete: to - from })
+        if (ins.length) delta.push({ insert: ins.toString() })
+        at = to
       })
+      yt.applyDelta(delta)
     }, 'local') // own edits: skip pullRemote via observer (see openDoc)
     if (yt.toString() === now) return now
   }
