@@ -102,13 +102,15 @@ def import_zip(req: Request, f: UploadFile, name: str = Form(""), documents: str
 
 
 @router.post("/api/docs/import-file")
-def import_file(req: Request, f: UploadFile, name: str = Form(""), main: str = Form(""), lang: str = Form("en"), user: str = Depends(deps.me)) -> dict:
-    """A new project called `name` (default: the file's name) from a Word, Markdown or LaTeX file (see services/doc_import.py). Errors carry {code, message}."""
+def import_file(req: Request, f: UploadFile, name: str = Form(""), main: str = Form(""), lang: str = Form("en"),
+                project_id: str = Form(""), folder: str = Form(""), user: str = Depends(deps.me)) -> dict:
+    """A new project called `name` (default: the file's name) from a Word, OpenDocument, Markdown or LaTeX file, or a new document of that name in `folder`
+    of the project `project_id` (see services/doc_import.py). Errors carry {code, message}."""
     from backend.services import doc_import
 
     with doc_import.coded():
         deps.limited(req, "import", key=user)
-        return doc_import.import_file(user, f.filename or "", f.file, title=name, main=main, lang=lang)
+        return doc_import.import_file(user, f.filename or "", f.file, title=name, main=main, lang=lang, project_id=project_id, folder=folder)
 
 
 @router.post("/api/zip-preview")

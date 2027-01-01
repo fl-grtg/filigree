@@ -36,7 +36,7 @@ class Link:
     mime: str = ""
     data: bytes = b""
     source: dict[str, Any] | None = None  # upload of a source's PDF: what mcp_sources.receive needs
-    convert: str = ""  # upload of a Word, Markdown, LaTeX or ZIP file that becomes the project `name`
+    convert: str = ""  # upload of a Word, OpenDocument, Markdown, LaTeX or ZIP file that becomes the project `name`
     main: str = ""
 
 

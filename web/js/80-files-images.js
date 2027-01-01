@@ -390,14 +390,8 @@ async function switchTab(name, nosave, preserveView = false) { // true = switche
   if (name && TEXT_EXT.test(name) || name && !lastFiles.some(f => f.path === name)) { try { await loadProjectFiles(true) } catch (e) {} } // fresh list: a new upload must not be dropped as 'deleted', a text tab starts from the current version
   if (my !== tabSeq || dk !== docId) return false
   if (!name) { closeFileLive(); activeFile = ''; setT(shadow); cm.dispatch({ effects: editableComp.reconfigure(tabLock('')) }); $('cNew').style.display = openedTrashed ? 'none' : ''; $('save').title = ''; paintTabs(); paintOwn(); paintShared(lastShared); gutter(); closePop(); paintOutline(); reanchor(); refreshHl(); tabRestoreState(''); scrollApplyEditor(); paintErr(); queueRender(); pushPresence(); renderPeers(); return true }
-  let text, room = null // the old tab keeps its room until this switch commits
-  const file = lastFiles.find(f => f.path === name)
-  if (!TEXT_EXT.test(name)) {
-    const kb = Math.round((file?.size || srcPdf(name)?.size || 0) / 1024)
-    text = FONT_EXT.test(name)
-      ? t('files.fontInfo', { name, kb, family: projectFontByPath.get(name)?.join(', ') || t('files.fontUnknown'), usage: mediaInsert(name) })
-      : t('files.binaryInfo', { name: tabName(name), kb })
-  } else {
+  let text = '', room = null // the old tab keeps its room until this switch commits
+  if (TEXT_EXT.test(name)) { // other files have a view of their own (image-file.js), the editor stays empty
     room = canFileLive(name) ? await openFileLive(name) : null // null: offline or no room, the plain file with versioned saves
     if (!room) {
       let version
@@ -667,7 +661,9 @@ $('imgPick').onchange = async () => {
     if (swap && window.changeSession) { // chip replace swaps the content inside the package
       if (await sessionReplaceFile(swap, f)) { imgIns = false; queueRender(); return }
     }
-    if (TEXT_UP.test(f.name)) { const n = await upText(f); if (n && same()) switchTab(n) }
+    const project = importAsks(f.name) && !window.changeSession && !window.suggestionDraft && projects.find(p => p.id === docProject && projectEditable(p))
+    if (project) await uploadProjectFiles(project, [f], docFolder)
+    else if (TEXT_UP.test(f.name)) { const n = await upText(f); if (n && same()) switchTab(n) }
     else {
       const name = await upFile(f)
       if (name && FONT_EXT.test(name)) toast(t('files.fontUploaded', { name }))

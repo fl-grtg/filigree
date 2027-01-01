@@ -1,4 +1,4 @@
-// A Word, Markdown or LaTeX file becomes a new project (backend/services/doc_import.py). gallery.js holds the dialog.
+// A Word, OpenDocument, Markdown or LaTeX file becomes a new project, or a document in an existing one (backend/services/doc_import.py). gallery.js holds the dialog.
 const IMPORT_MB = 32
 let importReady = false // this server can convert files (GET /api/me)
 const IMPORT_GROUPS = [ // issue codes of the server in the order of the summary
@@ -11,7 +11,7 @@ const IMPORT_GROUPS = [ // issue codes of the server in the order of the summary
     pseudo_code: 'import.pseudoCode', equation_rows: 'import.equationRows',
   }],
   ['import.check', {
-    hidden_text: 'import.hiddenText', formula: 'import.formula', raw_code: 'import.rawCode', citation: 'import.citation', reference: 'import.reference', source_reduced: 'import.sourceReduced', bibliography_missing: 'import.bibliographyMissing', references_twice: 'import.referencesTwice',
+    hidden_text: 'import.hiddenText', page_number: 'import.pageNumber', formula: 'import.formula', raw_code: 'import.rawCode', citation: 'import.citation', reference: 'import.reference', source_reduced: 'import.sourceReduced', bibliography_missing: 'import.bibliographyMissing', references_twice: 'import.referencesTwice',
     typst_error: 'import.typstError', not_checked: 'import.notChecked',
   }],
 ]
@@ -22,7 +22,8 @@ const IMPORT_ERRORS = {
   pandoc_missing: 'import.unavailable', busy: 'import.busy', quota: 'import.quota',
   rate_limited: 'import.rateLimited', import_failed: 'import.failed',
 }
-const importable = name => importReady && /\.(docx|md|markdown|tex)$/i.test(name)
+const importable = name => importReady && /\.(docx|odt|md|markdown|tex)$/i.test(name)
+const importAsks = name => importable(name) && !/\.(md|markdown)$/i.test(name) // put into a project: Markdown is stored without a question, as people keep notes and a README there
 function importZipTexts(entries, others, size, tex = []) { // what a ZIP without Typst files is converted from: its LaTeX document (several: the user chooses) or its one Markdown file
   if (!importReady || entries.length || size > IMPORT_MB * 1024 * 1024) return []
   if (tex.length) return tex
@@ -32,7 +33,7 @@ function importZipTexts(entries, others, size, tex = []) { // what a ZIP without
 function importNote(file, inZip = '') { // what the dialog says before the import
   if (/\.tex$/i.test(inZip || file.name)) return t(inZip ? 'import.noteLatexZip' : 'import.noteLatex')
   if (inZip) return t('import.noteZip', { name: inZip.split('/').pop() })
-  return t(/\.docx$/i.test(file.name) ? 'import.noteWord' : 'import.noteMarkdown')
+  return t(/\.docx$/i.test(file.name) ? 'import.noteWord' : /\.odt$/i.test(file.name) ? 'import.noteOdt' : 'import.noteMarkdown')
 }
 function importError(status, raw) {
   let code = ''
@@ -53,8 +54,9 @@ function mainFileChoice(names) { // a ZIP with several LaTeX documents
   box.append(el('p', 'mText', t('import.mainFile')), list)
   return { box, value: () => list.querySelector('input:checked').value }
 }
-async function importFile(file, name, main = '') {
-  const body = new FormData(); body.append('f', file); body.append('name', name); body.append('main', main); body.append('lang', langCur)
+async function importFile(file, name, main = '', project = '', folder = '') { // project: put the document into a folder of this one
+  const body = new FormData(); if (project) { body.append('project_id', project); body.append('folder', folder) }
+  body.append('f', file); body.append('name', name); body.append('main', main); body.append('lang', langCur)
   let response, raw
   try { response = await fetch('/api/docs/import-file', { method: 'POST', body }); raw = await response.text() } catch (e) { throw new Error(t('import.interrupted')) }
   if (!response.ok) throw new Error(importError(response.status, raw))
@@ -75,7 +77,7 @@ function importStored() {
   return Array.isArray(list) ? list.filter(x => Array.isArray(x) && Array.isArray(x[1])) : []
 }
 function keepImport(id, issues) {
-  const list = [[id, issues], ...importStored()].slice(0, 20)
+  const list = [[id, issues], ...importStored().filter(x => x[0] !== id)].slice(0, 20)
   try { localStorage.setItem(IMPORT_STORE, JSON.stringify(list)); importKept = null } catch (e) { importKept = list }
 }
 window.importNotes = () => docId ? importStored().find(([id]) => id === docId)?.[1] : null
@@ -96,6 +98,31 @@ window.showImportNotes = () => {
     body.append(head, list)
   }
   ask(t('import.summary'), { body, noInput: true, noCancel: true, ok: t('common.close') })
+}
+async function askImport(files) { // true: convert, false: store as they are, null: cancelled
+  const head = files.length === 1 ? files[0].name : t('files.dropMany', { n: files.length })
+  const i = await pickPop(head, [[t('import.convert'), ''], [t('import.keep'), '']], $('upDoc'))
+  return i === 0 ? true : i === 1 ? false : null
+}
+async function importInto(project, file, folder = '', show = true) { // show: open the document, unless one went elsewhere meanwhile
+  const who = user, name = file.name.replace(/\.[^.]*$/, ''), same = uploadHere()
+  const note = toast({ title: t('import.converting'), description: file.name, duration: 10 * 60 * 1000 })
+  let result
+  try {
+    if (file.size > IMPORT_MB * 1024 * 1024) throw new Error(t('import.tooLarge', { mb: IMPORT_MB }))
+    result = await importFile(file, name, '', project.id, folder)
+  } catch (e) {
+    if (user === who) toast({ title: t('import.notImported', { name: file.name }), description: e.message, type: 'error', duration: 15000 })
+    return
+  } finally { note.close() }
+  if (user !== who) return
+  if (show && same()) return openImportedFile(result)
+  await offerImported(result, name)
+}
+async function offerImported(result, name) { // keeps what is open
+  if (result.issues.length) keepImport(result.id, result.issues)
+  await sidebar()
+  toast({ title: t('import.imported', { name }), type: 'success', duration: 15000, action: { label: t('import.open'), onClick: () => openImportedFile(result).catch(e => toast(e.message)) } })
 }
 async function openImportedFile(result) {
   if (result.issues.length) keepImport(result.id, result.issues)
