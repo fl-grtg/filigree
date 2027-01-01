@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 
 from backend import auth, deps
@@ -44,6 +44,8 @@ async def sidebar_events(req: Request, user: str = Depends(deps.me), doc_id: str
     if doc_id:
         deps.check_doc_id(doc_id)
         deps.need_access(user, doc_id)
+    if req.method == "HEAD":  # FastAPI sends it here too but never starts the generator, whose cleanup frees the stream
+        return Response(media_type="text/event-stream")
     if len(_SIDEBAR_Q.get(user, ())) >= 5:
         raise HTTPException(429, "Too many streams")
     loop = asyncio.get_running_loop()
