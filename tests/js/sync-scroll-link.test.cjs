@@ -326,13 +326,14 @@ test('a height correction after a reader scroll is not a second reader scroll', 
   assert.deepEqual(linked, [100, 228])
 })
 
-test('fit zoom skips unchanged labels and only rounds width down on phones', () => {
+test('fit zoom skips unchanged labels and never rounds the width up', () => {
   const writes = []
-  const pv = { clientWidth: 632, clientHeight: 892, querySelectorAll: () => [] }
+  const pv = { clientWidth: 632, offsetHeight: 904, querySelectorAll: () => [] }
   const label = { get textContent() { return writes.at(-1) }, set textContent(s) { writes.push(s) } }
   const c = vm.createContext({
     $: id => id === 'preview' ? pv : label,
     sizeCanvas() {}, paintSteps() {}, saveSet() {}, pvModePaint() {}, uiPx: n => n,
+    getComputedStyle: () => ({ paddingTop: '16px' }),
     pvPageSize: { width: 600, height: 800 }, pvZoomMode: 'page', pvZoom: 80, PV_MIN: 10, PV_MAX: 400,
   })
   vm.runInContext(cut(preview, 'function pvModeApply', 'function pvQueueRescale')
@@ -346,10 +347,6 @@ test('fit zoom skips unchanged labels and only rounds width down on phones', () 
 
   c.pvZoomMode = 'width'
   pv.clientWidth = 336 // 304px for a 600px page: 50.67%
-  c.mobileLayout = { matches: false }
-  c.pvModeApply()
-  assert.equal(c.pvZoom, 51)
-  c.mobileLayout.matches = true
   c.pvModeApply()
   assert.equal(c.pvZoom, 50)
 })
