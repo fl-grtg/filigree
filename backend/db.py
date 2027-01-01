@@ -947,12 +947,19 @@ def _migrate_v65(con: sqlite3.Connection) -> None:
     con.execute("CREATE INDEX IF NOT EXISTS idx_passkeys_user ON passkeys(username)")
 
 
+def _migrate_v66(con: sqlite3.Connection) -> None:
+    # The references of a document that open project files to its guests, as JSON (services/resources.py, Refs).
+    # NULL: no guest has edited the document since, every reference in its text counts.
+    if "guest_refs" not in _cols(con, "docs"):
+        con.execute("ALTER TABLE docs ADD COLUMN guest_refs TEXT")
+
+
 _MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _migrate_v1, _migrate_v2, _migrate_v3, _migrate_v4,
     _migrate_v5, _migrate_v6, _migrate_v7, _migrate_v8, _migrate_v9, _migrate_v10,
     _migrate_v11, _migrate_v12, _migrate_v13, _migrate_v14, _migrate_v15, _migrate_v16, _migrate_v17, _migrate_v18, _migrate_v19, _migrate_v20, _migrate_v21, _migrate_v22, _migrate_v23, _migrate_v24, _migrate_v25, _migrate_v26, _migrate_v27, _migrate_v28, _migrate_v29, _migrate_v30, _migrate_v31, _migrate_v32, _migrate_v33, _migrate_v34, _migrate_v35, _migrate_v36,
     _migrate_v37, _migrate_v38, _migrate_v39, _migrate_v40, _migrate_v41, _migrate_v42, _migrate_v43, _migrate_v44, _migrate_v45, _migrate_v46,
-    _migrate_v47, _migrate_v48, _migrate_v49, _migrate_v50, _migrate_v51, _migrate_v52, _migrate_v53, _migrate_v54, _migrate_v55, _migrate_v56, _migrate_v57, _migrate_v58, _migrate_v59, _migrate_v60, _migrate_v61, _migrate_v62, _migrate_v63, _migrate_v64, _migrate_v65,
+    _migrate_v47, _migrate_v48, _migrate_v49, _migrate_v50, _migrate_v51, _migrate_v52, _migrate_v53, _migrate_v54, _migrate_v55, _migrate_v56, _migrate_v57, _migrate_v58, _migrate_v59, _migrate_v60, _migrate_v61, _migrate_v62, _migrate_v63, _migrate_v64, _migrate_v65, _migrate_v66,
 )
 
 
@@ -1057,6 +1064,25 @@ def role_on(con: sqlite3.Connection, user: str, doc_id: str) -> str | None:
     return s["role"] if s else None
 
 
+def member_on(con: sqlite3.Connection, user: str, doc_id: str) -> bool:
+    """Whether the user may see every file of the document's project (owner or member of it), not just have the document."""
+    d = con.execute("SELECT owner, project_id FROM docs WHERE id=?", (doc_id,)).fetchone()
+    if not d:
+        return False
+    if not d["project_id"]:
+        return d["owner"] == user
+    return bool(con.execute("SELECT 1 FROM projects WHERE id=? AND owner=? UNION ALL SELECT 1 FROM project_members WHERE project_id=? AND username=?",
+                            (d["project_id"], user, d["project_id"], user)).fetchone())
+
+
+def doc_access(user: str, doc_id: str) -> tuple[str | None, bool]:
+    con = connect()
+    try:
+        return role_on(con, user, doc_id), member_on(con, user, doc_id)
+    finally:
+        con.close()
+
+
 def doc_role(user: str, doc_id: str) -> str | None:
     con = connect()
     try:
@@ -1065,19 +1091,20 @@ def doc_role(user: str, doc_id: str) -> str | None:
         con.close()
 
 
-def get_room_state(doc_id: str) -> tuple[bytes | None, str]:
+def get_room_state(doc_id: str) -> tuple[bytes | None, str, str | None]:
+    """Stored CRDT state, text and guest_refs."""
     con = connect()
     try:
-        r = con.execute("SELECT yjs, content FROM docs WHERE id=?", (doc_id,)).fetchone()
+        r = con.execute("SELECT yjs, content, guest_refs FROM docs WHERE id=?", (doc_id,)).fetchone()
         if not r:
-            return None, ""
-        return (bytes(r["yjs"]) if r["yjs"] is not None else None, r["content"] or "")
+            return None, "", None
+        return (bytes(r["yjs"]) if r["yjs"] is not None else None, r["content"] or "", r["guest_refs"])
     finally:
         con.close()
 
 
-def save_room(doc_id: str, yjs: bytes, text: str) -> bool:
-    """Return whether the visible text changed, not just its CRDT state."""
+def save_room(doc_id: str, yjs: bytes, text: str, guest_refs: str | None = None) -> bool:
+    """Return whether the visible text changed, not just its CRDT state. guest_refs None: keep the stored ones."""
     from backend.services import quota
 
     with tx() as con:
@@ -1086,8 +1113,8 @@ def save_room(doc_id: str, yjs: bytes, text: str) -> bool:
             return False
         extra = len(text.encode("utf-8")) + len(yjs) - len(row["content"].encode("utf-8")) - len(row["yjs"] or b'')
         quota.check_quota(row["owner"], extra, con)
-        con.execute("UPDATE docs SET yjs=?, content=?, updated_at=? WHERE id=?",
-                    (yjs, text, now_iso(), doc_id))
+        con.execute("UPDATE docs SET yjs=?, content=?, guest_refs=COALESCE(?,guest_refs), updated_at=? WHERE id=?",
+                    (yjs, text, guest_refs, now_iso(), doc_id))
     quota.invalidate_quota_cache(row["owner"])
     return text != row["content"]
 

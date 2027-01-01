@@ -6,6 +6,7 @@ per account, never public. Project files are reached through quoted paths
 """
 from __future__ import annotations
 
+import json
 import posixpath
 import re
 import sqlite3
@@ -86,8 +87,40 @@ def resolve(base: str, ref: str) -> str | None:
     return p
 
 
-def reachable(paths: set[str], typ: dict[str, str], folder: str, text: str) -> set[str]:
-    """Project files a document in `folder` reaches, transitively over the .typ files it includes."""
+# The quoted references of a document that open project files to its guests (people who have single documents, not the
+# project). None: no guest has edited it, every reference in the text counts. Stored as JSON in docs.guest_refs.
+Refs = frozenset[str] | None
+
+
+def refs_in(text: str) -> frozenset[str]:
+    return frozenset(REF_RE.findall(text or ""))
+
+
+def load_refs(raw: str | None) -> Refs:
+    return None if raw is None else frozenset(json.loads(raw))
+
+
+def dump_refs(known: Refs) -> str | None:
+    return None if known is None else json.dumps(sorted(known), ensure_ascii=False)
+
+
+def refs_after(known: Refs, old: str, new: str, guest: bool) -> Refs:
+    """`known` after an edit old -> new. A guest's edit never adds to it: otherwise naming a file would be enough to read it.
+    What a guest removes stays known, so that cut and paste works."""
+    if guest:
+        return refs_in(old) if known is None else known
+    if known is None:
+        return None
+    before, after = refs_in(old), refs_in(new)
+    return (known | (after - before)) - (before - after)
+
+
+def reachable(paths: set[str], typ: dict[str, str], folder: str, text: str, known: Refs = None) -> set[str]:
+    """Project files a document in `folder` reaches, transitively over the .typ files it includes.
+    With `known`, the document itself reaches only the files those references name."""
+    if known is not None:
+        named = {resolve(folder, ref) for ref in known}
+        text = "\n".join(f'"{ref}"' for ref in refs_in(text) if resolve(folder, ref) in named)
     got: set[str] = set()
     queue = [(folder, text or "")]
     while queue and len(got) < REACHABLE_MAX:

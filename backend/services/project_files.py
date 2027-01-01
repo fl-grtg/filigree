@@ -90,19 +90,26 @@ def doc_text(doc_id: str, stored: str) -> str:
     return stored if live is None else live
 
 
+def doc_refs(doc_id: str, content: str, guest_refs: str | None) -> tuple[str, resources.Refs]:
+    """Text of a document and the references in it that count for guests, from the open room or else the stored row."""
+    live = sync.room_refs(doc_id)
+    return (content, resources.load_refs(guest_refs)) if live is None else live
+
+
 def entry(folder: str) -> str:
     """Compile path of a document in `folder`."""
     return posixpath.join(folder, ENTRY) if folder else ENTRY
 
 
 def visible(con: sqlite3.Connection, project_id: str, user: str) -> set[str] | None:
-    """Paths the user may see: None = every file (owner, member); a guest of single documents sees what those reach."""
+    """Paths the user may see: None = every file (owner, member); a guest of single documents sees what those reach
+    through references that were not written by a guest."""
     try:
         projects.role(con, project_id, user)
         return None
     except HTTPException:
         pass
-    docs = [d for d in con.execute("SELECT id,folder,content FROM docs WHERE project_id=? AND trashed=0", (project_id,))
+    docs = [d for d in con.execute("SELECT id,folder,content,guest_refs FROM docs WHERE project_id=? AND trashed=0", (project_id,))
             if db.role_on(con, user, d["id"])]
     if not docs:
         raise HTTPException(404, "Project not found")
@@ -110,7 +117,7 @@ def visible(con: sqlite3.Connection, project_id: str, user: str) -> set[str] | N
     typ = texts(con, project_id)
     got: set[str] = {p for p in paths if fonts_svc.is_font_path(p)}
     for d in docs:
-        got |= resources.reachable(paths, typ, d["folder"], doc_text(d["id"], d["content"]))
+        got |= resources.reachable(paths, typ, d["folder"], *doc_refs(d["id"], d["content"], d["guest_refs"]))
     return got
 
 
@@ -303,6 +310,9 @@ async def relocate_docs(docs: list[tuple[str, str, str]], moves: dict[str, str],
     for doc_id, old_folder, new_folder in docs:
         def fn(text: str, old_folder: str = old_folder, new_folder: str = new_folder) -> str:
             return relocate_refs(text, old_folder, new_folder, moves, paths)
+
+        def track(known: resources.Refs, _old: str, _new: str, fn=fn) -> resources.Refs:
+            return None if known is None else frozenset(fn(f'"{ref}"')[1:-1] for ref in known)
         old = await asyncio.to_thread(sync.room_text, doc_id)
         if old is None:
             con = db.connect()
@@ -311,7 +321,7 @@ async def relocate_docs(docs: list[tuple[str, str, str]], moves: dict[str, str],
             finally:
                 con.close()
         if fn(old) != old:
-            await edit_doc_refs(doc_id, fn, label)
+            await edit_doc_refs(doc_id, fn, label, track)
             changed += 1
     return changed
 
@@ -390,11 +400,11 @@ def _move_files(project_id: str, path: str, target: str, user: str, version_: st
     return docs, paths, owner
 
 
-async def edit_doc_refs(doc_id: str, fn, label: str) -> None:
+async def edit_doc_refs(doc_id: str, fn, label: str, track: sync.Track) -> None:
     from backend.services import snapshots
 
     try:
-        old, new = await sync.edit_doc(doc_id, fn)
+        old, new = await sync.edit_doc(doc_id, fn, track)
     except HTTPException as e:  # the rewrite is live and the flusher retries it: the committed move must not stop halfway
         log.warning("reference rewrite of %s not saved yet: %s", doc_id, e.detail)
         return

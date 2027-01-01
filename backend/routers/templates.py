@@ -280,6 +280,9 @@ def doc_resources(doc_id: str, req: Request, user: str = Depends(deps.me)) -> di
         reached = res.reachable(paths, project_files.texts(con, d["project_id"]) if rows else {},
                                 d["folder"], project_files.doc_text(doc_id, d["content"]))
         reached |= {p for p in paths if fonts_svc.is_font_path(p)}
+        allowed = project_files.visible(con, d["project_id"], user) if rows else None
+        if allowed is not None:
+            reached &= allowed
         try:
             readonly = projects.role(con, d["project_id"], user) not in ("owner", "editor")
         except HTTPException:

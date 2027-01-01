@@ -33,6 +33,7 @@ from pycrdt import Doc, Text
 from backend import auth, db, textdiff
 from backend.constants import AWARE_MAX, CACHE_TTL, MAX_TXT, MAX_TXT_LABEL, ROOMS_MAX, SESSION_RECHECK_TTL
 from backend.services import quota as _quota
+from backend.services import resources
 from backend.services.locks import _named_lock
 
 log = logging.getLogger("typst.sync")
@@ -72,6 +73,8 @@ class Room:
     tokens: dict[WebSocket, str] = field(default_factory=dict)
     sess_at: dict[WebSocket, float] = field(default_factory=dict)
     role_cache: dict[str, tuple[str | None, float]] = field(default_factory=dict)
+    members: set[str] = field(default_factory=set)  # document rooms: users of role_cache who see the whole project; everybody else is a guest
+    refs: resources.Refs = None  # document rooms: what the text opens to guests, changes under doc_lock together with the text
     writers: set[str | None] = field(default_factory=set)
     saved: float = 0.0
     dirty: bool = False
@@ -95,6 +98,9 @@ class Room:
         writers, self.writers = self.writers, set()
         return writers
 
+
+Snapshot = tuple[bytes, str, resources.Refs]  # CRDT state, text and Room.refs of one moment
+Track = Callable[[resources.Refs, str, str], resources.Refs]  # Room.refs after an edit: (refs, old text, new text)
 
 rooms: dict[str, Room] = {}
 _sess_cache: dict[str, tuple[str | None, float]] = {}
@@ -137,9 +143,9 @@ def _owner(key: str) -> str:
     return _store(key).owner(key, "") if _is_file(key) else _quota.doc_owner(key, "")
 
 
-def _save(key: str, r: Room, yjs: bytes, text: str) -> bool:
+def _save(key: str, r: Room, yjs: bytes, text: str, refs: resources.Refs = None) -> bool:
     if not _is_file(key):
-        return db.save_room(key, yjs, text)
+        return db.save_room(key, yjs, text) if refs is None else db.save_room(key, yjs, text, resources.dump_refs(refs))
     from backend.services import file_rooms
     v = file_rooms.save_room(key, yjs, text, r.base)  # RuntimeError: written elsewhere since, the flusher merges first
     changed = bool(v and v != r.base)
@@ -231,7 +237,7 @@ def _load(doc_id: str) -> Room:
     authoritative (a REST save or restore that died before its CRDT write leaves it newer), and spans keep
     the CRDT identities, so a client still holding that state never gets the text twice."""
     # A file's state, text and version come as one snapshot: a write in between would be seeded over.
-    yjs, content, *version = _store(doc_id).get_room_state(doc_id)
+    yjs, content, extra = _store(doc_id).get_room_state(doc_id)  # extra: a file's version, a document's guest_refs
     if not _is_file(doc_id):
         content = unix_lines(content)
     doc: Doc = Doc()
@@ -256,7 +262,9 @@ def _load(doc_id: str) -> Room:
     r = Room(doc, text_len=len(content.encode("utf-8")), saved=now, dirty=bool(spans), dirty_since=now if spans else 0.0,
              trashed=trashed_now, trashed_at=now)
     if _is_file(doc_id):
-        r.base, r.file_text, r.max_len = version[0], content, _store(doc_id).max_len(doc_id)
+        r.base, r.file_text, r.max_len = extra, content, _store(doc_id).max_len(doc_id)
+    else:
+        r.refs = resources.load_refs(extra)
     return r
 
 
@@ -337,11 +345,11 @@ def held(doc_id: str) -> Iterator[Room | None]:
 
 
 @contextmanager
-def trash_snapshots(doc_ids: list[str]) -> Iterator[dict[str, tuple[bytes, str]]]:
+def trash_snapshots(doc_ids: list[str]) -> Iterator[dict[str, Snapshot]]:
     """For trash: the latest text of each open room, taken before the write transaction (save_locks
     sorted, like the accepts; no room lock inside the transaction). From the snapshot on the room takes
     no edit (it would be lost): until the trash fails, or for good once it committed (reopen on restore). Over-quota dirt was never saved: left out."""
-    snaps: dict[str, tuple[bytes, str]] = {}
+    snaps: dict[str, Snapshot] = {}
     closed: list[tuple[str, Room]] = []
     with ExitStack() as stack:
         try:
@@ -354,7 +362,7 @@ def trash_snapshots(doc_ids: list[str]) -> Iterator[dict[str, tuple[bytes, str]]
                     r.trashing = True
                     closed.append((doc_id, r))
                     if not r.quota_blocked:
-                        snaps[doc_id] = r.doc.get_update(), str(r.doc.get("typst", type=Text))
+                        snaps[doc_id] = r.doc.get_update(), str(r.doc.get("typst", type=Text)), r.refs
             yield snaps
         finally:
             for doc_id, r in closed:
@@ -378,6 +386,16 @@ def _pop_idle(doc_id: str, r: Room) -> bool:
     return True
 
 
+def _role(r: Room, user: str, doc_id: str) -> str | None:
+    """The role now; also notes in the room whether the user is a project member."""
+    if _is_file(doc_id):
+        return _store(doc_id).doc_role(user, doc_id)
+    role, member = db.doc_access(user, doc_id)
+    with r.doc_lock:
+        (r.members.add if member else r.members.discard)(user)
+    return role
+
+
 async def _role_async(r: Room, user: str, doc_id: str) -> str | None:
     """Cached role without blocking the loop (to_thread on miss)."""
     now = time.monotonic()
@@ -385,7 +403,7 @@ async def _role_async(r: Room, user: str, doc_id: str) -> str | None:
     if hit and now - hit[1] < CACHE_TTL:
         return hit[0]
     try:
-        role = await asyncio.to_thread(_store(doc_id).doc_role, user, doc_id)
+        role = await asyncio.to_thread(_role, r, user, doc_id)
     except Exception as e:
         log.warning("role_async %s/%s failed: %s", doc_id, user, e)
         return hit[0] if hit else None
@@ -1121,10 +1139,10 @@ def _persist(doc_id: str, r: Room) -> bool:
             _mark_quota_blocked(r, True)
             return False
         with r.doc_lock:
-            yjs, text = r.doc.get_update(), str(r.doc.get("typst", type=Text))
+            yjs, text, refs = r.doc.get_update(), str(r.doc.get("typst", type=Text)), r.refs
             writers = frozenset(u for u in r.take_writers() if u)
         try:
-            changed = _save(doc_id, r, yjs, text)
+            changed = _save(doc_id, r, yjs, text, refs)
         except Exception as e:
             r.writers.update(writers)
             log.warning("persist %s: save failed, keep dirty: %s", doc_id, e)
@@ -1169,19 +1187,19 @@ def flush_all() -> None:
             _persist(doc_id, r)
 
 
-def room_snapshot(doc_id: str) -> tuple[bytes, str] | None:
+def room_snapshot(doc_id: str) -> Snapshot | None:
     r = rooms.get(doc_id)
     if not r:
         return None
     with r.doc_lock:
-        return r.doc.get_update(), str(r.doc.get("typst", type=Text))
+        return r.doc.get_update(), str(r.doc.get("typst", type=Text)), r.refs
 
 
-def trash_row(con: sqlite3.Connection, doc_id: str, snaps: dict[str, tuple[bytes, str]]) -> None:
+def trash_row(con: sqlite3.Connection, doc_id: str, snaps: dict[str, Snapshot]) -> None:
     """Mark a doc trashed inside the caller's transaction, with its room's latest text (trash_snapshots): unsaved live edits go to the trash with it."""
     snap = snaps.get(doc_id)
     if snap:
-        con.execute("UPDATE docs SET yjs=?,content=?,trashed=1,updated_at=? WHERE id=?", (snap[0], snap[1], db.now_iso(), doc_id))
+        con.execute("UPDATE docs SET yjs=?,content=?,guest_refs=?,trashed=1,updated_at=? WHERE id=?", (snap[0], snap[1], resources.dump_refs(snap[2]), db.now_iso(), doc_id))
     else:
         con.execute("UPDATE docs SET trashed=1,updated_at=? WHERE id=?", (db.now_iso(), doc_id))
 
@@ -1197,6 +1215,15 @@ def room_text(doc_id: str) -> str | None:
     except Exception as e:
         log.warning("room_text %s failed: %s", doc_id, e)
         return None
+
+
+def room_refs(doc_id: str) -> tuple[str, resources.Refs] | None:
+    """Text and Room.refs of one moment."""
+    r = rooms.get(doc_id)
+    if not r:
+        return None
+    with r.doc_lock:
+        return str(r.doc.get("typst", type=Text)), r.refs
 
 
 Place = tuple[int, int, str]  # (start, end, replacement) in the UTF-8 bytes of a text
@@ -1298,7 +1325,7 @@ def apply_spans(text: Text, old: str, spans: list[tuple[int, int, str]]) -> None
     _put(text, _places(old, spans))
 
 
-def _edit(doc_id: str, r: Room, fn: Any) -> tuple[str, str]:
+def _edit(doc_id: str, r: Room, fn: Any, track: Track | None = None) -> tuple[str, str]:
     """Typing elsewhere in the text meanwhile stays; when it touched the edit, fn runs again on the new text."""
     out: list[tuple[str, str]] = []
 
@@ -1312,6 +1339,8 @@ def _edit(doc_id: str, r: Room, fn: Any) -> tuple[str, str]:
 
     def done(old: str, new: str) -> None:
         if old != new:
+            if track:
+                r.refs = track(r.refs, old, new)
             r.text_len = len(new.encode("utf-8"))
             _mark_dirty(doc_id, r)
         out.append((old, new))
@@ -1329,12 +1358,13 @@ def edit_text(doc_id: str, fn: Any) -> tuple[str, str]:
         _unpin(r)
 
 
-async def edit_doc(doc_id: str, fn: Any) -> tuple[str, str]:
+async def edit_doc(doc_id: str, fn: Any, track: Track | None = None) -> tuple[str, str]:
     """edit_text + persist + broadcast to open editors. The edit is live either way; when it could not be
-    saved the caller learns it (413 over quota, else 503) and the flusher keeps retrying."""
+    saved the caller learns it (413 over quota, else 503) and the flusher keeps retrying.
+    Without `track` the edit opens no further file to guests."""
     r = await _pinned_room(doc_id)
     try:
-        old, new = await asyncio.to_thread(_edit, doc_id, r, fn)
+        old, new = await asyncio.to_thread(_edit, doc_id, r, fn, track)
         if old == new and not r.dirty:  # a repeated write after a failed save retries that save instead of claiming success
             return old, new
         saved = await asyncio.to_thread(_persist, doc_id, r)
@@ -1382,7 +1412,7 @@ def catch_up(key: str, r: Room) -> bool:
     return _catch_up(key, r, False) is not False
 
 
-def set_text(doc_id: str, r: Room, content: str) -> None:
+def set_text(doc_id: str, r: Room, content: str, track: Track | None = None) -> None:
     """The room text becomes `content` by spans: unchanged text keeps its CRDT identities, equal text changes nothing.
     The diff runs outside doc_lock (long repetitive text takes a while, and sockets take that lock on the event loop);
     it is applied only to the text it was computed for."""
@@ -1403,6 +1433,8 @@ def set_text(doc_id: str, r: Room, content: str) -> None:
             if spans:
                 with r.doc.transaction():
                     apply_spans(text, old, spans)
+                if track:
+                    r.refs = track(r.refs, old, content)
                 r.text_len = len(content.encode("utf-8"))
                 _mark_dirty(doc_id, r)
             return
@@ -1498,7 +1530,7 @@ async def handle(ws: WebSocket, doc_id: str) -> None:
     aware_win = time.monotonic()
     try:
         # A revocation between the handshake and the registration above missed this socket: check again.
-        role = await asyncio.to_thread(_store(doc_id).doc_role, user or "", doc_id)
+        role = await asyncio.to_thread(_role, r, user or "", doc_id)
         if not role or await asyncio.to_thread(auth.verify_session, token) != user or await _trashed_async(doc_id, r):
             await _close(ws, doc_id, 4403, "revoked")
             return
@@ -1602,7 +1634,14 @@ async def handle(ws: WebSocket, doc_id: str) -> None:
                         with r.doc_lock:
                             refused = r.trashing
                             if not refused:
+                                guest = user not in r.members
+                                # Reading the text twice per key press is only needed for a guest's first edit and for members after it.
+                                before = str(doc.get("typst", type=Text)) if not _is_file(doc_id) and guest == (r.refs is None) else None
+                                if before is not None and guest:
+                                    r.refs = resources.refs_after(None, before, before, True)  # first: also when the update applies only in part
                                 doc.apply_update(payload)
+                                if before is not None and not guest:
+                                    r.refs = resources.refs_after(r.refs, before, str(doc.get("typst", type=Text)), False)
                                 r.writers.add(user)
                     except Exception as e:
                         log.warning("handle %s: apply_update failed: %s", doc_id, e)
