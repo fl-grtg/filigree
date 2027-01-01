@@ -71,13 +71,13 @@ function markFind(sel = true) { // sel=false: recount only, never steal selectio
     try {
       const re = new RegExp(q, findCase ? 'g' : 'gi')
       for (const m of getT().matchAll(re)) {
-        if (m[0].length && findHits.length < 500) findHits.push({ a: m.index, b: m.index + m[0].length })
+        if (m[0].length) findHits.push({ a: m.index, b: m.index + m[0].length })
       } // zero-length matches skipped (matchAll steps on by itself, no hang)
     } catch (e) { paintFind(false, true); return }
   } else {
     const t = findCase ? getT() : getT().toLowerCase(), n = findCase ? q : q.toLowerCase()
     let p = 0, hit
-    while ((hit = t.indexOf(n, p)) >= 0 && findHits.length < 500) { findHits.push({ a: hit, b: hit + q.length }); p = hit + q.length } // no overlap: else replace-all breaks transaction
+    while ((hit = t.indexOf(n, p)) >= 0) { findHits.push({ a: hit, b: hit + q.length }); p = hit + q.length } // no overlap: else replace-all breaks transaction
   }
   if (!findHits.length) { paintFind(false); return }
   if (!sel) { paintFind(false); return } // all blue, none current: cursor stays where the user works
