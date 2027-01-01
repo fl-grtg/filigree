@@ -5,10 +5,14 @@
   :root { --menu-row: 34px; }
   #editWrap { --find-row: 36px; }
 }
-@media (pointer: coarse) and (min-width: 1101px) and (max-width: 1280px) {
+/* The menus and buttons leave little room here, least of all in languages with long labels: the title gets what is left and the project name shrinks first. */
+@media (min-width: 1101px) and (max-width: 1440px) {
   .dhLeft { position: static; margin-right: 4px; }
   .dhSide { position: static; margin-left: 2px; }
   #docHead .l1 { max-width: 100%; }
+  #crumb { flex-shrink: 100; }
+}
+@media (min-width: 1101px) and (max-width: 1280px) {
   #exportBtn span, #histBtn span { display: none; }
   #exportBtn, #histBtn { width: 32px; padding: 0; }
 }

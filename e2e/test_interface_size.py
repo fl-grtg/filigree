@@ -43,6 +43,20 @@ def test_title_bar_keeps_the_title_and_its_buttons_apart(page, width, size):
     page.wait_for_function("check => !eval(check)().length", arg=CLASHES)
 
 
+@pytest.mark.parametrize("lang", ["en", "de", "es", "fr", "it", "nl", "pl"])
+def test_title_stays_visible_beside_long_menu_names(page, lang):
+    page.add_init_script(f"localStorage.typst_lang = '{lang}'")
+    page.set_viewport_size({"width": 1280, "height": 720})
+    _open(page, f"e2e_size_lang_{lang}", 100)
+    expect(page.locator("html")).to_have_attribute("lang", lang)
+    expect(page.locator("#title")).to_have_text("Field notes")
+    expect(page.locator("#histBtn")).to_be_visible()
+    for width in (1101, 1280, 1366, 1441):
+        page.set_viewport_size({"width": width, "height": 720})
+        page.wait_for_function("width => innerWidth === width && document.querySelector('#title').getBoundingClientRect().width > 60", arg=width)
+        page.wait_for_function("check => !eval(check)().length", arg=CLASHES)
+
+
 def test_size_is_applied_on_release_and_survives_a_reload(page):
     page.set_viewport_size({"width": 1280, "height": 720})
     _open(page, "e2e_size_reload", 100)
