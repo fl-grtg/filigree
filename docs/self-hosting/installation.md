@@ -103,9 +103,12 @@ Administrators open **Administration** from their avatar menu, or go to `/admin`
 - invite people with a link, for one person or for a whole team. Everybody chooses their own name and password,
 - create an account themselves and pass on the name and password,
 - send a link for a new password, turn off two-factor sign-in for somebody who lost their phone, sign somebody out everywhere, block or delete an account,
+- turn the Git and Zotero integrations on or off for the whole server, and set up the [sign-in with Zotero](configuration.md#zotero),
 - make other people administrators and see who changed what.
 
 Administrators do not see the titles or contents of other people's projects there. Someone who can create a password link could use it to sign in as that user, so the log records every link. With two-factor sign-in the link alone is not enough; turning that off for a user is recorded too. API keys and agents cannot manage accounts.
+
+An integration that is off disappears from the editor for everyone: no commits, pushes or syncs run, and its settings are hidden. Nothing is deleted. Tokens, Zotero connections and linked files work again once it is back on. Files linked to Zotero stay protected until someone unlinks them in the file menu.
 
 **Blocking** keeps everything and can be undone. The user is signed out and API keys stop working. Public read links to their documents keep working. **Deleting** cannot be undone. A project with other editors goes to one of them, everything else is deleted, including projects of which only single documents are shared. The page shows what will happen first.
 

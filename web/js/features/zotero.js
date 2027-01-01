@@ -46,7 +46,7 @@ const zoteroError = link => link?.last_error === 'local_changes' ? t('zotero.err
 function zoteroLinkTitle(link) { // source, last sync and the error of a linked file: sidebar badge and toolbar button
   const parts = [t('zotero.linkedBadge', { source: zoteroLinkLabel(link) })]
   if (link.last_synced_at) parts.push(t('zotero.lastSync', { when: ago(link.last_synced_at) }))
-  if (link.last_error) parts.push(zoteroError(link))
+  if (link.last_error && integrationsOn.zotero) parts.push(zoteroError(link))
   return parts.join(' · ')
 }
 window.zoteroLinkTitle = zoteroLinkTitle
@@ -81,6 +81,47 @@ function zoteroBuildCollectionTree(collections) {
   return out
 }
 
+let zoteroOauthAccess = 'read', zoteroOauthBusy = false
+function zoteroOauthForm() { // needs an app the operator registered at Zotero; without one only the key field is there
+  const form = el('form', 'zoteroKeyForm zoteroOauthForm')
+  const label = el('label', null, t('zotero.oauthAccess')), btn = el('button', 'save primary')
+  const pick = settingPicker(t('zotero.oauthAccess'), zoteroOauthAccess, [['read', t('zotero.oauthRead')], ['write', t('zotero.oauthWrite')]], v => { zoteroOauthAccess = v }, { checked: true })
+  pick.id = label.htmlFor = 'zoteroOauthAccess'
+  label.onclick = e => { e.preventDefault(); pick.focus() } // a click on the label would open the menu
+  const paint = pick._paint = () => {
+    pick.disabled = btn.disabled = zoteroOauthBusy
+    btn.setAttribute('aria-busy', String(zoteroOauthBusy))
+    btn.textContent = t(zoteroOauthBusy ? 'zotero.connecting' : 'zotero.oauthConnect')
+  }
+  form.onsubmit = async e => {
+    e.preventDefault()
+    if (zoteroOauthBusy) return
+    zoteroOauthBusy = true; paint()
+    try {
+      location.assign((await api('POST', '/api/zotero/oauth/start', { access: zoteroOauthAccess })).url)
+    } catch (err) {
+      settingsError(err.status === 502 ? t('zotero.oauthFailed') : err.message)
+    } finally {
+      zoteroOauthBusy = false; paint(); $('zoteroOauthAccess')?._paint() // a redraw may have replaced this form; also for a page the back button brings back
+    }
+  }
+  paint()
+  form.append(label, pick, btn)
+  return form
+}
+function zoteroOauthReturn() { // back from Zotero: /?zotero=<result>
+  const q = new URLSearchParams(location.search), result = q.get('zotero')
+  if (result === null) return
+  q.delete('zotero')
+  const rest = q.toString()
+  history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash)
+  window.openSettingsCategory('integrations')
+  const key = { connected: 'zotero.connected', denied: 'zotero.oauthDenied', expired: 'zotero.oauthExpired', no_access: 'zotero.oauthNoAccess' }[result] || 'zotero.oauthFailed'
+  if (result === 'connected') toast(t(key))
+  else settingsError(t(key))
+}
+window.zoteroOauthReturn = zoteroOauthReturn
+
 let zoteroConnecting = false
 function zoteroSettingsView(draft = '') {
   const help = settingHelp('zoteroHelpCard', t('zotero.about'), 'https://www.zotero.org/', t('zotero.homeLink'), t('zotero.aboutText'), t('zotero.unofficial'))
@@ -113,7 +154,7 @@ function zoteroSettingsView(draft = '') {
       disc.disabled = true
       try {
         await api('DELETE', '/api/zotero/disconnect')
-        zoteroStatus = { connected: false }
+        zoteroStatus = { connected: false, oauth: zoteroStatus.oauth }
         zoteroLibsCache = null
         toast(t('zotero.disconnected'))
         renderSettings()
@@ -128,9 +169,10 @@ function zoteroSettingsView(draft = '') {
     return wrap
   }
 
+  if (zoteroStatus.oauth) sec.appendChild(zoteroOauthForm())
   const form = el('form', 'zoteroKeyForm')
   form.autocomplete = 'off'; form.onsubmit = e => e.preventDefault()
-  const label = el('label', 'zoteroKeyLabel', t('zotero.apiKeyLabel'))
+  const label = el('label', 'zoteroKeyLabel', t(zoteroStatus.oauth ? 'zotero.oauthOrKey' : 'zotero.apiKeyLabel'))
   const link = el('a', 'ibtn zoteroKeyLink')
   link.innerHTML = svgI('<path d="M9.5 2.5h4v4M13.5 2.5l-6 6"/><path d="M12 9.5v3a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3"/>')
   link.href = 'https://www.zotero.org/settings/keys/new'
@@ -168,7 +210,7 @@ function zoteroSettingsView(draft = '') {
     try {
       const res = await api('POST', '/api/zotero/connect', { api_key: key })
       inp.value = ''
-      zoteroStatus = res
+      zoteroStatus = { ...res, oauth: zoteroStatus.oauth }
       zoteroLibsCache = null
       toast(t('zotero.connected'))
       renderSettings()
@@ -410,6 +452,7 @@ async function unlinkZoteroFile(projectId, path) {
   try {
     await api('DELETE', `/api/projects/${projectId}/zotero/link?path=${encodeURIComponent(path)}`)
     await sidebarFresh()
+    if (projectId === docProject && path === activeFile) window.refreshBibAfterSync?.() // its sources may be changed now
     window.syncZoteroToolbarState?.()
     toast(t('zotero.unlinked'))
   } catch (e) {
@@ -459,10 +502,12 @@ async function openZoteroSyncSettings(projectId, path) { // how one linked file 
 window.openZoteroSyncSettings = openZoteroSyncSettings
 window.zoteroMenuItems = (projectId, path) => { // the Zotero actions of a linked file besides the sync itself (its own button)
   const link = projectZoteroLink(projectId, path)
+  const unlink = { label: t('zotero.unlinkAction'), title: t('zotero.unlinkHint'), run: () => unlinkZoteroFile(projectId, path) }
+  if (!integrationsOn.zotero) return link ? [unlink] : []
   return link ? [
     { label: t('zotero.forceSync'), title: t('zotero.forceSyncHint'), run: () => syncZoteroFile(projectId, path, true) },
     { label: t('zotero.syncSettings'), title: t('zotero.syncSettingsHint'), run: () => openZoteroSyncSettings(projectId, path) },
-    { label: t('zotero.unlinkAction'), title: t('zotero.unlinkHint'), run: () => unlinkZoteroFile(projectId, path) },
+    unlink,
   ] : []
 }
 

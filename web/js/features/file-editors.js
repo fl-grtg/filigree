@@ -459,7 +459,7 @@ function paintBib() {
   const formInner = el('div', 'bibFormInner'); form.append(formInner)
   const entry = entries[bibSelected]
   if (!entry) { const empty = el('div', 'bibEmpty'); empty.append(el('p', null, t('editor.emptyEntries'))); if (editable && (tplName || !window.projectZoteroLink?.(docProject, activeFile))) { const find = el('button', 'btn', t(alone ? 'sources.addSource' : 'cite.title')); find.onclick = () => alone ? openPaperSearch() : openCiteLookup(); empty.append(find) } formInner.append(empty); return }
-  if (locked) formInner.append(el('p', 'bibLocked', t('sources.ofZotero')))
+  if (locked) formInner.append(el('p', 'bibLocked', t(integrationsOn.zotero ? 'sources.ofZotero' : 'sources.ofZoteroOff')))
   if (entry.invalid || alone && (bibAsText || bibDraft(entry))) { bibEntryText(formInner, entry, editable); return }
   const labels = bibLabels = new Map([
     ['title', t('editor.field_title')], ['author', t('editor.field_author')], ['year', t('editor.field_year')], ['date', t('editor.field_date')],
@@ -798,7 +798,7 @@ function paintBibBar() { // the bar of the paper, with the details switched on
   more.onclick = e => {
     e.stopPropagation()
     const now = bibFace(activeFile), link = now?.entry && srcLink(now.entry)
-    if (now?.entry) window.showMenuAt(more, [...srcMenuItems(now.entry, now.pdf).filter(item => item.shows !== activeFile), ...link ? [{ sep: true }, { label: t('zotero.syncNow'), run: () => window.syncZoteroFile(docProject, activeFile) }, ...window.zoteroMenuItems(docProject, activeFile)] : []], 'right')
+    if (now?.entry) window.showMenuAt(more, [...srcMenuItems(now.entry, now.pdf).filter(item => item.shows !== activeFile), ...link ? [{ sep: true }, ...integrationsOn.zotero ? [{ label: t('zotero.syncNow'), run: () => window.syncZoteroFile(docProject, activeFile) }] : [], ...window.zoteroMenuItems(docProject, activeFile)] : []], 'right')
   }
   start.append(...bibReviewButtons())
   const ways = pdf || !srcMayAttach() || window.changeSession ? [] : srcPdfWays(entry).filter(i => !i.disabled)
@@ -939,8 +939,8 @@ function syncFileToolbar(ext) {
   bibSwitch.hidden = alone && !bibRaw && !bibLostEntries(); bibNew.hidden = alone
   toolIcon(bibNew, 'editor.newEntry', 'new'); bibNew.disabled = !editable
   const projectBib = bib && !tplName && !!docProject && !!activeFile && !window.changeSession // Zotero writes go live, past a change package
-  const zlink = projectBib ? window.projectZoteroLink?.(docProject, activeFile) : null
-  bibZoteroAdd.hidden = !(bib && tplName)
+  const zlink = projectBib && integrationsOn.zotero ? window.projectZoteroLink?.(docProject, activeFile) : null
+  bibZoteroAdd.hidden = !(bib && tplName && integrationsOn.zotero)
   if (!bibZoteroAdd.hidden) {
     toolIcon(bibZoteroAdd, 'zotero.importCitation', 'zotero')
     bibZoteroAdd.disabled = !editable

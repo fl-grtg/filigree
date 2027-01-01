@@ -327,10 +327,10 @@ function commandItems() { // what can be done right now: shortcuts, menus, visib
   }
   if (scShown('undoBtn')) add(t('shortcuts.undo'), () => scClick('undoBtn'))
   if (scShown('redoBtn')) add(t('shortcuts.redo'), () => scClick('redoBtn'))
-  for (const [id, key] of SETTINGS_CATS) {
+  for (const [id, key] of settingsCats()) {
     const icon = svgI(settingsIcons[id] || settingsIcons.editor), section = t(key), title = t('settings.title')
     add(title + ': ' + section, () => window.openSettingsCategory(id), title, '', icon)
-    for (const name of SETTINGS_IN[id] || []) add(title + ': ' + t(name), () => window.openSettingsCategory(id), title + ' / ' + section, '', icon)
+    for (const name of settingsIn(id)) add(title + ': ' + t(name), () => window.openSettingsCategory(id), title + ' / ' + section, '', icon)
   }
   return items
 }

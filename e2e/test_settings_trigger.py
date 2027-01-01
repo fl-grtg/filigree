@@ -323,6 +323,29 @@ def test_zotero_connect_stays_readable_and_allows_retry(page):
     expect(field).to_have_value("test-key")
 
 
+def test_zotero_oauth_button_and_the_way_back(page):
+    register(page, "e2e_zotero_oauth")
+    starts = []
+    page.route("**/api/zotero/status", lambda route: route.fulfill(json={"connected": False, "oauth": True}))
+    page.route("**/api/zotero/oauth/start", lambda route: (starts.append(route.request.post_data_json), route.fulfill(json={"url": "/?zotero=denied"})))
+    page.goto("/?zotero=expired")
+    pop = page.locator("#setPop")
+    expect(page.locator("#toast")).to_contain_text("has expired")
+    assert "zotero=" not in page.url
+    expect(pop.locator("#zoteroApiKey")).to_be_visible()  # the key field stays next to the button
+    pop.locator("#zoteroOauthAccess").click()
+    page.locator("#menu").get_by_text("Read and write").click()
+    expect(pop.locator("#zoteroOauthAccess")).to_have_text("Read and write")
+    assert pop.locator("#zoteroOauthAccess").bounding_box()["width"] == pop.locator(".zoteroKeyForm .vsSecret").bounding_box()["width"]  # the same two columns
+    buttons = pop.locator('[data-category="integrations"] .save')
+    expect(buttons).to_have_count(3)
+    assert len(set(buttons.evaluate_all("all => all.map(e => Math.round(e.getBoundingClientRect().width))"))) == 1
+    pop.get_by_role("button", name="Sign in").click()
+    expect(page.locator("#toast")).to_contain_text("not confirmed")  # went to "Zotero" and came back
+    expect(pop.locator("#zoteroOauthAccess")).to_be_visible()
+    assert starts == [{"access": "write"}]
+
+
 def test_settings_data_arriving_late_keeps_an_open_menu(page):
     register(page, "e2e_set_late")
     held = []

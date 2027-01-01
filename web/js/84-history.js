@@ -266,7 +266,7 @@ function versionInfo(s, git) {
   if (s.kind && s.label) rows.push(['history.infoKind', versionKind(s)])
   if (editors) rows.push(['history.infoEditors', editors])
   if (s.summary) rows.push(['changes.title', s.summary])
-  if (s.commit_hash) rows.push(['history.infoCommit', s.commit_hash.slice(0, 7) + (git.remote ? ' · ' + t(s.pushed ? 'history.pushed' : 'history.notPushed') : '')])
+  if (s.commit_hash && integrationsOn.git) rows.push(['history.infoCommit', s.commit_hash.slice(0, 7) + (git.remote ? ' · ' + t(s.pushed ? 'history.pushed' : 'history.notPushed') : '')])
   else if (git.git && s.kind) rows.push(['history.infoCommit', t('history.notCommitted')])
   return rows
 }
@@ -381,7 +381,7 @@ async function versionSettings(project, draft = null) { // owner: rules for auto
     ...[...new Set([...VERSION_GAPS, s.auto_minutes])].sort((a, b) => a - b).map(m => [m, gapLabel(m)]),
   ], v => { autoEnabled = v !== 'disabled'; if (autoEnabled) autoMinutes = v; paintKeep() }, { checked: true })
   cell(genRow, 'history.setAutoOn', autoPicker); paintKeep()
-  box.appendChild(el('hr', 'vsSep'))
+  const gitSep = el('hr', 'vsSep'); box.appendChild(gitSep)
   let openIntegrationsAfterClose = false
   const gitHead = el('div', 'mLabel vsGitHead', t('settings.gitGroup'))
   const gitHelp = settingHelp('vsGitHelp', t('history.gitHelp'), null, t('history.gitHelpSettings'), t('history.gitHelpText')) // ? button with the Settings help card pattern
@@ -390,7 +390,7 @@ async function versionSettings(project, draft = null) { // owner: rules for auto
   const ghCard = gitHelp.querySelector('.setHelpCard'), ghBtn = gitHelp.querySelector('.setHelpBtn'); ghCard.removeAttribute('role'); ghBtn.setAttribute('aria-controls', ghCard.id); if (!mobileLayout.matches) { ghBtn.setAttribute('aria-expanded', 'false'); ghBtn.addEventListener('focus', () => ghBtn.setAttribute('aria-expanded', 'true')); ghBtn.addEventListener('blur', e => { if (!ghCard.contains(e.relatedTarget)) ghBtn.setAttribute('aria-expanded', 'false') }); gitHelp.addEventListener('focusout', e => { if (!gitHelp.contains(e.relatedTarget)) ghBtn.setAttribute('aria-expanded', 'false') }) } // interactive card content is no tooltip (role off, describedby kept); visibility wiring stays with settingHelp (hover/focus on desktop, toggle on touch) because [hidden] is !important in this app, with expanded synced to keyboard focus on desktop only (touch toggles hidden itself)
   gitHead.appendChild(gitHelp); box.appendChild(gitHead)
   const git = toggle(box, 'history.setGit', s.git); git.disabled = !s.git_available && !s.git
-  if (!s.git_available) { git.parentNode.title = t('history.setNoGit'); box.appendChild(el('p', 'sub', t('history.setNoGit'))) }
+  if (!s.git_available && integrationsOn.git) { git.parentNode.title = t('history.setNoGit'); box.appendChild(el('p', 'sub', t('history.setNoGit'))) }
   box.appendChild(gitBox)
   const remotePh = 'https://github.com/user/repo.git'
   const gitTop = grid(gitBox); gitTop.classList.add('vsGitTop') // line 1: repository URL and branch side by side
@@ -487,6 +487,7 @@ async function versionSettings(project, draft = null) { // owner: rules for auto
   box.appendChild(logWrap)
   git.onchange = () => { clearTest(); gitBox.classList.toggle('off', !git.checked); gitBox.querySelectorAll('input, button, select').forEach(x => { x.disabled = !git.checked }); paintTokenMode(); paintLog() }
   git.onchange()
+  if (!integrationsOn.git) for (const part of [gitSep, gitHead, git.parentNode, gitBox, logWrap]) part.remove() // turned off for this server; the server keeps what is stored
   const restoreHist = () => { if (histWasOpen && $('histPop')?.style.display === 'none') { $('histPop').style.display = ''; const hb = $('histBtn'); if (hb) { hb.setAttribute('aria-expanded', 'true'); hb.focus({ preventScroll: true }) } renderHist(); return true } return false }
   const askPromise = ask(t('history.settings'), { noInput: true, body, ok: t('common.save'), noCancel: true, closeX: true })
   addEventListener('resize', fitLog)

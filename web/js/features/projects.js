@@ -477,7 +477,7 @@ function paintProjects(box, shared, only = '') { // only: the project panel, one
     const entryRow = (item, level, folder) => {
       const { name } = item, hitKey = 'f:' + p.id + '/' + name
       const fileMeta = entries.files.find(f => f.path === name)
-      const zlink = fileMeta?.zotero || null
+      const zlink = integrationsOn.zotero && fileMeta?.zotero || null
       const row = el('div', 'doc sub' + (docProject === p.id && activeFile === name ? ' cur' : '')); row.appendChild(searching ? searchTextEl('t', name) : nameSplitEl('t', item.label)); row.title = zlink ? `${name} — ${window.zoteroLinkTitle?.(zlink) || ''}` : name
       if (zlink) {
         const spinning = !!window.isZoteroSyncing?.(p.id, name)
@@ -763,7 +763,7 @@ function projectCreateItems(p, folder, anchor) {
       if (j != null && myTpl[j]) return pullLibrary({ source_scope: 'personal', source: myTpl[j].name }, { scope: 'project', project_id: p.id }, folder)
     }) },
   )
-  if (!window.changeSession) items.push({ label: t('zotero.importMenu'), title: t('zotero.importMenuHint'), run: run(() => window.openZoteroImport?.(p, folder)) })
+  if (!window.changeSession && integrationsOn.zotero) items.push({ label: t('zotero.importMenu'), title: t('zotero.importMenuHint'), run: run(() => window.openZoteroImport?.(p, folder)) })
   return items
 }
 async function newProjectFolder(p, parent = '') {

@@ -28,7 +28,7 @@ from backend.schemas import (
     Register,
     SpellPreference,
 )
-from backend.services import accounts, agents, project_git
+from backend.services import accounts, agents, integrations, project_git
 from backend.services import quota as quota_svc
 from backend.services.apikeys import KEY_ROLES, mint_api_key
 from backend.services.locks import _drop_user_locks, _named_lock
@@ -324,6 +324,7 @@ def get_me(req: Request, user: str = Depends(deps.me)) -> dict:
         return {"user": user, "is_admin": bool(r and r["is_admin"]), "hasAvatar": bool(r and r["avatar"]),
                 "has_password": bool(pw_enabled and (auth.has_password(r["hash"]) if r else True)),
                 "import_files": pandoc.available(),
+                "integrations": {"git": integrations.on("git"), "zotero": integrations.on("zotero")},
                 "spell_language": r["spell_language"] if r else "auto",
                 "git_email": r["git_email"] if r else "",
                 "has_git_token": bool(r and r["git_token"]),
@@ -354,6 +355,8 @@ def save_git_email(b: GitEmail, req: Request, user: str = Depends(deps.me)) -> d
 @router.post("/api/me/git-token")
 def save_git_token(b: GitToken, req: Request, user: str = Depends(deps.me)) -> dict:
     deps.limited(req, "auth")
+    if b.git_token.strip():
+        integrations.require("git")
     token = project_git.seal(b.git_token.strip())
     host = project_git.server_name(b.git_host) if token else ""
     if token and not host:

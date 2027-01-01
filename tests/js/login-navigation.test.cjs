@@ -18,7 +18,7 @@ test('boot reopens the document of this tab only when it is still visible to the
   ]
   for (const [bootDoc, docId, want, openingDoc = false] of cases) {
     const opened = []
-    const context = vm.createContext({
+    const context = vm.createContext({ integrationsOn: {},
       api: async () => ({ user: 'alice' }), loadSpell() {}, paintMe() {},
       $: () => ({ style: {}, classList: { add() {} } }), cm: { measure() {} },
       bootDoc, docId, openingDoc, tplName: '', remoteBoot: () => false, URLSearchParams, location: { search: '' },
@@ -38,7 +38,7 @@ test('boot exchanges a URL token and reports an invalid one after the session ch
     app: { classList: { add() {} } },
     err: { textContent: '' },
   }
-  const bootContext = extra => vm.createContext({
+  const bootContext = extra => vm.createContext({ integrationsOn: {},
     api: async () => ({ user: 'alice' }), loadSpell() {}, paintMe() {},
     $: id => nodes[id] || { style: {}, classList: { add() {} } }, cm: { measure() {} },
     sidebar: async () => {}, watchSidebar() {}, loadInbox: async () => {}, loadServerFonts: async () => {}, loadTpl: async () => {},
@@ -204,7 +204,7 @@ test('OIDC auto-redirect is suppressed once after sign-out and closed registrati
 
 test('a legacy ?token= login link leaves the address bar after the exchange', async () => {
   let replaced = null
-  const context = vm.createContext({
+  const context = vm.createContext({ integrationsOn: {},
     api: async () => ({ user: 'alice' }), loadSpell() {}, paintMe() {}, $: () => ({ style: {}, classList: { add() {} } }), cm: { measure() {} },
     sidebar: async () => {}, watchSidebar() {}, loadInbox: async () => {}, loadServerFonts: async () => {}, loadTpl: async () => {},
     checkJoin: async () => false, window: {}, lastOwn: [], lastShared: [], openDoc() {}, bootDoc: null, docId: '', openingDoc: false, tplName: '', remoteBoot: () => false, URLSearchParams, console,
@@ -246,7 +246,7 @@ test('login and session restore remove #login and enable/clear static non-login 
     mInp: { disabled: true, value: 'alice' },
   })
   const bootNodes = mkNodes()
-  await vm.runInContext(restore, vm.createContext({
+  await vm.runInContext(restore, vm.createContext({ integrationsOn: {},
     api: async () => ({ user: 'alice' }), loadSpell() {}, paintMe() {},
     $: id => bootNodes[id] || { style: {}, classList: { add() {} } }, cm: { measure() {} },
     sidebar: async () => {}, watchSidebar() {}, loadInbox: async () => {}, loadServerFonts: async () => {}, loadTpl: async () => {},
@@ -261,7 +261,7 @@ test('login and session restore remove #login and enable/clear static non-login 
 
   const loginNodes = mkNodes()
   const loginFn = source.slice(source.indexOf('async function login('), source.indexOf("$('login').onsubmit"))
-  const ctx = vm.createContext({
+  const ctx = vm.createContext({ integrationsOn: {},
     api: async (_m, path) => (path === '/api/me' ? { hasAvatar: false } : { user: 'alice' }),
     loadSpell() {}, paintMe() {}, t: k => k, regMode: false, loginCode: null, joinToken: () => '',
     $: id => loginNodes[id] || { style: {}, classList: { add() {} } }, cm: { measure() {} },

@@ -53,7 +53,7 @@ from backend.routers import (
 from backend.routers.auth import _cookie_secure  # noqa: F401
 from backend.routers.export import prune_old_exports  # noqa: F401
 from backend.routers.frontend import FRONT_FILES  # noqa: F401
-from backend.services import accounts, project_git
+from backend.services import accounts, project_git, zotero_oauth
 from backend.services import zotero as zotero_svc
 from backend.services.body_limit import BodyLimit
 from backend.services.locks import (  # noqa: F401
@@ -126,6 +126,7 @@ async def _app_lifespan(app: FastAPI):
         # SystemExit (BaseException) propagates through the except below.
         _proxy_startup_check(_cfg)
         oidc_startup_check(_cfg)
+        zotero_oauth.startup_check(_cfg)
     except Exception:
         pass
     # Paths resolve lazily (db.get_db_path/get_files_dir follow DATA_DIR).

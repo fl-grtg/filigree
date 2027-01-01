@@ -50,6 +50,12 @@ CREATE TABLE IF NOT EXISTS admin_log (
     detail TEXT NOT NULL DEFAULT ''
 );
 
+-- server_settings: what administrators set for the whole server (see services/integrations.py, services/zotero_oauth.py).
+CREATE TABLE IF NOT EXISTS server_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL -- secrets are Fernet-encrypted with DATA_DIR/.secret_key
+);
+
 CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
     username TEXT NOT NULL REFERENCES users(name) ON DELETE CASCADE,

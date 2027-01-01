@@ -133,6 +133,7 @@
   "keyUsed": "Het project gebruikt deze sleutel al.",
   "keyChanged": "Alle citaten zijn bijgewerkt.",
   "ofZotero": "Deze bron komt uit Zotero. Wijzig hem daar.",
+  "ofZoteroOff": "Deze bron komt uit Zotero, dat op deze server is uitgeschakeld. Ontkoppel het bestand van Zotero om de bron hier te wijzigen.",
   "pastedNone": "Deze bronnen staan al in het project.",
   "pasteBad": "Deze BibTeX bevat een fout: {msg}",
   "pdfJoined": "De pdf hoort nu bij “{name}”",

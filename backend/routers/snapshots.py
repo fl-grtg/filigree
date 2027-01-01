@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from backend import config, db, deps, render, sync
 from backend.constants import EXPORT_MAX
 from backend.schemas import GitTokenTest, SnapNew, SnapRename, SnapRestore, SnapSelection, VersionSettings
-from backend.services import quota
+from backend.services import integrations, quota
 from backend.services.locks import _export_lock
 from backend.services.project_git import origin as _origin
 from backend.services.snapshots import prune_snaps
@@ -152,7 +152,8 @@ def list_project_snaps(project_id: str, req: Request, user: str = Depends(deps.m
         pushed = project_git.pushed(project_id, s["pushed_hash"]) if s["remote"] else set()
         for r in rows:
             r["pushed"] = bool(r["commit_hash"]) and r["commit_hash"] in pushed
-        return {"snapshots": rows, "git": bool(s["git"]), "remote": bool(s["git"] and s["remote"])}
+        git = bool(s["git"]) and integrations.on("git")
+        return {"snapshots": rows, "git": git, "remote": bool(git and s["remote"])}
     finally:
         con.close()
 
@@ -401,15 +402,18 @@ def get_versioning(project_id: str, req: Request, user: str = Depends(deps.me)) 
 def set_versioning(project_id: str, b: VersionSettings, req: Request, user: str = Depends(deps.me)) -> dict:
     from backend.services import project_git, project_history, projects
     deps.limited(req, "snapshots")
-    if b.git and not project_git.available():
+    git_on = integrations.on("git")
+    if git_on and b.git and not project_git.available():
         raise HTTPException(400, "Git is not installed on this server")
-    branch = project_git.check_branch(b.branch)
     con = db.connect()
     try:
         projects.require(con, project_id, user, owner=True)
         old = project_history.settings(con, project_id)
     finally:
         con.close()
+    if not git_on:  # the dialog shows no Git then: what is stored stays as it is
+        b = b.model_copy(update={"git": bool(old["git"]), "remote": old["remote"], "branch": old["branch"], "push": bool(old["push"]), "token": None})
+    branch = project_git.check_branch(b.branch)
     remote = b.remote.strip() if b.remote.strip() == old["remote"] else project_git.check_remote(b.remote)  # resolving runs outside the tx
     with db.tx() as con:
         projects.require(con, project_id, user, owner=True)
@@ -441,6 +445,7 @@ async def test_git_token(project_id: str, b: GitTokenTest, req: Request, user: s
         projects.require(con, project_id, user, owner=True)
         saved = project_history.settings(con, project_id)
         default, default_host = project_git.account_token(con, user)
+    integrations.require("git")
     if not project_git.available():
         raise project_git.Problem("git_old").error()
     if not b.remote.strip():
@@ -498,6 +503,7 @@ async def git_version(project_id: str, sid: str, action: str, req: Request, user
             raise project_git.Problem("version_not_found").error(404)
     finally:
         con.close()
+    integrations.require("git")
     if not s["git"] or (action == "push" and not s["remote"]):
         raise project_git.Problem("git_off" if not s["git"] else "no_remote").error()
     try:

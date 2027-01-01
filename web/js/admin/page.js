@@ -21,6 +21,7 @@ const PATHS = {
   out: '<path d="M6.5 2.5H4A1.5 1.5 0 0 0 2.5 4v8A1.5 1.5 0 0 0 4 13.5h2.5M10 5.2L12.8 8 10 10.8M12.8 8H6"/>',
   trash: '<path d="M2.5 4.2h11M6.2 4.2V2.6h3.6v1.6M4.2 4.2l.7 9.2h6.2l.7-9.2M6.6 6.8v3.8M9.4 6.8v3.8"/>',
   hand: '<path d="M2 5.2h9.4M8.8 2.6l2.8 2.6-2.8 2.6M14 10.8H4.6M7.2 8.2l-2.8 2.6 2.8 2.6"/>',
+  plug: '<path d="M5.5 2v3.3M10.5 2v3.3M3.5 5.3h9v2.2a4.5 4.5 0 0 1-9 0zM8 12v2.2"/>',
   plus: '<path d="M8 3v10M3 8h10"/>', close: '<path d="M4 4l8 8M12 4l-8 8"/>', up: '<path d="M3 10.5L8 5.5l5 5"/>',
   disk: '<path d="M1 9 3 3h10l2 6"/><rect x="1" y="9" width="14" height="5" rx="1.5"/><path d="M4 11.5h.1M7 11.5h.1"/>',
   theme: '<path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8 5.6 5.6 0 1 0 13.2 9.6z"/>',
@@ -269,6 +270,7 @@ function inviteList() {
 const LOG = {
   admin_on: 'admin.logAdminOn', admin_off: 'admin.logAdminOff', block: 'admin.logBlock', unblock: 'admin.logUnblock', sign_out: 'admin.logOut', reset_link: 'admin.logReset', reset_used: 'admin.logResetUsed',
   create: 'admin.logCreate', invite: 'admin.logInvite', joined: 'admin.logJoined', invite_off: 'admin.logInviteOff', delete: 'admin.logDelete', handover: 'admin.logHandover', rename: 'admin.logRename', storage_limit: 'admin.logLimit', two_factor_off: 'admin.logTwoFactor',
+  integration_on: 'admin.logIntOn', integration_off: 'admin.logIntOff', zotero_app: 'admin.logApp', zotero_app_off: 'admin.logAppOff',
 }
 function logList() {
   if (!data.log.length) return none('log', t('admin.noLog'))
@@ -281,11 +283,46 @@ function logList() {
   }))
 }
 
+// --- integrations ---
+function integration(id, name, state, ...more) {
+  const sw = h('input', { type: 'checkbox', role: 'switch', className: 'mgSwitch', id: 'int-' + id, checked: state.on, onchange: async () => {
+    sw.disabled = true
+    try { await api('POST', '/api/admin/integrations/' + id, { on: sw.checked }); await load(); $(sw.id)?.focus(); say(t(data.integrations[id].on ? 'admin.intOn' : 'admin.intOff', { name })) } catch (x) { sw.checked = !sw.checked; sw.disabled = false; sw.focus(); say(x.message) }
+  } })
+  return h('li', {}, h('label', { className: 'mgInt', htmlFor: sw.id }, h('b', {}, name), sw), more)
+}
+function setUpApp(callback) { // the app at Zotero behind the sign-in of the users
+  const url = h('input', { type: 'text', readOnly: true, value: callback, onfocus: () => url.select() })
+  const copy = button(t('admin.copyAll'), async () => {
+    try { await navigator.clipboard.writeText(callback) } catch (e) { url.select(); document.execCommand('copy') } // no clipboard API on plain http
+    copy.textContent = t('admin.copied')
+  })
+  const input = hide => h('input', { type: 'text', maxLength: 200, autocomplete: 'off', spellcheck: false, className: hide ? 'mono secret' : 'mono' })
+  const key = input(false), secret = input(true)
+  ask({ title: t('admin.app'), ok: t('common.save'), ready: () => key.value.trim() && secret.value.trim(),
+    body: [h('p', {}, h('a', { href: 'https://www.zotero.org/oauth/apps', target: '_blank', rel: 'noopener noreferrer' }, t('admin.appLink'))),
+      h('div', { className: 'mgPair' }, field(t('admin.appCallback'), url), copy), field('Client Key', key), field('Client Secret', secret)],
+    run: async () => {
+      await api('PUT', '/api/admin/integrations/zotero/app', { client_key: key.value.trim(), client_secret: secret.value.trim() }).catch(e => { throw e.status === 400 ? new Error(t('admin.appBad')) : e.status === 502 ? new Error(t('admin.appDown')) : e })
+      await finish(t('admin.appSaved'))
+    } })
+}
+function zoteroApp(z) {
+  const drop = () => ask({ title: t('admin.appDropQ'), body: [para(t('admin.appDropT'))], ok: t('admin.remove'), bad: true, run: async () => { await api('DELETE', '/api/admin/integrations/zotero/app'); await finish(t('admin.appDropped')) } })
+  const change = z.client_key ? button(t('admin.remove'), drop) : button(t('admin.appSetup'), () => setUpApp(z.callback))
+  change.id = 'zoteroApp'
+  return h('div', { className: 'mgInt mgApp' }, h('span', {}, t('admin.appRow')), z.client_key && h('code', { title: z.client_key }, z.client_key), z.in_config ? h('small', {}, t('admin.appLocked')) : change)
+}
+function integrationList() {
+  const { git, zotero } = data.integrations
+  return h('ul', { className: 'mgInts' }, integration('git', 'Git', git, !git.installed && h('p', { className: 'err' }, t('admin.intGitNone'))), integration('zotero', 'Zotero', zotero, zotero.on && zoteroApp(zotero)))
+}
+
 // --- the frame ---
 const place = () => '/admin' + (picked ? `/${view}/${encodeURIComponent(picked)}` : view === 'all' ? '' : '/' + view)
 function readPlace() { // the address names the list and the account: it can be copied, and Back works
   const [, , v, name] = location.pathname.split('/')
-  view = Object.hasOwn(FILTER, v) || v === 'invites' || v === 'log' ? v : 'all'
+  view = Object.hasOwn(FILTER, v) || ['invites', 'integrations', 'log'].includes(v) ? v : 'all'
   picked = FILTER[view] && data.users.some(u => u.name === name) ? name : ''
   query = ''
 }
@@ -310,6 +347,7 @@ function usersPage() {
 const invitesPage = () => [
   h('div', { className: 'mgHead' }, h('h1', {}, t('admin.invites')), h('div', { className: 'mgTools' }, inviteButton())),
   !data.can_invite && h('p', { className: 'mgHint' }, t('admin.inviteOff')), inviteList()]
+const integrationsPage = () => [h('div', { className: 'mgHead' }, h('h1', {}, t('admin.integrations'))), integrationList()]
 const logPage = () => [h('div', { className: 'mgHead' }, h('h1', {}, t('admin.log'))), logList()]
 const SCROLLS = ['.mgMain', '.mgScroll', '.mgInfo']
 function paint() {
@@ -320,12 +358,14 @@ function paint() {
   $('shell').replaceChildren(h('div', { className: 'frame ' + view },
     h('nav', { className: 'mgSide', 'aria-label': t('shell.admin') },
       h('div', { className: 'mgBrand' }, h('img', { src: '/icon.svg?v=3', alt: '' }), t('shell.admin')),
-      h('div', { className: 'mgNav' }, item('all', 'users', t('admin.all')), item('invites', 'mail', t('admin.invites'), data.invites.filter(i => inviteState(i) === 'open').length || null), item('log', 'log', t('admin.log'))),
+      h('div', { className: 'mgNav' }, item('all', 'users', t('admin.all')), item('invites', 'mail', t('admin.invites'), data.invites.filter(i => inviteState(i) === 'open').length || null), item('integrations', 'plug', t('admin.integrations')), item('log', 'log', t('admin.log'))),
       h('div', { className: 'mgFoot' }, h('a', { className: 'mgItem', href: '/' }, icon('back'), t('admin.back')),
         h('button', { type: 'button', className: 'ibtn', id: 'theme', title: t('shell.railTheme'), 'aria-label': t('shell.railTheme'), onclick: flipTheme }, icon('theme')))),
-    h('main', { className: 'mgMain' }, h('div', { className: 'mgInner' }, FILTER[view] ? usersPage() : view === 'invites' ? invitesPage() : logPage())),
+    h('main', { className: 'mgMain' }, h('div', { className: 'mgInner' }, FILTER[view] ? usersPage() : view === 'invites' ? invitesPage() : view === 'integrations' ? integrationsPage() : logPage())),
     u && info(u)))
   SCROLLS.forEach((s, i) => { const n = document.querySelector(s); if (n) n.scrollTop = scrolled[i] })
+  const nav = document.querySelector('.mgNav'), on = nav.querySelector('[aria-current]') // on a narrow phone the row scrolls
+  nav.scrollLeft = on.offsetLeft + on.offsetWidth / 2 - nav.clientWidth / 2
   if (user) document.querySelector(`[data-user="${CSS.escape(user)}"]`)?.focus({ preventScroll: true })
   else if (keep) $(keep)?.focus({ preventScroll: true })
 }
