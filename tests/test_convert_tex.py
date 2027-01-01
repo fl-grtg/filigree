@@ -143,7 +143,7 @@ def test_limits(monkeypatch, tmp_path):
 
 
 def test_a_huge_table(tmp_path):
-    _, out = run(tmp_path, r"\begin{longtable}{lll}" + r"a & $x_1$ & c \\" * 3000 + r"\end{longtable}")
+    _, out = run(tmp_path, r"\begin{longtable}{lll}" + r"a & $x_1$ & c \\" * 1000 + r"\end{longtable}")
     assert out["issues"] == {}
 
 

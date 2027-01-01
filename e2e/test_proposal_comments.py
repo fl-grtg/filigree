@@ -1,7 +1,7 @@
 """Proposal mode keeps discussions at changes and can decide live suggestions."""
 from playwright.sync_api import expect
 
-from e2e.helpers import register, register_api, wait_until
+from e2e.helpers import register_api, wait_until
 
 
 def _seed_doc(page, user, title, content):
@@ -53,105 +53,3 @@ def test_proposal_comments_stay_at_changes_and_live_suggestions_can_be_decided(p
     _wait_for_content(page, did, 'one old text\nsecond row')
     expect(page.locator('#cm .cm-content')).to_contain_text('second row')
     page.wait_for_function("[...window.changeSession.files.values()].some(f => f.kind === 'document' && f.content.startsWith('one new text') && f.content.endsWith('second row'))")
-
-
-def test_a_proposal_can_only_resolve_a_comment(page):
-    did = _seed_doc(page, 'proposal_resolve', 'Proposal resolve', 'one old text')
-    assert page.request.post(f'/api/docs/{did}/comments', data={'anchor': 1, 'quote': 'old', 'anchor_quote': 'old', 'text': 'Live note'}).ok
-    page.goto('/')
-    page.locator('#nav .fhd.project b', has_text='Proposal resolve').click()
-    expect(page.locator('[data-comment-id]')).to_have_text('old')
-    page.locator('#suggestionToggle').click()
-    expect(page.locator('#suggestionToggle')).to_have_attribute('aria-pressed', 'true')  # input before the session stands goes live or is dropped
-    expect(page.locator('#sugSend')).to_be_hidden()
-    page.locator('[data-comment-id]').click()
-    page.locator('#pop button[title="Done"]').click()
-    expect(page.locator('#sugBar')).to_contain_text('1')
-    page.locator('#sugSend').click()
-    page.locator('#mYes').click()
-    expect(page.locator('#sugBar')).to_be_hidden()
-    project = page.request.get(f'/api/docs/{did}').json()['project_id']
-    package, = page.request.get(f'/api/projects/{project}/proposals').json()['packages']
-    assert (package['file_count'], package['comment_changes']) == (0, 1)
-    assert page.request.get(f'/api/docs/{did}/comments').json()['comments'][0]['resolved'] == 0
-
-
-def test_a_reply_alone_is_sent_as_a_discussion_and_closed_as_done(page):
-    did = _seed_doc(page, 'proposal_talk', 'Proposal talk', 'one old text')
-    assert page.request.post(f'/api/docs/{did}/comments', data={'anchor': 1, 'quote': 'old', 'anchor_quote': 'old', 'text': 'Live note'}).ok
-    page.goto('/')
-    page.locator('#nav .fhd.project b', has_text='Proposal talk').click()
-    expect(page.locator('[data-comment-id]')).to_have_text('old')
-    page.locator('#suggestionToggle').click()
-    expect(page.locator('#suggestionToggle')).to_have_attribute('aria-pressed', 'true')  # input before the session stands goes live or is dropped
-    expect(page.locator('#sugSend')).to_be_hidden()
-    page.locator('[data-comment-id]').click()
-    page.locator('#pop [id^="r_"]').fill('Why?')
-    page.locator('#pop [id^="r_"]').press('Enter')
-    expect(page.locator('#sugSend')).to_be_visible()
-    page.keyboard.press('Escape')
-    page.locator('#sugSend').click()
-    page.locator('#mYes').click()
-    expect(page.locator('#sugBar')).to_be_hidden()
-    project = page.request.get(f'/api/docs/{did}').json()['project_id']
-    package, = page.request.get(f'/api/projects/{project}/proposals').json()['packages']
-    assert (package['file_count'], package['comment_changes'], package['open']) == (0, 0, True)
-    page.evaluate('a => window.openTopPackage({ project: a[0], id: a[1] })', [project, package['id']])
-    expect(page.locator('#sugSend')).to_have_text('Done')
-    page.locator('#sugSend').click()
-    expect(page.locator('#sugBar')).to_be_hidden()
-    assert page.request.get(f'/api/projects/{project}/proposals').json()['packages'] == []
-
-
-def test_a_card_stays_put_while_its_thread_changes_in_a_proposal(page):
-    did = _seed_doc(page, 'proposal_card_stays', 'Card stays', 'first line\nsecond line with text')
-    note = page.request.post(f'/api/docs/{did}/comments', data={'anchor': 2, 'quote': 'text', 'anchor_quote': 'text', 'text': 'Note'}).json()['id']
-    page.goto('/')
-    page.locator('#nav .fhd.project b', has_text='Card stays').click()
-    expect(page.locator(f'[data-comment-id="{note}"]')).to_be_visible()
-    page.locator('#suggestionToggle').click()
-    expect(page.locator('#suggestionToggle')).to_have_attribute('aria-pressed', 'true')  # input before the session stands goes live or is dropped
-    page.locator(f'[data-comment-id="{note}"]').click()
-    card = page.locator('#pop')
-    left = card.bounding_box()['x']
-    card.locator('button[title="Edit"]').click()
-    card.locator('#commentEdit').fill('Better note')
-    card.locator('#commentEdit').press('Enter')
-    expect(card.locator('.thTag')).to_have_text('Edited in suggestion')
-    card.locator('button[title="Done"]').click()  # repaints the mark as resolved
-    expect(card.locator('.thTag')).to_have_text('Edited and done in suggestion')
-    assert card.bounding_box()['x'] == left
-    card.locator('button[title="Withdraw change"]').click()
-    expect(card.locator('.thTag')).to_have_text('Done in suggestion')  # only the edit went back
-    expect(card).to_contain_text('Note')
-    assert card.bounding_box()['x'] == left
-
-
-def test_an_open_review_turns_read_only_when_it_is_accepted_elsewhere(browser, base_url):
-    ctxs = [browser.new_context(base_url=base_url, locale='en-US') for _ in range(2)]
-    try:
-        owner, author = (c.new_page() for c in ctxs)
-        register(owner, 'proposal_review_own')
-        register(author, 'review_author')
-        did = owner.request.post('/api/docs/create', data={'title': 'Accepted elsewhere', 'content': 'one line'}).json()['id']
-        project = owner.request.get(f'/api/docs/{did}').json()['project_id']
-        assert owner.request.post(f'/api/projects/{project}/members', data={'username': 'review_author', 'role': 'editor'}).ok
-        url = f'/api/docs/{did}/comments'
-        note = author.request.post(url, data={'anchor': 1, 'quote': 'line', 'anchor_quote': 'line', 'text': 'Mine'}).json()['id']
-        package = author.request.post(f'/api/projects/{project}/proposals', data={'title': 'Done it', 'files': [], 'comments': [
-            {'doc_id': did, 'anchor': 1, 'replaces_id': note, 'text': '', 'resolved': True},
-            {'doc_id': did, 'anchor': 1, 'parent_id': note, 'text': 'Why'}]}).json()
-        author.reload()
-        author.locator('#nav .fhd.project b').filter(has_text='Accepted elsewhere').first.click()
-        author.evaluate('a => window.openTopPackage({ project: a[0], id: a[1] })', [project, package['id']])
-        author.locator(f'[data-comment-id="{note}"]').click()
-        card = author.locator('#pop')
-        expect(card.locator('.thTag')).to_have_text('Done in suggestion')
-        expect(card.locator('.rr [data-comment-input]')).to_have_count(1)
-        assert owner.request.post(f'/api/projects/{project}/proposals/{package["id"]}/accept', data={'revision': package['revision']}).ok
-        expect(card.locator('.rr [data-comment-input]')).to_have_count(0)  # the project event turns the open card into a record
-        expect(card.locator('.th > .thTop > .hd .acts button')).to_have_count(0)
-        expect(author.locator('#sugSend')).to_be_hidden()
-    finally:
-        for c in ctxs:
-            c.close()

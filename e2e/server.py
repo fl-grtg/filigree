@@ -1,19 +1,33 @@
-"""The app server of one e2e worker: python e2e/server.py PORT_FILE [stress]. Started by the base_url fixture.
+"""The app servers of the e2e workers: python e2e/server.py [--stress] DATA_DIR... Started by conftest.py.
+
+The app is imported once, a second of CPU time. Then every server is a fork with its own DATA_DIR, which gets the files port and server.log.
 
 Catalogue requests get recorded answers: no test may reach the real ones."""
 import asyncio
 import json
+import os
 import random
 import re
+import signal
 import socket
 import sqlite3
 import sys
+import threading
 from pathlib import Path
 
 import httpx
 import uvicorn
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+
+
+def _failed(*error):
+    sys.__excepthook__(*error)
+    (Path(sys.argv[-1]).parent / "failed").touch()  # the tests stop waiting for a server
+
+
+sys.excepthook = _failed
 
 _sqlite_connect = sqlite3.connect
 
@@ -26,9 +40,10 @@ def _connect_without_fsync(*args, **kwargs):
 
 sqlite3.connect = _connect_without_fsync  # type: ignore[assignment]
 
-from backend import auth, convert, convert_export, convert_tex, main, pandoc  # noqa: E402
+from backend import auth, convert, convert_export, convert_tex, db, main, pandoc, sync  # noqa: E402
 from backend.services import cite_lookup, source_fetch  # noqa: E402
 
+sync.WRITE_BEHIND_FLUSH_SECONDS = 0.2  # instead of 2: live text is saved on this beat, and tests wait for what the server has
 auth.CURRENT_ROUNDS = 10_000  # 600k PBKDF2 rounds cost ~0.3s per register/login; the browser suite tests no hashing
 # CI's browser jobs have no Pandoc. The real conversion has its own tests (tests/test_convert*.py).
 pandoc.command = lambda: ["pandoc"]
@@ -82,7 +97,7 @@ async def get_pdf(url: str, dest: Path, limit: int) -> str:
 cite_lookup._fetch = fetch
 source_fetch._get = get_pdf
 
-STRESS = "stress" in sys.argv[2:]
+STRESS = "--stress" in sys.argv
 _vendor: dict[str, list[dict]] = {}
 
 
@@ -123,7 +138,7 @@ async def _send_vendor(scope, receive, send):
         await send(message)
 
 
-async def serve() -> None:
+async def serve(data: Path) -> None:
     # Playwright reuses idle connections: after the default 5 s the server could hang up just as the next request arrives.
     server = uvicorn.Server(uvicorn.Config(app, timeout_keep_alive=3600))
     # The system picks a free port and it is ours from then on: a port looked up beforehand can go to another worker's server.
@@ -132,11 +147,34 @@ async def serve() -> None:
         while not server.started and not running.done():
             await asyncio.sleep(0.02)
         if server.started:
-            port_file = Path(sys.argv[1])
+            port_file = data / "port"
             port_file.with_suffix(".tmp").write_text(str(sock.getsockname()[1]))
             port_file.with_suffix(".tmp").replace(port_file)  # never seen half written
         await running
 
 
+def start(data: Path) -> None:
+    if os.fork():
+        return
+    log = os.open(data / "server.log", os.O_WRONLY | os.O_CREAT | os.O_APPEND)
+    os.dup2(log, 1)
+    os.dup2(log, 2)
+    os.environ["DATA_DIR"] = str(data)  # every path of the app follows it
+    db.init_db()
+    asyncio.run(serve(data))
+    os._exit(0)
+
+
+def _end_with_pytest() -> None:
+    os.read(0, 1)
+    os.killpg(0, signal.SIGKILL)
+
+
 if __name__ == "__main__":
-    asyncio.run(serve())
+    for folder in sys.argv[1:]:
+        if folder != "--stress":
+            start(Path(folder))
+    # pytest holds the other end of stdin: when it is gone, however it ended, the servers go too.
+    threading.Thread(target=_end_with_pytest, daemon=True).start()
+    os.wait()
+    raise RuntimeError("a server ended, see its server.log")

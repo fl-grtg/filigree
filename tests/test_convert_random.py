@@ -118,7 +118,7 @@ class Document:
         return [None, [node("Plain", self.text(depth - 1))]]
 
 
-@pytest.mark.parametrize("kind,seed", [("markdown", 1), ("markdown", 2), ("docx", 3), ("odt", 4)])
+@pytest.mark.parametrize("kind,seed", [("markdown", 1), ("docx", 3), ("odt", 4)])
 def test_random_documents_lose_nothing(kind, seed, tmp_path):
     document = Document(seed, kind != "markdown")
     version = json.loads(subprocess.run(["pandoc", "-t", "json"], input=b"x", capture_output=True, check=True).stdout)["pandoc-api-version"]

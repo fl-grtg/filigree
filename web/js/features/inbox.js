@@ -1,8 +1,11 @@
 // --- Inbox (bell, top right): mentions, proposals, change notices; click goes to the place ---
 let inboxItems = [], inboxUnread = 0, inboxAt = '' // inboxAt: the entry opened last
+let inboxAsked = 0, inboxGot = 0
 async function loadInbox() {
   loadWatch().catch(() => {})
-  const d = await api('GET', '/api/notifications')
+  const n = ++inboxAsked, d = await api('GET', '/api/notifications')
+  if (n < inboxGot) return // overtaken by a later request: an older answer must not hide a new entry
+  inboxGot = n
   inboxItems = d.items; inboxUnread = d.unread
   paintInboxBadge()
   if (welcomeOn()) paintWelcome()

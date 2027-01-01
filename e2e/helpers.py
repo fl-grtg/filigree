@@ -3,16 +3,6 @@ import time
 
 from playwright.sync_api import Locator, Page, expect
 
-# The start of page n is on screen. The paper may begin a little above the pane:
-# a follow that aims at the first heading leaves the page margin partly cut off.
-PAGE_IN_VIEW = """(n) => {
-  const pv = document.getElementById('preview')
-  const s = pv.querySelector('.pvPage[data-page="' + n + '"]')
-  if (!s) return false
-  const pr = pv.getBoundingClientRect(), sr = s.getBoundingClientRect()
-  return sr.top >= pr.top - 40 && sr.top < pr.bottom
-}"""
-
 
 def _goto_home(page: Page) -> None:
     page.goto("/")  # waits until the app is ready, see conftest.py
@@ -36,17 +26,9 @@ def register_api(page: Page, name: str, pw: str = "pass1234pass") -> None:
     assert response.ok, response.text()
 
 
-def register(page: Page, name: str, pw: str = "pass1234pass", *, via_ui: bool = False) -> None:
-    if via_ui:
-        _check_name(name)
-        _goto_home(page)
-        page.click("#mode")  # switch "Sign in" -> "Sign up"
-        page.fill("#u", name)
-        page.fill("#p", pw)
-        page.click("#go")
-    else:
-        register_api(page, name, pw)
-        _goto_home(page)
+def register(page: Page, name: str, pw: str = "pass1234pass") -> None:
+    register_api(page, name, pw)
+    _goto_home(page)
     _wait_app(page)
 
 
@@ -63,12 +45,6 @@ def _wait_app(page: Page) -> None:
     expect(page.locator("#app")).to_be_visible()
     # the first sidebar paint pushes the lower sections down: a hover before it misses its row
     page.wait_for_function("document.querySelector('#own').childElementCount > 0")
-
-
-def close_window(popup: Page, script: str) -> None:
-    """Run something in a second window that closes it: from a timer, because a window that is gone cannot answer the call."""
-    with popup.expect_event("close"):
-        popup.evaluate("() => { setTimeout(() => { %s }) }" % script)
 
 
 def hover_click(host: Locator, target: Locator) -> None:
@@ -247,18 +223,6 @@ def put_source(page: Page, text: str) -> None:
 
 
 type_source = put_source
-
-
-def open_private_copy(page: Page, name: str) -> None:
-    source = page.locator('#cm .cm-content').inner_text()
-    response = page.request.post('/api/templates', data={'name': name, 'content': source})
-    assert response.ok, response.text()
-    modules_panel(page)
-    row = page.locator('#tpls .doc').filter(has_text=name)
-    expect(row).to_have_count(1)
-    expect(row).to_be_visible()
-    row.locator('.t').click()
-    expect(page.locator('#title')).to_have_text(name)
 
 
 def put_file(request, project: str, path: str, data, version: str = ""):

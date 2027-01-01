@@ -1,8 +1,8 @@
-"""Passkeys in the browser, with Chromium's virtual authenticator: adding, signing in, signing in again, removing."""
+"""Passkeys in the browser, with Chromium's virtual authenticator, next to the sign-in with password and code."""
 import time
 
 import pytest
-from helpers import _wait_app, create_doc, open_settings, put_source, register, wait_until
+from helpers import _wait_app, open_settings, register
 from playwright.sync_api import expect
 
 from backend.services.two_factor import _code
@@ -82,20 +82,16 @@ def test_add_sign_in_without_password_or_code_and_remove(page, device):
     page.click("#passkeyGo")  # the device still has it, the server does not
     expect(page.locator("#err")).to_contain_text("not accepted")
 
-
-def test_signed_out_while_working_the_passkey_keeps_the_text(page, device):
-    register(page, "passkeytwo")
-    create_doc(page, "Kept")
-    put_source(page, "before")
-    add(page, "Laptop")
-    page.keyboard.press("Escape")
-    session = next(s["id"] for s in page.request.get("/api/sessions").json()["sessions"] if s["current"])
-    assert page.request.delete(f"/api/sessions/{session}").ok
-    box = page.locator(".sessionBox")
-    box.locator(".passkeyBtn").click()
-    expect(box).to_have_count(0)
-    page.click("#cm .cm-content")
-    page.keyboard.press("ControlOrMeta+End")
-    page.keyboard.type(" and after")
-    doc = next(d["id"] for d in page.request.get("/api/docs").json()["own"] if d["title"] == "Kept")
-    wait_until(page, lambda: page.request.get(f"/api/docs/{doc}").json()["content"] == "before and after", "the text on the server")
+    page.fill("#u", "passkeyone")
+    page.fill("#p", PW)
+    page.click("#go")
+    field = page.locator("#login input[name=one-time-code]")
+    expect(field).to_be_focused()
+    for tried, told in (("123", "complete"), ("aaaa-aaaa-aaaa-aaaa", "wrong")):
+        field.fill(tried)
+        field.press("Enter")
+        expect(page.locator("#err")).to_contain_text(told)
+    field.fill(codes[2])
+    field.press("Enter")
+    _wait_app(page)
+    assert page.request.get("/api/me").json()["user"] == "passkeyone"

@@ -161,6 +161,8 @@ async function loadMembers() {
   members = next.members || []
   mentionAgents = next.agents || []
   document.querySelectorAll('.mentionIco').forEach(paintMentionIcon) // painted before the list was there, or the icon was changed since
+  const inp = document.activeElement
+  if (inp?.matches?.('[data-comment-input]') && !document.querySelector('.mbox')) inp.dispatchEvent(new Event('input', { bubbles: true })) // an @ typed before the list was there
   if (popAnchor != null && !$('pop').contains(document.activeElement)
       && ![...$('pop').querySelectorAll('input,[data-comment-input]')].some(i => i.value.trim())) renderPop() // refresh @-colors, keep drafts untouched
 }
