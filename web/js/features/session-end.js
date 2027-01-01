@@ -19,6 +19,14 @@ async function sessionUser() { // name, '' = signed out, null = the server did n
     return r.status === 401 ? '' : r.ok ? (await r.json()).user : null
   } catch (e) { return null }
 }
+function passwordField(label) { // with the eye to show it
+  const field = el('div', 'pwField'), input = el('input'), eye = sessionEye.cloneNode(true)
+  input.type = 'password'; input.required = true; input.autocomplete = 'current-password'; input.placeholder = label; input.setAttribute('aria-label', label)
+  eye.removeAttribute('id'); eye.removeAttribute('aria-controls'); eye.title = t('shell.showPw'); eye.setAttribute('aria-label', eye.title)
+  bindPwToggle(eye, input)
+  field.append(input, eye)
+  return { field, input }
+}
 function openSessionBox(config) {
   const box = sessionBox = el('dialog', 'sessionBox'), form = el('form'), title = el('b', null, t('login.endedTitle')), info = el('p', 'vp')
   title.id = 'sessionTitle'; box.setAttribute('aria-labelledby', title.id)
@@ -35,19 +43,20 @@ function openSessionBox(config) {
     if (password) { const sep = el('div', 'oidcSep'); sep.append(el('span', null, t('login.or'))); form.append(sep) }
   }
   if (password) {
-    const name = el('input', 'sr-only'), pw = el('input'), field = el('div', 'pwField'), eye = sessionEye.cloneNode(true), go = el('button', 'save primary', t('login.signIn'))
+    const name = el('input', 'sr-only'), { field, input: pw } = passwordField(t('shell.pwPh')), go = el('button', 'save primary', t('login.signIn'))
     name.value = user; name.autocomplete = 'username'; name.readOnly = true; name.tabIndex = -1; name.setAttribute('aria-hidden', 'true') // unseen: tells password managers which account
-    pw.type = 'password'; pw.required = true; pw.autocomplete = 'current-password'; pw.placeholder = t('shell.pwPh'); pw.setAttribute('aria-label', pw.placeholder)
     go.type = 'submit'
-    eye.removeAttribute('id'); eye.removeAttribute('aria-controls'); eye.title = t('shell.showPw'); eye.setAttribute('aria-label', eye.title)
-    bindPwToggle(eye, pw)
-    field.append(pw, eye)
     form.append(name, field, go, err)
+    let code = null // for two-factor sign-in, once the password was right
     form.onsubmit = async e => {
       e.preventDefault()
       go.disabled = true; err.textContent = ''
-      try { await api('POST', '/api/login', { username: user, password: pw.value }); sessionBack() }
-      catch (x) { err.textContent = x.message; pw.select() }
+      try { await api('POST', '/api/login', { username: user, password: pw.value, code: code ? readCode(code) : undefined }); sessionBack() }
+      catch (x) {
+        if (x.detail?.code !== 'two_factor') err.textContent = codeError(x)
+        else if (!code) field.after(code = codeField())
+        ;(code || pw).select()
+      }
       finally { go.disabled = false }
     }
   }

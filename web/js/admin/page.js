@@ -153,6 +153,8 @@ const LINKS = {
     run: async () => { await act(name, 'admin', { on: true }); await finish(t('admin.makeOk', { name })) } }),
   drop: name => ask({ title: t('admin.dropQ', { name }), body: [para(t(name === data.me ? 'admin.dropSelf' : 'admin.dropQT'))], ok: t('admin.drop'),
     run: async () => { await act(name, 'admin', { on: false }); if (name === data.me) location.reload(); else await finish(t('admin.dropOk', { name })) } }),
+  tf: name => ask({ title: t('admin.tfQ', { name }), body: [para(t('admin.tfQT'))], ok: t('admin.tfReset'), bad: true,
+    run: async () => { await act(name, 'reset-two-factor'); await finish(t('admin.logTwoFactor', { actor: data.me, target: name })) } }),
   del: async name => {
     const plan = await api('GET', `/api/admin/users/${encodeURIComponent(name)}/delete`)
     const typed = h('input', { type: 'text', autocomplete: 'off', spellcheck: false })
@@ -178,6 +180,7 @@ function info(u) {
     access.push(action(u, 'out', 'out', t('admin.out')))
     account.push(action(u, 'block', 'block', t('admin.block')))
   }
+  if (!me && u.two_factor) access.push(action(u, 'tf', 'shieldOff', t('admin.tfReset')))
   if (u.blocked) access.push(action(u, 'unblock', 'open', t('admin.unblock')))
   if (u.admin) access.push(action(u, 'drop', 'shieldOff', t('admin.drop')))
   else if (!u.blocked) access.push(action(u, 'make', 'shield', t('admin.make')))
@@ -265,7 +268,7 @@ function inviteList() {
 }
 const LOG = {
   admin_on: 'admin.logAdminOn', admin_off: 'admin.logAdminOff', block: 'admin.logBlock', unblock: 'admin.logUnblock', sign_out: 'admin.logOut', reset_link: 'admin.logReset', reset_used: 'admin.logResetUsed',
-  create: 'admin.logCreate', invite: 'admin.logInvite', joined: 'admin.logJoined', invite_off: 'admin.logInviteOff', delete: 'admin.logDelete', handover: 'admin.logHandover', rename: 'admin.logRename', storage_limit: 'admin.logLimit',
+  create: 'admin.logCreate', invite: 'admin.logInvite', joined: 'admin.logJoined', invite_off: 'admin.logInviteOff', delete: 'admin.logDelete', handover: 'admin.logHandover', rename: 'admin.logRename', storage_limit: 'admin.logLimit', two_factor_off: 'admin.logTwoFactor',
 }
 function logList() {
   if (!data.log.length) return none('log', t('admin.noLog'))

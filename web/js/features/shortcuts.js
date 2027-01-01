@@ -848,7 +848,7 @@ document.addEventListener('keydown', e => {
   if (e.target.closest?.('dialog.navigator,#projPop')) return
   if (e.defaultPrevented || e.isComposing) return
   if (scAltGr(e)) return // AltGr types characters, never fire a shortcut
-  if ($('keySecret')) return // the one-time key dialog owns the modal layer, including Escape
+  if ($('keySecret') || document.querySelector('.sessionBox')) return // the one-time key dialog and the sign-in dialogs own the modal layer, including Escape
   const help = $('helpOverlay')
   if (help && help.style.display !== 'none') { // help is modal: only a bare Escape leaves it
     if (scPlain(e) && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeHelp() }

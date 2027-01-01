@@ -1,0 +1,14 @@
+{
+ "title": "Verificación en dos pasos",
+ "turnOn": "Activar",
+ "turnOff": "Desactivar",
+ "newCodes": "Nuevos códigos de respaldo",
+ "next": "Continuar",
+ "code": "Código de 6 cifras",
+ "anyCode": "Código de autenticación o de respaldo",
+ "incomplete": "Introduce el código completo.",
+ "wrong": "El código es incorrecto o ya se usó.",
+ "wait": "Demasiados códigos incorrectos. Espera una hora o usa un código de respaldo.",
+ "download": "Descargar",
+ "saved": "Los he guardado"
+}

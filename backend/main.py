@@ -46,6 +46,7 @@ from backend.routers import (
     talks,
     templates,
     transfer,
+    two_factor,
     ws,
     zotero,
 )
@@ -256,6 +257,7 @@ async def sqlite_busy_handler(req: Request, exc: sqlite3.OperationalError) -> JS
 # (in `system`) must come after every /api route and the static frontend last.
 app.include_router(ws.router)
 app.include_router(auth.router)
+app.include_router(two_factor.router)
 app.include_router(admin.router)
 app.include_router(oidc.router)
 app.include_router(docs.router)

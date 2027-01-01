@@ -929,12 +929,21 @@ def _migrate_v63(con: sqlite3.Connection) -> None:
         con.execute("ALTER TABLE users ADD COLUMN storage_limit INTEGER")
 
 
+def _migrate_v64(con: sqlite3.Connection) -> None:
+    # Two-factor sign-in. secret: encrypted (project_git.seal). enabled_at '': setup not confirmed with a code yet.
+    # last_step: time step of the last code used, it and older ones no longer work. backup_codes: unused ones, hashed.
+    con.execute("CREATE TABLE IF NOT EXISTS two_factor (username TEXT PRIMARY KEY REFERENCES users(name) ON DELETE CASCADE, "
+                "secret TEXT NOT NULL, enabled_at TEXT NOT NULL DEFAULT '', last_step INTEGER NOT NULL DEFAULT 0)")
+    con.execute("CREATE TABLE IF NOT EXISTS backup_codes (username TEXT NOT NULL REFERENCES users(name) ON DELETE CASCADE, "
+                "code_hash TEXT NOT NULL, PRIMARY KEY (username, code_hash))")
+
+
 _MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _migrate_v1, _migrate_v2, _migrate_v3, _migrate_v4,
     _migrate_v5, _migrate_v6, _migrate_v7, _migrate_v8, _migrate_v9, _migrate_v10,
     _migrate_v11, _migrate_v12, _migrate_v13, _migrate_v14, _migrate_v15, _migrate_v16, _migrate_v17, _migrate_v18, _migrate_v19, _migrate_v20, _migrate_v21, _migrate_v22, _migrate_v23, _migrate_v24, _migrate_v25, _migrate_v26, _migrate_v27, _migrate_v28, _migrate_v29, _migrate_v30, _migrate_v31, _migrate_v32, _migrate_v33, _migrate_v34, _migrate_v35, _migrate_v36,
     _migrate_v37, _migrate_v38, _migrate_v39, _migrate_v40, _migrate_v41, _migrate_v42, _migrate_v43, _migrate_v44, _migrate_v45, _migrate_v46,
-    _migrate_v47, _migrate_v48, _migrate_v49, _migrate_v50, _migrate_v51, _migrate_v52, _migrate_v53, _migrate_v54, _migrate_v55, _migrate_v56, _migrate_v57, _migrate_v58, _migrate_v59, _migrate_v60, _migrate_v61, _migrate_v62, _migrate_v63,
+    _migrate_v47, _migrate_v48, _migrate_v49, _migrate_v50, _migrate_v51, _migrate_v52, _migrate_v53, _migrate_v54, _migrate_v55, _migrate_v56, _migrate_v57, _migrate_v58, _migrate_v59, _migrate_v60, _migrate_v61, _migrate_v62, _migrate_v63, _migrate_v64,
 )
 
 

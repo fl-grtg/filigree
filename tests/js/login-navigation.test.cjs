@@ -263,7 +263,7 @@ test('login and session restore remove #login and enable/clear static non-login 
   const loginFn = source.slice(source.indexOf('async function login('), source.indexOf("$('login').onsubmit"))
   const ctx = vm.createContext({
     api: async (_m, path) => (path === '/api/me' ? { hasAvatar: false } : { user: 'alice' }),
-    loadSpell() {}, paintMe() {}, t: k => k, regMode: false, joinToken: () => '',
+    loadSpell() {}, paintMe() {}, t: k => k, regMode: false, loginCode: null, joinToken: () => '',
     $: id => loginNodes[id] || { style: {}, classList: { add() {} } }, cm: { measure() {} },
     sidebar: async () => {}, watchSidebar() {}, loadInbox: async () => {}, loadServerFonts: async () => {}, loadTpl: async () => {},
     checkJoin: async () => false, window: {}, openN: 0, docId: '', tplName: '', lastOwn: [], lastShared: [], openDoc() {}, welcomeStartsOn: () => false,

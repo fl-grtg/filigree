@@ -8,7 +8,7 @@ The editor shows the Typst source on one side and the compiled PDF on the other.
 
 Errors and warnings of the Typst compiler appear next to the document title and on their lines. A warning, for example for a font that is not installed, does not stop the PDF. Select the counter to see all of them. Hover over a marked line to read the message and, for common mistakes, apply a fix.
 
-If you are signed out while you work, for example because the session was ended on another device, the editor asks for your password on top of the page. Your text stays where it is and is saved after you sign in.
+If you are signed out while you work, for example because the session was ended on another device, the editor asks for your password (and your code, with [two-factor sign-in](#two-factor-sign-in)) on top of the page. Your text stays where it is and is saved after you sign in.
 
 ### Typst navigation
 
@@ -261,6 +261,18 @@ Pictures and PDF/A can only be checked once the document has no errors. Vector p
 Under **Settings > Appearance > Language**, choose Deutsch, English, Español, Français, Italiano, Nederlands or Polski. The editor starts in your browser language if supported, otherwise in English. Changes take effect immediately and are remembered in this browser. The spell-check language is a separate account setting that uses your browser's dictionaries. For grammar and commas, install the browser extension [LanguageTool](https://languagetool.org/). It works in the editor; by default it sends the text to the servers of LanguageTool. With the spell check set to **Off** the extension stays off too.
 
 In the settings you can change your password (if you forgot it, your administrator can send you a link to choose a new one), upload an avatar, manage API keys for agents (see [Agents and MCP](agents-and-mcp.md)) and adjust editor preferences such as the spell-check language. A new password signs out your other devices. If you have API keys, the editor asks whether to revoke them too.
+
+### Two-factor sign-in
+
+With two-factor sign-in, your password alone is not enough to sign in: the editor also asks for a 6-digit code from an authenticator app on your phone. Any app for time-based codes (TOTP) works.
+
+1. Open **Settings > Account > Two-factor sign-in**, choose **Turn on** and confirm your password.
+2. Scan the QR code with the app, or type in the key, and enter the code the app shows. Only then is it on. Your other devices are signed out.
+3. Copy or download the ten backup codes and keep them somewhere other than your phone. They are shown only once.
+
+Every code works once. If you just used one, wait for the next. Without your phone, enter a backup code instead. After ten wrong app codes the account accepts only backup codes for up to an hour. Creating new backup codes, which replace the old ones, and turning two-factor sign-in off both ask for your password and a code.
+
+If you lose the phone and the backup codes, ask your administrator to turn it off for you. A new password does not turn it off. API keys and agents keep working without a code. If you sign in through a provider (single sign-on), the provider is responsible for the second step.
 
 Administrators see your name, storage, number of projects and when you were last active, but not the titles or contents of your projects.
 

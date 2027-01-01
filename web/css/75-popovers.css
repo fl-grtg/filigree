@@ -713,7 +713,8 @@ body.settings-open :is(#menu, #submenu) { z-index: 303; } /* menus opened from t
 #setPop .setView.active[data-category="account"] { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; }
 #setPop .setView.active[data-category="account"]:where(:has(.accountField + .accountField)) { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
 #setPop .setView[data-category="account"] :is(.grp, .sec, .accountForm) { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
-#setPop .setView[data-category="account"] :is(h4, .avatarRow) { grid-column: 1 / -1; }
+#setPop .setView[data-category="account"] :is(h4, .avatarRow, .tfRow) { grid-column: 1 / -1; }
+#setPop .setView[data-category="account"] .tfRow { display: flex; flex-wrap: wrap; gap: 10px; }
 #setPop .accountForm { align-items: end; }
 #setPop .accountField { display: flex; min-width: 0; flex-direction: column; gap: 5px; color: var(--sub); font-size: 12px; }
 #setPop .accountField input { box-sizing: border-box; width: 100%; min-width: 0; }
