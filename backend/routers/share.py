@@ -89,20 +89,18 @@ def make_invite(doc_id: str, b: InviteNew, req: Request, user: str = Depends(dep
     # hint is an independent random id for listing/deleting invites: it must
     # NOT derive from the token (tok[:8] would leak 48 bits and help guessing).
     hint = secrets.token_hex(4)
-    con = db.connect()
-    try:
-        cut = (datetime.now(UTC) - timedelta(seconds=INVITE_SECONDS)).isoformat()
+    cut = (datetime.now(UTC) - timedelta(seconds=INVITE_SECONDS)).isoformat()
+    with db.tx() as con:
+        if deps._tx_role(con, user, doc_id) != "owner":  # the document may have moved to another owner since
+            raise HTTPException(403, "Only owner can invite")
         if con.execute("SELECT COUNT(*) AS n FROM invites WHERE doc_id=? AND created_at>?",
                        (doc_id, cut)).fetchone()["n"] >= 20:
             raise HTTPException(400, "Too many invites")
         con.execute("INSERT INTO invites (token, doc_id, role, hint, created_at) VALUES (?,?,?,?,?)",
                     (auth.sha(tok), doc_id, b.role, hint, db.now_iso()))
-        con.commit()
-        # Link invites are intentionally multi-use: redeeming does NOT delete
-        # the invite (see redeem); owners revoke via DELETE invites.
-        return {"token": tok, "hint": hint}
-    finally:
-        con.close()
+    # Link invites are intentionally multi-use: redeeming does NOT delete
+    # the invite (see redeem); owners revoke via DELETE invites.
+    return {"token": tok, "hint": hint}
 
 
 @router.get("/api/docs/{doc_id}/invites")
