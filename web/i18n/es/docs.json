@@ -28,6 +28,7 @@
   "infoWords": "Palabras",
   "isCollapsed": ", contraído",
   "isExpanded": ", expandido",
+  "linkGone": "Este enlace lleva a algo que se eliminó o que no se ha compartido contigo",
   "live": "En directo",
   "maxBinary": "Máx. 10 MB",
   "maxKb": "Máx. 1 MB, archivos .bib en proyectos hasta 2 MB",

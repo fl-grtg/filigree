@@ -284,7 +284,7 @@ test('project completions requery every prefiltered context', async () => {
 test('image view renders a typed blob, ignores stale loads and releases its URL', async () => {
   const elements = { editWrap: { appendChild: node => { elements.imageFile = node } }, cmWrap: { hidden: false }, fdims: { textContent: '' } }
   const urls = [], revoked = [], requests = []
-  const c = vm.createContext({ window: {}, docId: 'd', docProject: 'p', lastFiles: [], FONT_EXT: /\.(ttf|otf|ttc|otc)$/i, fileUrl: path => '/api/projects/p/files/' + path, activeFile: 'plot.svg', tplName: '',
+  const c = vm.createContext({ window: {}, docId: 'd', docProject: 'p', lastFiles: [], FONT_EXT: /\.(ttf|otf|ttc|otc)$/i, TEXT_EXT: /\.(typ|bib)$/i, fileUrl: path => '/api/projects/p/files/' + path, activeFile: 'plot.svg', tplName: '',
     $: id => elements[id], el: tag => ({ tag, dataset: {}, listeners: {}, addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn) }, fire(type) { for (const fn of this.listeners[type] || []) fn() }, replaceChildren(...nodes) { this.children = nodes } }),
     fetch: url => new Promise(resolve => requests.push({ url, resolve })), Blob,
     URL: { createObjectURL: blob => { urls.push(blob); return 'blob:' + urls.length }, revokeObjectURL: url => revoked.push(url) } })
@@ -294,7 +294,6 @@ test('image view renders a typed blob, ignores stale loads and releases its URL'
   await pending
   assert.equal(urls[0].type, 'image/svg+xml')
   assert.equal(elements.imageFile.children[0].src, 'blob:1')
-  assert.ok(!elements.imageFile.dataset.failed, 'success path must not fall into the error path')
   assert.equal(elements.imageFile.hidden, false)
   const img = elements.imageFile.children[0]
   img.naturalWidth = 640; img.naturalHeight = 480

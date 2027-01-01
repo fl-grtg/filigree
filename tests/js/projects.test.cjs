@@ -665,18 +665,22 @@ test('welcome recent lists projects only and pins whole projects above newer one
   ])
 })
 
-test('the entry points for new users show until they own a project other than the untouched Tutorial', () => {
+test('the entry points for new users show until there was a project other than the untouched Tutorial', () => {
   const tutorial = { owner: 'me', title: 'Tutorial', documents: [{ title: 'Tutorial' }], files: [] }
   const on = (projects, { sideLoaded = true, hidden = null } = {}) => {
-    const c = vm.createContext({ projects, sideLoaded, user: 'me', localStorage: { getItem: key => key === 'typst_starts_hidden:me' ? hidden : null } })
+    const stored = { 'typst_starts_hidden:me': hidden }
+    const c = vm.createContext({ projects, sideLoaded, user: 'me', localStorage: { getItem: key => stored[key] ?? null, setItem: (key, value) => { stored[key] = value } } })
     vm.runInContext(readFileSync('web/js/features/welcome.js', 'utf8'), c)
-    return c.welcomeStartsOn()
+    const shown = c.welcomeStartsOn()
+    c.projects = [] // everything deleted later
+    assert.equal(c.welcomeStartsOn(), shown)
+    return shown
   }
   assert.equal(on([tutorial]), true)
   assert.equal(on([]), true) // Tutorial deleted
   assert.equal(on([], { sideLoaded: false }), false) // list not loaded yet: no flash for everyone else
   assert.equal(on([tutorial], { hidden: '1' }), false)
-  assert.equal(on([tutorial, { ...tutorial, owner: 'other', title: 'Team' }]), true) // shared with them, not their own
+  assert.equal(on([tutorial, { ...tutorial, owner: 'other', title: 'Team' }]), false) // works in a project of someone else
   assert.equal(on([tutorial, { ...tutorial, title: 'Thesis' }]), false)
   assert.equal(on([{ ...tutorial, documents: [{ title: 'Tutorial' }, { title: 'Notes' }] }]), false) // works inside the Tutorial project
   assert.equal(on([{ ...tutorial, files: [{ path: 'refs.bib' }] }]), false)

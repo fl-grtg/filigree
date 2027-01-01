@@ -45,6 +45,13 @@ local function tidy(s)
   return table.concat(out)
 end
 
+-- Pandoc writes a matrix without brackets as plain rows. So backend/latex and odt.lua give it brackets and our key.
+local key = C.input.key
+local function bare(s)
+  if not key or not s:find(key, 1, true) then return s end
+  return (s:gsub('upright%("' .. key .. 'm"%)%s*mat%(delim: "%("', 'mat(delim: #none'):gsub('upright%("' .. key .. 'm"%)%s*vec%(', 'vec(delim: #none, '))
+end
+
 local known = {}
 local function learn(texts)
   local new = {}
@@ -53,7 +60,7 @@ local function learn(texts)
   for k, text in ipairs(new) do lists[k] = {pandoc.Math('InlineMath', text)} end
   for k, s in ipairs(C.write_all(lists)) do
     local body = s:match('^%$(.*)%$$')
-    known[new[k]] = body and tidy(body) or false
+    known[new[k]] = body and bare(tidy(body)) or false
   end
 end
 

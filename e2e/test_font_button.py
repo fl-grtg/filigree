@@ -59,7 +59,8 @@ def test_font_button_shows_only_in_source_views(page):
     expect(page.locator('#fontBtn')).to_be_hidden()
 
     open_file('blob.bin')
-    expect(page.locator('#fontBtn')).to_be_visible()
+    expect(page.locator('#imageFile')).to_contain_text('The editor cannot show this file')  # no text, no size for it
+    expect(page.locator('#fontBtn')).to_be_hidden()
 
     open_file('picture.png')
     expect(page.locator('#fontBtn')).to_be_hidden()

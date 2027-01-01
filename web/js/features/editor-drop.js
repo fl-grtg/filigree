@@ -222,7 +222,8 @@ $('editWrap').addEventListener('drop', async e => {
     return
   }
   if (!editorUploadProject()) return
-  const files = [...e.dataTransfer.files], same = uploadHere(), draft = window.suggestionDraft, project = docProject
+  const dropped = [...e.dataTransfer.files], asks = window.changeSession || window.suggestionDraft ? [] : dropped.filter(f => importAsks(f.name))
+  const files = dropped.filter(f => !asks.includes(f)), same = uploadHere(), draft = window.suggestionDraft, project = docProject, folder = docFolder
   const image = !uploadOnly && files.length === 1 && editorDropOpen() && IMAGE_EXT.test(files[0].name)
   const insert = image && editorDropAnchor(spot || editorDropAt(e, true))
   let last = ''
@@ -234,6 +235,7 @@ $('editWrap').addEventListener('drop', async e => {
       if (name && insert) insert(mediaInsert(name))
     } catch (err) { toast(err.message) }
   }
-  if (last && same()) switchTab(last) // text drop: show file at once
+  if (last && same()) await switchTab(last) // text drop: show file at once
+  if (asks.length) await uploadProjectFiles(projects.find(p => p.id === project), asks, folder).catch(err => toast(err.message))
   queueRender()
 }, true)

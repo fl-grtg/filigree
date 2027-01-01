@@ -26,6 +26,7 @@ svg { display: block; flex: none; }
 .skip { position: absolute; left: -9999px; top: 8px; z-index: var(--z-modal); background: var(--ink); color: var(--on-ink); padding: 8px 14px; border-radius: var(--r-sm); font-weight: 600; text-decoration: none; }
 .skip:focus { left: 12px; }
 [hidden] { display: none !important; }
+.inf { font-size: 1.3em; line-height: 0; vertical-align: -.07em; } /* ∞ is tiny in most fonts */
 
 input[type=text], input:not([type]), input[type=password], select, #mInp, #mExtra input[type=text] {
   width: 100%; min-height: 32px; padding: 5px 10px;

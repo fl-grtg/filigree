@@ -207,7 +207,8 @@ const projectEntryFlights = new Map()
 function openProjectEntry(p, document, name) {
   const key = JSON.stringify([p.id, document, name])
   if (projectEntryFlights.has(key)) return projectEntryFlights.get(key)
-  const flight = openProjectEntryOnce(p, document, name).finally(() => projectEntryFlights.delete(key))
+  const open = () => openProjectEntryOnce(p, document, name)
+  const flight = (globalThis.oneLink ? oneLink(open) : open()).finally(() => projectEntryFlights.delete(key))
   projectEntryFlights.set(key, flight)
   return flight
 }
@@ -692,9 +693,12 @@ function copyFileToPersonal(project, path) { // a project text file (with what i
 async function uploadProjectFiles(p, files, folder = '') {
   if (!projectEditable(p)) return
   const at = n => (folder ? folder + '/' : '') + uploadName(n) // dropped on a folder: it lands there
+  const asks = files.filter(f => importAsks(f.name)), convert = asks.length ? await askImport(asks) : false // one answer for all of them
   try {
-    for (const file of files) {
-      if (/\.zip$/i.test(file.name)) {
+    for (const file of files) try {
+      if (asks.includes(file) && convert !== false) {
+        if (convert) await importInto(p, file, folder, files.length === 1)
+      } else if (/\.zip$/i.test(file.name)) {
         const documents = await zipDocuments(file, p.title)
         if (documents == null) continue
         const body = new FormData(); body.append('f', file); body.append('folder', folder); body.append('documents', JSON.stringify(documents))
@@ -705,6 +709,9 @@ async function uploadProjectFiles(p, files, folder = '') {
         if (choice === 0) await api('POST', `/api/projects/${p.id}/docs`, { title: file.name.replace(/\.typ$/i, ''), content: await file.text(), folder })
         else if (choice === 1) await putFile(fileUrl(at(file.name), p.id), file)
       } else await putFile(fileUrl(at(file.name), p.id), file)
+    } catch (e) { // the others still go up
+      if (files.length === 1) throw e
+      toast(t('files.uploadFail', { msg: `${file.name}: ${e.message}` }))
     }
   } finally {
     revealProject(p.id); saveShut(); await sidebar()
@@ -743,7 +750,11 @@ function projectCreateItems(p, folder, anchor) {
   items.push(
     { label: t('docs.pickUp'), title: t('docs.pickUpSub'), run: () => {
       folderPicker = document.createElement('input'); folderPicker.type = 'file'; folderPicker.multiple = true
-      folderPicker.onchange = e => uploadProjectFiles(p, [...e.target.files], folder).catch(e => toast(e.message))
+      const r = anchor?.getBoundingClientRect?.()
+      folderPicker.onchange = e => {
+        if (r?.width) window.__menuPopOrigin = { left: r.left, top: r.bottom + 4, at: Date.now() } // a question about the files opens at the + again
+        return uploadProjectFiles(p, [...e.target.files], folder).catch(e => toast(e.message))
+      }
       folderPicker.click()
     } },
     { label: t('projects.fromPersonal'), title: t('projects.fromPersonalHint'), keepOpen: true, run: run(async () => {
@@ -1380,7 +1391,7 @@ async function renamePersonalResource(name, host) {
   if (!source) return
   const result = await api('POST', '/api/templates/' + encodeURIComponent(name) + '/rename', { name: target.trim(), version: source.updated_at })
   if (editing && tplName === name) { tplName = result.name; tplVer = result.version; $('title').textContent = result.name }
-  await loadTpl(); await sidebar()
+  await loadTpl(); await sidebar(); globalThis.syncLink?.()
   } catch (e) { toast(e.message) }
 }
 async function duplicatePersonalResource(name) {

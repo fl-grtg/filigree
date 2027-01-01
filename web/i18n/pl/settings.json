@@ -22,6 +22,7 @@
   "deleteAccount": "Usuń konto",
   "editorFontSize": "Rozmiar czcionki edytora",
   "editorGroup": "Edytor",
+  "editorTheme": "Motyw kolorów",
   "endSession": "Wyloguj się",
   "expires": "Wygasa: {date}",
   "expiry": "Ważność",

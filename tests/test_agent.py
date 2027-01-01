@@ -451,5 +451,7 @@ def test_import_makes_a_project_from_a_local_file(solo, monkeypatch):
     assert asked == [("docx", b"PK word")] and done["project"] == "/Thesis" and done["issues"] == [{"code": "comment", "count": 2}]
     assert a("read", path=done["document"])["content"] == "= Thesis"
     assert c.put(url, content=b"PK word").status_code == 404
+    url = a("upload", path="/Report 2", convert="odt")["url"].replace("http://testserver", "")
+    assert c.put(url, content=b"PK odt").json()["project"] == "/Report 2" and asked[1] == ("odt", b"PK odt")
     assert a.fail("upload", path="/Report", convert="docx")["code"] == "bad_path"
     assert make_agent(c, role="reviewer", name="rev").fail("upload", path="/New", convert="docx")["code"] == "forbidden"

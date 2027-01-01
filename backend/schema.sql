@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS users (
     blocked_at TEXT NOT NULL DEFAULT '', -- set: no way in (session, login link, API key), content stays
     created_at TEXT NOT NULL DEFAULT '', -- '' = before accounts recorded it
     last_seen TEXT NOT NULL DEFAULT '', -- browser use, at most one write per 15 minutes
+    storage_limit INTEGER, -- bytes, set by an administrator. NULL = MAX_BYTES_PER_USER, 2^50 = unlimited
     git_email TEXT NOT NULL DEFAULT '', -- commit trailer address for projects with Git
     git_token TEXT NOT NULL DEFAULT '', -- encrypted default push token, see project_git.seal
     git_host TEXT NOT NULL DEFAULT '' -- the only server git_token is sent to (host or host:port)

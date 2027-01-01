@@ -100,10 +100,12 @@ function welcomeProjectTile({ p, at, pin }) {
   return b
 }
 function welcomeStartsKey() { return 'typst_starts_hidden:' + user }
-function welcomeStartsOn() { // nothing of their own yet: the seeded Tutorial alone does not count
+function welcomeStartsOn() { // only before the first project, own or shared: the seeded Tutorial alone does not count
   if (!sideLoaded) return false
   try { if (localStorage.getItem(welcomeStartsKey())) return false } catch (e) {}
-  return !projects.some(p => p.owner === user && !(p.title === 'Tutorial' && p.documents.length === 1 && p.documents[0].title === 'Tutorial' && !p.files.length))
+  if (projects.every(p => p.owner === user && p.title === 'Tutorial' && p.documents.length === 1 && p.documents[0].title === 'Tutorial' && !p.files.length)) return true
+  try { localStorage.setItem(welcomeStartsKey(), '1') } catch (e) {} // for good: deleting every project does not make anybody new again
+  return false
 }
 function welcomeStarts(tutorial) { // what a new user came for, each opens an existing flow
   const row = (icon, title, sub, run) => welcomeRow(welcomeIcon(wIco(icon), 16), title, sub, '', run)

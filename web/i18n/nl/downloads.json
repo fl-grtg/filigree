@@ -3,7 +3,7 @@
   "convTooComplex": "Het omzetten van dit document duurt te lang. Exporteer het in kleinere delen.",
   "expGo": "Exporteren",
   "expNone": "Standaard (snel)",
-  "expPages": "Pagina’s (bijv. 1-3,5)",
+  "expOnly":"Alleen deze pagina's worden geëxporteerd: {pages}","expPages": "Pagina’s (bijv. 1-3,5)",
   "expPagesPh": "alle pagina’s",
   "expPpi": "PNG-resolutie",
   "expServerFail": "Exporteren op de server mislukt: {msg}",

@@ -10,7 +10,7 @@ import logging
 import sqlite3
 import threading
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 from fastapi import HTTPException
@@ -137,7 +137,7 @@ def migration_allowance(user: str, con: sqlite3.Connection | None = None) -> int
     own = con is None
     con = db.connect() if con is None else con
     try:
-        row = con.execute("SELECT migration_bytes FROM users WHERE name=?", (user,)).fetchone()
+        row = con.execute("SELECT migration_bytes FROM users WHERE name=? AND storage_limit IS NULL", (user,)).fetchone()
         return int(row[0]) if row else 0
     finally:
         if own:
@@ -145,7 +145,13 @@ def migration_allowance(user: str, con: sqlite3.Connection | None = None) -> int
 
 
 def user_cap(user: str, con: sqlite3.Connection | None = None) -> int:
-    return quota_cap() + migration_allowance(user, con)
+    from backend import db
+
+    if con is None:
+        with closing(db.connect()) as con:
+            return user_cap(user, con)
+    row = con.execute("SELECT storage_limit FROM users WHERE name=?", (user,)).fetchone()
+    return row[0] if row and row[0] else quota_cap() + migration_allowance(user, con)
 
 
 def doc_owner(doc_id: str, fallback: str = "") -> str:
