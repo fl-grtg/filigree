@@ -46,7 +46,7 @@ const zoteroError = link => link?.last_error === 'local_changes' ? t('zotero.err
 function zoteroLinkTitle(link) { // source, last sync and the error of a linked file: sidebar badge and toolbar button
   const parts = [t('zotero.linkedBadge', { source: zoteroLinkLabel(link) })]
   if (link.last_synced_at) parts.push(t('zotero.lastSync', { when: ago(link.last_synced_at) }))
-  if (link.last_error) parts.push(zoteroError(link))
+  if (link.last_error && integrationsOn.zotero) parts.push(zoteroError(link))
   return parts.join(' · ')
 }
 window.zoteroLinkTitle = zoteroLinkTitle
@@ -452,6 +452,7 @@ async function unlinkZoteroFile(projectId, path) {
   try {
     await api('DELETE', `/api/projects/${projectId}/zotero/link?path=${encodeURIComponent(path)}`)
     await sidebarFresh()
+    if (projectId === docProject && path === activeFile) window.refreshBibAfterSync?.() // its sources may be changed now
     window.syncZoteroToolbarState?.()
     toast(t('zotero.unlinked'))
   } catch (e) {

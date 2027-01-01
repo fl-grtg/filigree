@@ -364,6 +364,8 @@ function paint() {
     h('main', { className: 'mgMain' }, h('div', { className: 'mgInner' }, FILTER[view] ? usersPage() : view === 'invites' ? invitesPage() : view === 'integrations' ? integrationsPage() : logPage())),
     u && info(u)))
   SCROLLS.forEach((s, i) => { const n = document.querySelector(s); if (n) n.scrollTop = scrolled[i] })
+  const nav = document.querySelector('.mgNav'), on = nav.querySelector('[aria-current]') // on a narrow phone the row scrolls
+  nav.scrollLeft = on.offsetLeft + on.offsetWidth / 2 - nav.clientWidth / 2
   if (user) document.querySelector(`[data-user="${CSS.escape(user)}"]`)?.focus({ preventScroll: true })
   else if (keep) $(keep)?.focus({ preventScroll: true })
 }

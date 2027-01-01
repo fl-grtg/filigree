@@ -1,5 +1,6 @@
 """Sources: the project's entries and the paper search in the sidebar, papers as tabs, and quotes."""
 import re
+import sqlite3
 from pathlib import Path
 
 from helpers import (
@@ -1478,3 +1479,26 @@ def test_a_paper_from_a_citation_joins_the_proposal(page):
     page.get_by_role("button", name=re.compile(r"^Add to \w+\.bib$")).click()
     expect(page.locator(".bibTitle")).to_contain_text("Rain gardens")
     assert not any("Rain gardens" in file_text(page.request, project, name) for name in ("refs.bib", "more.bib"))
+
+
+def test_a_linked_source_while_zotero_is_off(page, data_dir):
+    _, project = _open(page, "src_zoff")
+    with sqlite3.connect(Path(data_dir) / "app.db") as con:
+        con.execute("INSERT INTO zotero_links(project_id,path,linked_by,library_type,library_id,auto_sync,last_error) VALUES (?,?,?,?,?,0,?)", (project, "refs.bib", "src_zoff", "user", "1", "Zotero is down"))
+
+    def me(route):
+        body = route.fetch().json()
+        route.fulfill(json={**body, "integrations": {"git": True, "zotero": False}})
+
+    page.route("**/api/me", me)  # not the switch itself: other tests use the same server
+    page.reload()
+    page.locator('.sbRail [data-rail="sources"]').click()
+    expect(page.locator(".srcZ")).to_be_visible()
+    expect(page.locator(".srcZ.bad")).to_have_count(0)
+    page.locator(".srcRow b").click()
+    expect(page.locator(".bibLocked")).to_contain_text("turned off on this server")
+    page.locator(".srcBar").get_by_role("button", name="Actions").click()
+    expect(page.get_by_role("menuitem", name="Sync now")).to_have_count(0)
+    page.get_by_role("menuitem", name="Unlink Zotero").click()
+    page.click("#mYes")
+    expect(page.locator(".bibLocked")).to_have_count(0)

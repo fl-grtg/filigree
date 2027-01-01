@@ -185,8 +185,8 @@ label.mgInt { cursor: pointer; }
   .mgFoot { margin: 0 0 0 auto; padding: 0; }
   :is(.mgFoot, .mgChips) .mgItem { min-height: 40px; }
   .mgFoot .ibtn { width: 40px; height: 40px; }
-  .mgNav { order: 1; flex: 0 0 100%; flex-direction: row; gap: 4px; padding: 6px 0 8px; scrollbar-width: none; }
-  .mgNav .mgItem { width: auto; min-height: 38px; padding-inline: 11px; white-space: nowrap; }
+  .mgNav { order: 1; flex: 0 0 100%; flex-direction: row; gap: 2px; padding: 6px 0 8px; scrollbar-width: none; }
+  .mgNav .mgItem { width: auto; min-height: 38px; padding-inline: 8px; white-space: nowrap; }
   .mgNav .ico { display: none; }
   .mgInfo { width: 100%; }
   .mgInfo .bar, .mgInfo .bar .ibtn { height: 40px; min-width: 40px; }

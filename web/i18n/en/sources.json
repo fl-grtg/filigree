@@ -133,6 +133,7 @@
   "keyUsed": "The project already uses this key.",
   "keyChanged": "All citations were updated.",
   "ofZotero": "This source comes from Zotero. Change it there.",
+  "ofZoteroOff": "This source comes from Zotero, which is turned off on this server. To change it here, unlink the file from Zotero.",
   "pastedNone": "These sources are already in the project.",
   "pasteBad": "This BibTeX has a mistake: {msg}",
   "pdfJoined": "The PDF now belongs to “{name}”",

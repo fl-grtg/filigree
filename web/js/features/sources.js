@@ -204,7 +204,7 @@ function srcRow(item) { // a click opens the PDF, or else the entry, and unfolds
   }
   top.append(el('b', null, item.name))
   if (link) {
-    const mark = el('span', 'srcZ' + (link.last_error ? ' bad' : ''), 'Z')
+    const mark = el('span', 'srcZ' + (link.last_error && integrationsOn.zotero ? ' bad' : ''), 'Z')
     mark.title = window.zoteroLinkTitle(link); top.append(mark)
   }
   if (item.state) {

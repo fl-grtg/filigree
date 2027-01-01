@@ -254,7 +254,7 @@ async function sessionActivate(preserveView = false) {
   if (!item.binary && (!preserveView || getT() !== (text || ''))) setT(text || '', preserveView)
   cm.dispatch({ effects: editableComp.reconfigure(editMode(!s.original && !s.busy && s.package?.files?.length !== 0 && !item.binary && item.action !== 'delete' && !zoteroMirror(identity) && (!s.package || s.package.author === user || ['owner', 'editor'].includes(docRole)))) })
   const zlink = identity.kind === 'file' && window.projectZoteroLink?.(docProject, identity.path)
-  if (zlink) toast(t(zlink.direction === 'both' ? 'zotero.proposalPushes' : 'zotero.mirrorReadonly', { name: zlink.linked_by }), null, null, 6000)
+  if (zlink && (integrationsOn.zotero || zlink.direction !== 'both')) toast(t(zlink.direction === 'both' ? 'zotero.proposalPushes' : 'zotero.mirrorReadonly', { name: zlink.linked_by }), null, null, 6000)
   tabDirty = false
   window.sessionNotes?.(); window.sourceProposal?.()
   if ((s.package || s.draftComments) && !activeFile) loadComments().catch(() => {})
