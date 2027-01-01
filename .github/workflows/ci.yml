@@ -117,10 +117,8 @@ jobs:
           docker compose -f compose.yml -f docker/compose.hardened.yml config --quiet
       - name: Pull public images without the runner's Docker Hub login
         run: docker logout
-      # Only a push needs the image as an archive, for "scan" and "publish". A pull request builds straight into Docker, on
-      # x64 even with Docker's own builder. The older Docker of the ARM runner has one that cannot read the cache from GitHub.
+      # Docker's own builder would start faster, but does not reuse the cache of this one.
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        if: github.event_name == 'push' || runner.arch == 'ARM64'
       - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         id: meta
         if: &push github.event_name == 'push'
@@ -129,6 +127,7 @@ jobs:
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          # Only a push needs the archive, for "scan" and "publish". A pull request loads the image straight into Docker.
           outputs: ${{ github.event_name == 'push' && format('type=oci,dest={0}/{1}.tar', runner.temp, runner.arch) || 'type=docker,name=ghcr.io/fl-grtg/filigree:ci' }}
           provenance: false
           labels: ${{ steps.meta.outputs.labels }}
