@@ -85,13 +85,15 @@ function yPush(yd, yt, base, changes, oldLen) { // editor changes -> Y text; bas
     })
     if (split) { setYText(now, yd, yt); return now }
     yd.transact(() => {
-      let adj = 0 // later changes shift by earlier ones (iterChanges reports old-doc positions)
-      changes.iterChanges((fromA, toA, _fb, _tb, ins) => {
-        const s = ins.toString(), del = toA - fromA
-        if (del) yt.delete(fromA + adj, del)
-        if (s) yt.insert(fromA + adj, s)
-        adj += s.length - del
+      const delta = [] // one pass over the text: with a search for every edit, a large reformat or its undo freezes the tab
+      let at = 0
+      changes.iterChanges((from, to, _fb, _tb, ins) => {
+        if (from > at) delta.push({ retain: from - at })
+        if (to > from) delta.push({ delete: to - from })
+        if (ins.length) delta.push({ insert: ins.toString() })
+        at = to
       })
+      yt.applyDelta(delta)
     }, 'local') // own edits: skip pullRemote via observer (see openDoc)
     if (yt.toString() === now) return now
   }

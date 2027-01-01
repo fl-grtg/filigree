@@ -29,7 +29,7 @@ async function race(source, file, start, run, base, typed, quote) {
   Y.applyUpdate(peer, Y.encodeStateAsUpdate(mine))
   const anchor = Y.createRelativePositionFromTypeIndex(ytext, base.indexOf(quote))
   let state = CMV.EditorState.create({ doc: base }), shadow = base
-  const c = context({ docId: 'd', tplName: '', activeFile: '', openN: 1, fmtEditable: () => true, tabName: () => 'main.typ', t: key => key, toast() {},
+  const c = context({ window: {}, docId: 'd', tplName: '', activeFile: '', openN: 1, fmtEditable: () => true, tabName: () => 'main.typ', t: key => key, toast() {},
     fmtLoad: async () => ({ format: text => text.replace(/ +/g, ' ').replace('b)', 'b,)') }),
     getT: () => state.doc.toString(),
     cm: { get state() { return state }, focus() {}, dispatch(spec) {
@@ -48,7 +48,7 @@ async function race(source, file, start, run, base, typed, quote) {
 }
 
 test('formatting keeps what a co-author types meanwhile and the comment anchors', async () => {
-  const { text, quoted } = await race('async function formatDoc(', 'web/js/features/format.js', 'const fmtSaveOn', c => c.formatDoc(true),
+  const { text, quoted } = await race('function fmtChanges(', 'web/js/features/format.js', 'const fmtSaveOn', c => c.formatDoc(true),
     'One   word here\n#f(a,   b)\nLast   line\n', 'word', 'here')
   assert.equal(text, 'One wordNEW here\n#f(a, b,)\nLast line\n')
   assert.equal(quoted, 'here')
@@ -82,4 +82,42 @@ test('the changes always rebuild the new text, never split a character and stay 
   assert.equal(changes.reduce((n, ch) => n + ch.to - ch.from, 0), rows.length - plain.length)
   const other = Array.from({ length: 20000 }, (_, i) => 'w' + i).join(' '), rest = other.replaceAll('w', 'z')
   assert.equal(apply(other, c.textChanges(other, rest)), rest)
+})
+
+test('thousands of changes and their undo reach Yjs in one pass', async () => { // one call each takes Yjs seconds to minutes: the tab freezes
+  const Y = await load('vendor/yjs-13.6.27-232b4982bc3f.js'), CMV = await load('web/static/vendor-cm.js')
+  const old = Array.from({ length: 2000 }, (_, i) => `"k${i}",  "v${i}"`).join('\n'), now = old.replaceAll('"', '').replaceAll('  ', ' new ')
+  const c = context(), yd = new Y.Doc(), yt = yd.getText('typst')
+  let calls = 0
+  yt.insert(0, old)
+  for (const op of ['insert', 'delete', 'applyDelta']) { const run = yt[op].bind(yt); yt[op] = (...args) => { calls++; run(...args) } }
+  const tr = CMV.EditorState.create({ doc: old }).update({ changes: c.textChanges(old, now) })
+  c.getT = () => now
+  c.yPush(yd, yt, old, tr.changes, old.length)
+  assert.equal(yt.toString(), now)
+  c.getT = () => old // undo
+  c.yPush(yd, yt, now, tr.changes.invert(tr.startState.doc), now.length)
+  assert.equal(yt.toString(), old)
+  assert.equal(calls, 2)
+  yd.destroy()
+})
+
+test('a pasted Windows line break in a cell stays one line break', async () => {
+  const CMV = await load('web/static/vendor-cm.js')
+  let state = CMV.EditorState.create({ doc: 'a,b\n"line1\nline2",2\n' })
+  const c = context({ getT: () => state.doc.toString(), cm: { dispatch: spec => { state = state.update(spec).state } } })
+  const js = fs.readFileSync('web/js/features/csv.js', 'utf8')
+  vm.runInContext(js.slice(0, js.indexOf('function csvRectangle(')) + js.slice(js.indexOf('function csvUsed('), js.indexOf('function csvPut(')) +
+    "\nlet csvDelimiter = ',', csvSource, csvRows = parseCsv(getT()); csvRows[1][0] = 'line1\\r\\nline2'; csvSave()", c)
+  assert.equal(state.doc.toString(), 'a,b\n"line1\nline2",2\n')
+  assert.equal(vm.runInContext('csvSource', c), state.doc.toString())
+})
+
+test('formatting a suggestion draft stays one suggestion', () => {
+  const c = context({ window: { suggestionDraft: {} } }), js = fs.readFileSync('web/js/features/format.js', 'utf8')
+  vm.runInContext(js.slice(js.indexOf('function fmtChanges('), js.indexOf('async function formatDoc(')), c)
+  const old = 'One  word\n'.repeat(60), now = old.replaceAll('  ', ' ')
+  assert.equal(apply(old, [c.fmtChanges(old, now)]), now)
+  c.window.suggestionDraft = null
+  assert.equal(c.fmtChanges(old, now).length, 60)
 })

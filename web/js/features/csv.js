@@ -39,7 +39,7 @@ function csvUsed(rows) {
   return Array.from({ length: height }, (_, r) => Array.from({ length: width }, (_, c) => rows[r]?.[c] || ''))
 }
 function csvSave() {
-  const rows = csvUsed(csvRows), text = rows.length ? writeCsv(rows, csvDelimiter) : ''
+  const rows = csvUsed(csvRows), text = (rows.length ? writeCsv(rows, csvDelimiter) : '').replace(/\r\n?/g, '\n') // the editor's line breaks: a lone \r in a small change would become a second one
   csvSource = text
   cm.dispatch({ changes: textChanges(getT(), text), userEvent: 'input' })
 }
