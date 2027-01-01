@@ -243,8 +243,17 @@ function logList() {
 }
 
 // --- the frame ---
+const place = () => '/admin' + (picked ? `/${view}/${encodeURIComponent(picked)}` : view === 'all' ? '' : '/' + view)
+function readPlace() { // the address names the list and the account: it can be copied, and Back works
+  const [, , v, name] = location.pathname.split('/')
+  view = Object.hasOwn(FILTER, v) || v === 'invites' || v === 'log' ? v : 'all'
+  picked = FILTER[view] && data.users.some(u => u.name === name) ? name : ''
+  query = ''
+}
+addEventListener('popstate', () => { if (data) { readPlace(); history.replaceState(null, '', place()); paint() } })
 const setView = v => { view = v; picked = ''; query = ''; paint(); document.querySelector('.mgMain').scrollTop = 0 }
 function paint() {
+  if (location.pathname !== place()) history.pushState(null, '', place())
   const keep = document.activeElement?.id || '', user = document.activeElement?.dataset?.user, scroll = document.querySelector('.mgMain')?.scrollTop || 0, infoScroll = document.querySelector('.mgInfo')?.scrollTop || 0
   const u = picked && FILTER[view] ? userOf(picked) : null, blocked = data.users.filter(FILTER.blocked).length
   const item = (id, pic, text, n) => h('button', { type: 'button', className: 'mgItem', id: 'nav-' + id, 'aria-current': id === view ? 'page' : null, onclick: () => setView(id) }, icon(pic), text, n != null && h('span', { className: 'n' }, String(n)))
@@ -256,7 +265,7 @@ function paint() {
   const search = FILTER[view] && h('div', { className: 'mgSearch' }, icon('search'), field, clear)
   $('shell').replaceChildren(h('div', { className: `frame ${view}${u ? ' open' : ''}` },
     h('nav', { className: 'mgSide', 'aria-label': t('shell.admin') },
-      h('div', { className: 'mgBrand' }, h('img', { src: './icon.svg?v=3', alt: '' }), t('shell.admin')),
+      h('div', { className: 'mgBrand' }, h('img', { src: '/icon.svg?v=3', alt: '' }), t('shell.admin')),
       h('div', { className: 'mgNav' }, h('div', { className: 'mgCap' }, t('admin.accounts')), item('all', 'users', t('admin.all'), data.users.length), item('admins', 'shield', t('admin.admins'), data.users.filter(FILTER.admins).length), item('blocked', 'block', t('admin.blockedOnes'), blocked),
         h('div', { className: 'mgCap' }, t('admin.server')), item('invites', 'mail', t('admin.invites'), data.invites.filter(i => inviteState(i) === 'open').length || null), item('log', 'log', t('admin.log'))),
       h('div', { className: 'mgFoot' }, h('a', { className: 'mgItem', href: '/' }, icon('back'), t('admin.back')),
@@ -278,15 +287,17 @@ function flipTheme() {
   try { localStorage.setItem('typst_theme', next) } catch (e) {}
 }
 async function load() {
+  const first = !data
   data = await api('GET', '/api/admin')
   try { localStorage.setItem('typst_in', '1') } catch (e) {} // the editor opens without showing its sign-in form first
+  if (first) { readPlace(); history.replaceState(null, '', place()) } // without the hash: a sign-in token must not be copied along
   if (picked && !userOf(picked)) picked = ''
   paint()
 }
 addEventListener('keydown', e => { if (e.key === 'Escape' && picked && !$('ask').open) pick('') })
 
 // --- pages without data ---
-const solo = (title, text, ...more) => $('shell').replaceChildren(h('main', { className: 'solo' }, h('img', { src: './icon.svg?v=3', alt: '' }), h('h1', {}, title), h('p', {}, text), more))
+const solo = (title, text, ...more) => $('shell').replaceChildren(h('main', { className: 'solo' }, h('img', { src: '/icon.svg?v=3', alt: '' }), h('h1', {}, title), h('p', {}, text), more))
 const editorLink = () => h('a', { className: 'save primary', href: '/' }, t('admin.toEditor'))
 function setPassword() {
   const token = location.hash.slice(1)

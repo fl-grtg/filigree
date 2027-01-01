@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<link rel="manifest" href="./manifest.json?v=2">
+<link rel="manifest" href="/manifest.json?v=2">
 <!-- theme_color light/dark: keep in sync with manifest.json theme_color -->
 <meta name="theme-color" content="#f7f7f8">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111214">
@@ -14,10 +14,10 @@
 <meta property="og:description" content="Collaborative Typst editor with live preview – self-hostable">
 <meta property="og:type" content="website">
 <meta property="og:image" content="./.github/screenshot.png">
-<link rel="icon" href="./icon.svg?v=3" type="image/svg+xml">
-<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=2">
-<link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png?v=2">
-<link rel="apple-touch-icon" href="./icon-192.png?v=2">
+<link rel="icon" href="/icon.svg?v=3" type="image/svg+xml">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=2">
+<link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png?v=2">
+<link rel="apple-touch-icon" href="/icon-192.png?v=2">
 <title>Typst Editor</title>
 <script>try { var r = document.documentElement; if (localStorage.getItem('typst_in')) { r.classList.add('resume'); setTimeout(function () { r.classList.remove('resume') }, 5000) } var th = localStorage.getItem('typst_theme'), pal = localStorage.getItem('typst_palette'), ui = +localStorage.getItem('typst_ui'); if (th === 'light' || th === 'dark') r.setAttribute('data-theme', th); if (/^(paper|sage|slate|teal|ink)$/.test(pal)) r.setAttribute('data-palette', pal); if (ui && ui !== 100) r.style.fontSize = Math.max(75, Math.min(150, Math.round(ui / 5) * 5)) * .16 + 'px' } catch (e) {}</script>
 @@i18n@@
@@ -289,7 +289,7 @@ document.addEventListener('submit', function (e) { // form is parsed below: capt
 </script>
 
 <form id="login">
-  <div class="brand"><img src="./icon.svg?v=3" alt="" width="32" height="32" onerror="this.remove()"><h2>Typst Editor</h2></div>
+  <div class="brand"><img src="/icon.svg?v=3" alt="" width="32" height="32" onerror="this.remove()"><h2>Typst Editor</h2></div>
   <p class="joinNote" id="joinNote" role="status" hidden data-i18n="login.joinNote">You have been invited to a project. Sign in or create an account to join.</p>
   <div id="oidcBox" style="display:none">
     <a id="oidcBtn" class="btn oidcBtn" href="/api/oidc/login" data-i18n="login.signInSso">Sign in with SSO</a>
@@ -312,7 +312,7 @@ document.addEventListener('submit', function (e) { // form is parsed below: capt
     <aside id="side" aria-label="Sidebar" data-i18n-aria="shell.sideAria" data-mtab="all">
     <div class="sbRail" aria-label="Navigation" data-i18n-aria="shell.railCollapsed">
       <button id="drawerClose" aria-label="Close" data-i18n-aria="common.close"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button>
-      <button class="mark" data-rail="toggle" aria-label="Toggle sidebar" data-i18n-aria="shell.navToggle" title="Toggle sidebar" data-i18n-title="shell.navToggle"><img src="./icon.svg?v=3" alt="" width="32" height="32" draggable="false"></button>
+      <button class="mark" data-rail="toggle" aria-label="Toggle sidebar" data-i18n-aria="shell.navToggle" title="Toggle sidebar" data-i18n-title="shell.navToggle"><img src="/icon.svg?v=3" alt="" width="32" height="32" draggable="false"></button>
       <button data-rail="docs" aria-label="All projects" data-i18n-aria="shell.railDocs" title="All projects" data-i18n-title="shell.railDocs"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.4v11.2M6.2 2.4v11.2"/><path d="M9.2 3.6l3-.9 2 10.6-3 .9z"/></svg></button>
       <button data-rail="ws" aria-label="Current project" data-i18n-aria="shell.railWs" title="Current project" data-i18n-title="shell.railWs"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12.6V3.8a1 1 0 0 1 1-1h2.6l1.2 1.3h4.2a1 1 0 0 1 1 1V6"/><path d="M2 12.6l1.5-5.3a1 1 0 0 1 1-.7h9.2a.8.8 0 0 1 .8 1l-1.3 4.6a1 1 0 0 1-1 .7H3a1 1 0 0 1-1-.3z"/></svg></button>
       <button id="reviewRail" data-rail="review" aria-label="Project comments" data-i18n-aria="comments.projectTitle" title="Project comments" data-i18n-title="comments.projectTitle"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11H3a1 1 0 0 1-1-1V3.5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1V10a1 1 0 0 1-1 1H8l-4 3zM5 5.5h6M5 8h4"/></svg><span id="reviewCount" hidden></span></button>
@@ -501,7 +501,7 @@ document.addEventListener('submit', function (e) { // form is parsed below: capt
     <svg class="wOrnament" aria-hidden="true" viewBox="-50 0 580 180" fill="currentColor">
       <defs>
         <mask id="wMonogram" maskUnits="userSpaceOnUse" x="182" y="5" width="116" height="170">
-          <image href="./icon-512.png?v=2" x="137" y="-15" width="205" height="205"/>
+          <image href="/icon-512.png?v=2" x="137" y="-15" width="205" height="205"/>
         </mask>
         <linearGradient id="wGuide">
           <stop stop-color="currentColor" stop-opacity="0"/>

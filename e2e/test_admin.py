@@ -190,3 +190,17 @@ def test_the_buttons_of_the_invitations_are_equally_wide_in_every_language(boss)
         boxes = boss.locator("#invite, .mgRows .btn").evaluate_all(
             "list => list.map(b => [Math.round(b.getBoundingClientRect().width), Math.round(b.getBoundingClientRect().right), b.scrollWidth <= b.clientWidth])")
         assert len(boxes) >= 3 and len({tuple(b) for b in boxes}) == 1 and boxes[0][2], (lang, boxes)
+
+
+def test_the_address_names_the_list_and_the_account(boss):
+    boss.goto("/admin/log")
+    expect(boss.locator("#nav-log")).to_have_attribute("aria-current", "page")
+    boss.locator("#nav-all").click()
+    expect(boss).to_have_url("/admin")
+    boss.locator("[data-user=ad_bea]").click()
+    expect(boss).to_have_url("/admin/all/ad_bea")
+    boss.reload()
+    expect(boss.get_by_role("complementary", name="ad_bea")).to_be_visible()
+    boss.go_back()
+    expect(boss.get_by_role("complementary", name="ad_bea")).to_be_hidden()
+    expect(boss).to_have_url("/admin")

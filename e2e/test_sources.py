@@ -1090,6 +1090,7 @@ def test_highlights_notes_and_comments_go_along_with_a_proposal(page, browser, b
             const all = open.result.transaction('drafts').objectStore('drafts').getAll(); all.onsuccess = () => { open.result.close(); done(all.result[0]?.marks?.length === 2) } } })""")
         other.reload()  # they wait in the draft
         wait_doc_sync(other)
+        other.locator("#tabs button.tab").first.click()  # the paper was open again
         other.locator("#suggestionToggle").click()
         other.locator("#mYes").click()
         expect(other.locator("#sugCount")).to_have_text("2 highlights")

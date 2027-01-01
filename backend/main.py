@@ -207,7 +207,9 @@ async def no_cache_html(req: Request, call: Any):
             log.warning("csrf-block sec-fetch-site %s", req.url.path)
             return JSONResponse({"detail": "Forbidden"}, status_code=403)
     res = await call(req)
-    if res.status_code == 200 and (
+    if req.url.path.startswith(("/d/", "/p/", "/m/", "/t/", "/settings", "/admin/")):  # first: a linked file may be called icon.svg
+        res.headers["Cache-Control"] = "no-store"
+    elif res.status_code == 200 and (
             req.url.path.rsplit("/", 1)[-1] in deps.IMMUTABLE_SHELL or req.url.path.startswith("/vendor/")):
         res.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     elif res.status_code == 200 and (req.url.path.startswith("/api/fonts/") or (
