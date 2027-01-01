@@ -8,8 +8,19 @@ function roomFits(yt, path) {
   return s.length * 3 <= roomMax(path) || new TextEncoder().encode(s).length <= roomMax(path)
 }
 function roomUnsent(pp, yt, path) { // a dropped network leaves the socket "connected" until it times out
-  return navigator.onLine === false || !pp?.wsconnected || !pp.synced || pp.ws?.bufferedAmount > 0 || !roomFits(yt, path)
+  return navigator.onLine === false || !pp?.wsconnected || !pp.synced || pp.ws?.bufferedAmount > 0 || pp.storageFull || !roomFits(yt, path)
 }
+const MSG_STORAGE = 4 // backend/sync.py: 1 = the owner's storage is full and the room's new text is not saved, 0 = saved again
+function watchStorage(pp) {
+  pp.on('status', e => { if (e.status === 'connected') { pp.storageFull = false; paintSaveCloud() } }) // the server says it again after every connect
+  pp.messageHandlers[MSG_STORAGE] = (reply, message) => {
+    pp.storageFull = message.arr[message.pos++] === 1
+    if (shownRoom() !== pp) return // said when its tab is opened (paintSaveCloud)
+    if (pp.storageFull) { $('save').textContent = t('docs.storageFull'); if (docRole !== 'reviewer') toast(t('docs.storageFull')) }
+    else paintSaveCloud()
+  }
+}
+function shownRoom() { return tplName ? null : activeFile ? liveTab(activeFile) ? fileLive.prov : null : prov }
 function readDraft(key) { // null: none, expired, or typed by somebody else in this browser
   try {
     const d = JSON.parse(localStorage.getItem(key))
@@ -52,11 +63,11 @@ function stashMain() {
   return stashRoom(mainDraftKey(docId), ydoc, ytext)
 }
 function stashRooms() { return stashMain() && stashFileLive(fileLive) } // before leaving: false = stay, the text exists only here
-function draftFor(key, yd, yt) { // the draft if it holds anything this synced room lacks
+function draftFor(key, yd, yt, pp) { // the draft if it holds anything this synced room lacks
   const d = readDraft(key)
   if (!d) return null
   if (!mergeable(yd, d)) delete d.update // the text alone replaces, as an editor edit
   if ((d.update ? withDraft(yd, d).getText('typst').toString() : d.c) !== yt.toString()) return d
-  try { localStorage.removeItem(key) } catch (e) {}
+  if (!pp?.storageFull) try { localStorage.removeItem(key) } catch (e) {} // full: the room has the text, but only in the server's memory
   return null
 }

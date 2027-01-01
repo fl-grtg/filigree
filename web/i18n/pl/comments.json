@@ -73,12 +73,12 @@
   "detached": "Cytowany fragment już nie istnieje. Komentarz zostanie usunięty po jednym dniu.",
   "completedPackage": "Zakończono",
   "commentAfterSending": "Ten tekst istnieje tylko w wersji roboczej. Wyślij sugestię, zanim rozpoczniesz dyskusję na jego temat.",
-  "proposedEdit": "Edytowano w propozycji",
-  "proposedDone": "Rozwiązano w propozycji",
-  "proposedReopen": "Otwarto ponownie w propozycji",
-  "proposedDelete": "Usunięto w propozycji",
+  "proposedEdit": "Edytowano w sugestii",
+  "proposedDone": "Rozwiązano w sugestii",
+  "proposedReopen": "Otwarto ponownie w sugestii",
+  "proposedDelete": "Usunięto w sugestii",
   "keep": "Zachowaj komentarz",
   "withdraw": "Wycofaj zmianę",
-  "proposedEditAndDone": "Edytowano i rozwiązano w propozycji",
-  "proposedEditAndReopen": "Edytowano i otwarto ponownie w propozycji"
+  "proposedEditAndDone": "Edytowano i rozwiązano w sugestii",
+  "proposedEditAndReopen": "Edytowano i otwarto ponownie w sugestii"
 }

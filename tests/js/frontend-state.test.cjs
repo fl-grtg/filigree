@@ -184,7 +184,7 @@ test('a proposal notification stays unread when its proposal did not open', asyn
 const live = read('web/js/features/file-live.js')
 const liveCtx = extra => {
   const stash = {}, handlers = {}, save = { textContent: '' }
-  const prov = { wsconnected: true, synced: true, on: (ev, fn) => { handlers[ev] = fn }, awareness: { on() {} }, destroy() {}, disconnect() {} }
+  const prov = { wsconnected: true, synced: true, messageHandlers: [], on: (ev, fn) => { handlers[ev] = fn }, awareness: { on() {} }, destroy() {}, disconnect() {} }
   const c = vm.createContext({ stash, handlers, save, lastFiles: [{ path: 'a.typ', born: 'b1' }], TEXT_EXT: /\.typ$/, docProject: 'p', docId: 'd', activeFile: 'a.typ', window: {}, fileLive: null, mainThreads: null, navigator: { onLine: true }, addEventListener() {},
     location: { protocol: 'http:', host: 'h' }, setTimeout: () => 0, clearTimeout() {}, t: k => k, $: () => save, text: 'abc',
     Y: { Doc: class { getText() { return { observe: fn => { c.typed = () => fn({}, { origin: 'local' }) }, toString: () => c.text } } destroy() {} } }, WebsocketProvider: function (url, room) { c.room = room; return prov },
@@ -237,6 +237,20 @@ test('text the server had long before the file was created again is no draft', a
     c.closeFileLive()
     assert.equal(Object.keys(stash).length, drafts)
   }
+})
+
+test('text a full storage kept the server from saving stays a draft when the file is created again', async () => {
+  const { c, prov, handlers, stash } = liveCtx({ switchTab: async () => true, toast() {} })
+  const opened = c.openFileLive('a.typ'); handlers.synced(true); c.fileLive = await opened
+  c.fileLocal(null, 3)
+  c.fileLive.typedAt -= 60000
+  prov.storageFull = true
+  handlers['connection-close']({ code: 4403 })
+  prov.synced = prov.wsconnected = false
+  prov.storageFull = false // the reconnect that hears 4410 forgets it
+  handlers['connection-close']({ code: 4410 })
+  c.closeFileLive()
+  assert.equal(Object.keys(stash).length, 1)
 })
 
 test('a live module that resyncs after offline typing is clean again and not stashed', async () => {

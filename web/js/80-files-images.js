@@ -389,7 +389,7 @@ async function switchTab(name, nosave, preserveView = false) { // true = switche
   if (!activeFile) saveDocScroll() // leaving the document text: keep its spot before the file buffer replaces it
   if (name && TEXT_EXT.test(name) || name && !lastFiles.some(f => f.path === name)) { try { await loadProjectFiles(true) } catch (e) {} } // fresh list: a new upload must not be dropped as 'deleted', a text tab starts from the current version
   if (my !== tabSeq || dk !== docId) return false
-  if (!name) { closeFileLive(); activeFile = ''; setT(shadow); cm.dispatch({ effects: editableComp.reconfigure(tabLock('')) }); $('cNew').style.display = openedTrashed ? 'none' : ''; $('save').title = ''; paintTabs(); paintOwn(); paintShared(lastShared); gutter(); closePop(); paintOutline(); reanchor(); refreshHl(); tabRestoreState(''); scrollApplyEditor(); paintErr(); queueRender(); pushPresence(); renderPeers(); return true }
+  if (!name) { closeFileLive(); activeFile = ''; paintSaveCloud(); setT(shadow); cm.dispatch({ effects: editableComp.reconfigure(tabLock('')) }); $('cNew').style.display = openedTrashed ? 'none' : ''; $('save').title = ''; paintTabs(); paintOwn(); paintShared(lastShared); gutter(); closePop(); paintOutline(); reanchor(); refreshHl(); tabRestoreState(''); scrollApplyEditor(); paintErr(); queueRender(); pushPresence(); renderPeers(); return true }
   let text = '', room = null // the old tab keeps its room until this switch commits
   if (TEXT_EXT.test(name)) { // other files have a view of their own (image-file.js), the editor stays empty
     room = canFileLive(name) ? await openFileLive(name) : null // null: offline or no room, the plain file with versioned saves
@@ -426,7 +426,7 @@ async function switchTab(name, nosave, preserveView = false) { // true = switche
   return true
 }
 function offerFileStash(dk, name) { // unsent pagehide copy vs fresh server text: user decides (mirror of the the document text stash flow)
-  const key = fileStashKey(dk, name), o = liveTab(name) ? draftFor(key, fileLive.ydoc, fileLive.ytext) : readDraft(key)
+  const key = fileStashKey(dk, name), o = liveTab(name) ? draftFor(key, fileLive.ydoc, fileLive.ytext, fileLive.prov) : readDraft(key)
   if (!o || o.c === getT()) return
   toast(t('presentation.fileStashFound'), () => {
     if (activeFile !== name || docId !== dk || window.changeSession || window.suggestionDraft) return

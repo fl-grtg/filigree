@@ -214,7 +214,7 @@ def write(project_id: str, path: str, data: bytes, user: str, *, version_: str |
         try:
             with db.tx() as con:
                 projects.require(con, project_id, user, edit=True)
-                row = con.execute("SELECT version,born FROM project_files WHERE project_id=? AND path=?", (project_id, path)).fetchone()
+                row = con.execute("SELECT version,size,born FROM project_files WHERE project_id=? AND path=?", (project_id, path)).fetchone()
                 if row and not force and (version_ != row["version"] or born not in (None, row["born"])):
                     raise HTTPException(409, "File exists or changed meanwhile; reload it or choose another name")
                 if not row:
@@ -223,7 +223,7 @@ def write(project_id: str, path: str, data: bytes, user: str, *, version_: str |
                     check_depth(path)
                 v = put(con, project_id, path, data, backups)
                 owner = owner_of(con, project_id)
-                quota.check_quota(owner, 0, con)
+                quota.check_growth(owner, row["size"] if row else -1, len(data), con)
         except Exception:
             undo(backups)
             raise

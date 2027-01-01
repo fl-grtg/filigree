@@ -28,7 +28,7 @@
   "pdfaWorks": "Eksport PDF/A działa.",
   "picture": "{name} będzie nieostry w druku: {dpi} dpi w tym rozmiarze, lepiej 150 lub więcej",
   "pictureAny": "Obraz będzie nieostry w druku: {dpi} dpi w tym rozmiarze, lepiej 150 lub więcej",
-  "proposal": "Otwarta propozycja: {name}",
+  "proposal": "Otwarta sugestia: {name}",
   "published": "{name} ukazało się w międzyczasie, z DOI {doi}",
   "reference": "@{name} prowadzi donikąd: żadna etykieta ani źródło nie ma tej nazwy",
   "restMany": "Ignorowane punkty: {n}.",

@@ -169,7 +169,7 @@ async def save_doc(doc_id: str, b: DocSave, req: Request, user: str = Depends(de
                 if live is None or b.force:  # else the text is the room's: the room saves it with its CRDT state below
                     # Without a room the stored CRDT state stays: the next load catches it up to this text by spans.
                     con.execute("UPDATE docs SET content=?, updated_at=? WHERE id=?", (content, db.now_iso(), doc_id))
-                    quota_svc.check_quota(row["owner"], 0, con)  # in the write tx: an over-quota save rolls back, nothing to undo afterwards
+                    quota_svc.check_growth(row["owner"], len(row["content"].encode("utf-8")), len(content.encode("utf-8")), con)  # in the write tx: an over-quota save rolls back, nothing to undo afterwards
             if r is not None and b.force:
                 sync.set_text(doc_id, r, content)  # before the save_lock opens: a trash in between snapshots this text
         return row["owner"], content, live, (live is None or b.force) and content != row["content"]

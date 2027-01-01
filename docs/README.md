@@ -14,7 +14,7 @@ This folder holds the documentation for filigree, a self-hosted, collaborative T
 
 ### Using the app
 
-6. [Using the editor](usage/using-the-editor.md): projects, documents and files, roles, review and proposals, versions, Zotero, export.
+6. [Using the editor](usage/using-the-editor.md): projects, documents and files, roles, review and suggestions, versions, Zotero, export.
 7. [Agents and MCP](usage/agents-and-mcp.md): API keys, key modes, connecting Claude Code, OpenCode and other MCP clients.
 
 ### Working on the code

@@ -636,7 +636,8 @@ async def set_doc(ctx: Ctx, doc_id: str, fn) -> tuple[str, str]:
         new = fn(old)
         if len(new.encode()) > MAX_TXT:
             raise err(413, "too_large", f"A document holds at most {MAX_TXT_LABEL} of text")
-        quota.check_quota(owner, max(0, len(new.encode()) - len(old.encode())))
+        was, now = len(old.encode()), len(new.encode())
+        quota.check_growth(owner, was, now, extra=now - was)
         return new
 
     con = db.connect()

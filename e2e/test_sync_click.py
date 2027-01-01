@@ -322,6 +322,8 @@ def test_scrolling_up_after_a_page_bottom_click_keeps_the_editor_view(page):
     create_doc(page, "Click scroll up doc")
     type_source(page, CHART_SOURCE)
     expect(page.locator('#preview .pvPage[data-page="2"][data-done] canvas')).to_be_visible(timeout=PREVIEW_TIMEOUT)
+    page.evaluate("() => window.previewZoom.set(68)")  # how far the editor follows one wheel tick depends on the zoom
+    still(page)
     page.evaluate("""() => {  // page 2 owns the viewport center, page 1 bottom stays clickable
       const pv = document.getElementById('preview'), p2 = pv.querySelector('.pvPage[data-page="2"]')
       const pr = pv.getBoundingClientRect(), r = p2.getBoundingClientRect()

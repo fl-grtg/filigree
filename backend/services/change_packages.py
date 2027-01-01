@@ -109,7 +109,7 @@ def check_mirror(con, project: str, file: dict) -> None:
     edits = file["action"] == "modify" or file.get("changes") or file["action"] == "rename" and file.get("content") != file.get("base")
     if file["kind"] == "file" and edits and con.execute(
             "SELECT 1 FROM zotero_links WHERE project_id=? AND path=? AND direction='pull'", (project, file["path"])).fetchone():
-        raise HTTPException(409, f"{file['path']} mirrors a Zotero library and cannot be changed by a proposal")
+        raise HTTPException(409, f"{file['path']} mirrors a Zotero library and can only be changed there")
 
 
 def validate_file(file: dict) -> None:
@@ -149,7 +149,7 @@ def validate_file(file: dict) -> None:
             except ValueError as error:
                 raise HTTPException(400, "Invalid binary file") from error
             if size > (10 * 1024 * 1024 if file.get("binary") else _text_max(file)):
-                raise HTTPException(413, "Proposal file too large")
+                raise HTTPException(413, "This file is too large to review")
     if (file["action"] == "modify" or file["action"] == "rename" and file.get("changes")) and not file.get("binary"):
         if not (file.get("changes") or file.get("conflicts")) or passages.apply(file["base"], file.get("changes", [])) != file.get("content"):
             raise HTTPException(400, "Changes do not match proposed content")
@@ -187,7 +187,7 @@ def get(con, project: str, package: str) -> dict:
     row = con.execute(f"SELECT s.*, {COMMENT_CHANGES_SQL} AS comment_changes, {OPEN_SQL} AS open "
                       "FROM suggestion_packages s WHERE id=? AND project_id=?", (package, project)).fetchone()
     if not row:
-        raise HTTPException(404, "Proposal package gone")
+        raise HTTPException(404, "These changes no longer exist")
     result = dict(row)
     result["author_icon"] = agents.agent_icon_map(con).get(
         (row["author"], row["author_name"]), agents.icon_for_name(row["author_name"]))
@@ -307,11 +307,11 @@ def save(user: str, project: str, title: str, files: list[dict], package: str = 
             owner = con.execute("SELECT owner FROM projects WHERE id=?", (project,)).fetchone()[0]
             previous = get(con, project, package) if package else None
             if previous and previous["author"] != user and role not in ("owner", "editor"):
-                raise HTTPException(403, "Only the author or an editor may correct a proposal")
+                raise HTTPException(403, "Only the author or an editor may correct these changes")
             if previous and previous["revision"] != revision:
-                raise HTTPException(409, "Proposal changed; reopen the current version")
+                raise HTTPException(409, "These changes were updated; reopen the current version")
             if previous and not previous["open"]:
-                raise HTTPException(409, "This proposal is completed")
+                raise HTTPException(409, "These changes were already decided")
             identities = set()
             file_ids = set()
             for file in files:
@@ -355,7 +355,7 @@ def save(user: str, project: str, title: str, files: list[dict], package: str = 
             payload = encode(files)
             payload_size = len(payload.encode())
             if payload_size > 30 * 1024 * 1024:
-                raise HTTPException(413, "Proposal package too large")
+                raise HTTPException(413, "These changes are too large to send together")
             deny = payload_size - (len(encode(previous["files"]).encode()) if previous else 0)
             quota.check_quota(owner, deny, con)
         finally:
@@ -365,11 +365,11 @@ def save(user: str, project: str, title: str, files: list[dict], package: str = 
         with db.tx() as con2:
             role = projects.require(con2, project, user)
             if previous and previous["author"] != user and role not in ("owner", "editor"):
-                raise HTTPException(403, "Only the author or an editor may correct a proposal")
+                raise HTTPException(403, "Only the author or an editor may correct these changes")
             quota.check_quota(owner, deny, con2)
             current = con2.execute("SELECT revision FROM suggestion_packages WHERE id=?", (package,)).fetchone() if previous else None
             if previous and (not current or current[0] != revision):
-                raise HTTPException(409, "Proposal changed; reopen the current version")
+                raise HTTPException(409, "These changes were updated; reopen the current version")
             now = db.now_iso()
             if previous:
                 con2.execute(
@@ -657,7 +657,7 @@ def accept(
                 owner = con.execute("SELECT owner FROM projects WHERE id=?", (project,)).fetchone()[0]
                 proposal = view(con, project, package) if edits is None else preliminary
                 if proposal["revision"] != revision:
-                    raise HTTPException(409, "Proposal changed; reopen the current version")
+                    raise HTTPException(409, "These changes were updated; reopen the current version")
                 selection: dict[str, set[str] | None] = {
                     f["id"]: ({change_id} if change_id else None)
                     for f in proposal["files"] if not file_id or f["id"] == file_id
@@ -774,7 +774,7 @@ def accept(
                                 ids.add(related_change)
                                 extended = True
                     if not extended:
-                        raise HTTPException(409, "Dependent proposal changed; refresh the package")
+                        raise HTTPException(409, "Related changes were updated; reopen the current version")
                 if dry_run:
                     # Exercise the same SQLite constraints and quota accounting, never publish bytes or room updates.
                     con.execute("SAVEPOINT preview")

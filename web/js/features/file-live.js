@@ -21,7 +21,7 @@ async function fileRecreated(f) { // the file was deleted and created again: its
   await switchTab(f.path)
 }
 const DEAD_SOCKET_MS = 40000 // y-websocket notices a silent connection after 30 s: what was typed since may not have arrived
-function goneSaved(f) { return f.gone && !f.dirty && f.typedAt < f.lostAt - DEAD_SOCKET_MS } // the server had it all: it went to the trash with the file, no draft
+function goneSaved(f) { return f.gone && !f.dirty && !f.lostFull && f.typedAt < f.lostAt - DEAD_SOCKET_MS } // the server had it all: it went to the trash with the file, no draft
 function dropFileLive(f) { f.prov.destroy(); f.ydoc.destroy() }
 function stashFileLive(f) { return !f?.edited || goneSaved(f) || !roomUnsent(f.prov, f.ytext, f.path) || stashRoom(fileStashKey(f.doc, f.path), f.ydoc, f.ytext) } // the room dies with the tab, the draft waits for the restore offer
 function fileCommentsOk() { const p = typeof projects !== 'undefined' && projects.find(x => x.id === docProject); return !!p && p.role !== 'guest' } // module comments are for project members
@@ -46,6 +46,7 @@ function withMainThreads(fn) { // run fn on the document's comments while a modu
 function openFileLive(path) { // resolves with the synced room, null when it is not reachable; the switch that asked commits it as fileLive or drops it
   const yd = new Y.Doc(), yt = yd.getText('typst')
   const pp = new WebsocketProvider(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`, fileRoomName(docProject, path), yd, {})
+  watchStorage(pp)
   const f = { path, project: docProject, doc: docId, ydoc: yd, ytext: yt, prov: pp, shadow: '', synced: false }
   yt.observe((e, tx) => { if (tx.origin !== pp) { f.edited = true; f.typedAt = Date.now() } if (tx.origin !== 'local') fileRemote(f, e) })
   pp.awareness.on('change', () => { if (fileLive === f) renderPeers() })
@@ -61,7 +62,7 @@ function openFileLive(path) { // resolves with the synced room, null when it is 
       else if (s === true && f.dirty && roomFits(yt, path)) { f.dirty = false; if (liveTab(f.path) && docId === f.doc) $('save').textContent = t('docs.saved') } // back online: the offline edits went out with the resync
     })
     pp.on('connection-close', e => {
-      if (pp.synced) f.lostAt = Date.now()
+      if (pp.synced) { f.lostAt = Date.now(); f.lostFull = pp.storageFull } // a reconnect forgets the full storage
       if (!f.synced && (e?.code === 4403 || e?.code === 4410)) done(false)
       else if (f.synced && e?.code === 4410) fileRecreated(f).catch(err => toast(err.message))
     })

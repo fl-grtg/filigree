@@ -92,7 +92,7 @@
   "directionNoWrite": "La synchronisation dans les deux sens nécessite une clé Zotero avec accès en écriture à cette bibliothèque.",
   "groupLibrary": "{name} (groupe)",
   "personalLibrary": "Bibliothèque de {name}",
-  "mirrorReadonly": "Ce fichier est alimenté par Zotero. Une proposition ne peut pas le modifier. Les personnes ayant accès à cette bibliothèque doivent modifier l’entrée dans Zotero.",
+  "mirrorReadonly": "Ce fichier est alimenté par Zotero. Une suggestion ne peut pas le modifier. Les personnes ayant accès à cette bibliothèque doivent modifier l’entrée dans Zotero.",
   "proposalPushes": "Ce fichier se synchronise dans les deux sens : les modifications acceptées sont envoyées à Zotero avec la clé de {name}.",
   "about": "À propos de Zotero",
   "aboutText": "Connectez votre bibliothèque à l’aide d’une clé API personnelle Zotero pour rechercher des références et importer des collections sous forme de fichiers BibLaTeX.",
