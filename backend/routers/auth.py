@@ -318,6 +318,7 @@ def get_me(req: Request, user: str = Depends(deps.me)) -> dict:
         return {"user": user, "is_admin": bool(r and r["is_admin"]), "hasAvatar": bool(r and r["avatar"]),
                 "has_password": bool(pw_enabled and (auth.has_password(r["hash"]) if r else True)),
                 "import_files": pandoc.available(),
+                "mendeley": config.mendeley_enabled(),
                 "spell_language": r["spell_language"] if r else "auto",
                 "git_email": r["git_email"] if r else "",
                 "has_git_token": bool(r and r["git_token"]),
@@ -639,6 +640,8 @@ async def rename_me(b: NameChange, req: Request, user: str = Depends(deps.me)) -
             con.execute("UPDATE trash_entries SET owner=? WHERE owner=?", (new, user))
             con.execute("UPDATE zotero_accounts SET username=? WHERE username=?", (new, user))
             con.execute("UPDATE zotero_links SET linked_by=? WHERE linked_by=?", (new, user))
+            con.execute("UPDATE mendeley_accounts SET username=? WHERE username=?", (new, user))
+            con.execute("UPDATE mendeley_links SET linked_by=? WHERE linked_by=?", (new, user))
             con.execute("UPDATE sources SET added_by=? WHERE added_by=?", (new, user))
             con.execute("UPDATE source_marks SET username=? WHERE username=?", (new, user))
             con.execute("UPDATE source_reading SET username=? WHERE username=?", (new, user))

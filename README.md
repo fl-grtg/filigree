@@ -64,7 +64,7 @@ docker logs typst-editor 2>&1 | grep invite
 | | |
 | --- | --- |
 | **Write** | Start from a template or import Word, LaTeX or Markdown. Get suggestions for functions, files and citations. Click in the PDF to jump to the source. |
-| **Research** | Search for papers, read and highlight PDFs, add references by DOI, arXiv ID or ISBN, or sync a Zotero collection. |
+| **Research** | Search for papers, read and highlight PDFs, add references by DOI, arXiv ID or ISBN, or sync a Zotero collection or Mendeley folder. |
 | **Review** | Comment on the source or the PDF, mention people and suggest changes. Accept them one by one or all at once. |
 | **Compare** | See what changed between two versions, in the source or on the pages. Restore an old one or keep versions as Git commits. |
 | **Present** | Show slides with speaker notes and a timer, and use your phone as the remote. |

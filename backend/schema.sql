@@ -380,6 +380,35 @@ CREATE TABLE IF NOT EXISTS zotero_links (
 );
 CREATE INDEX IF NOT EXISTS idx_zotero_links_project ON zotero_links(project_id);
 
+-- mendeley_accounts: per-user OAuth tokens of Mendeley (Fernet-encrypted with DATA_DIR/.secret_key).
+CREATE TABLE IF NOT EXISTS mendeley_accounts (
+ username TEXT PRIMARY KEY REFERENCES users(name) ON DELETE CASCADE,
+ profile_id TEXT NOT NULL,
+ name TEXT NOT NULL DEFAULT '',
+ token_enc TEXT NOT NULL,                   -- JSON {access, refresh, expires, redirect_uri}
+ connected_at TEXT NOT NULL,
+ account_error TEXT NOT NULL DEFAULT ''     -- set when Mendeley refused the tokens, cleared by a working sync
+);
+
+-- mendeley_links: project .bib files filled from a Mendeley library, group or folder (Mendeley -> file only).
+CREATE TABLE IF NOT EXISTS mendeley_links (
+ project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+ path TEXT NOT NULL,
+ linked_by TEXT NOT NULL REFERENCES users(name) ON DELETE CASCADE,
+ library_type TEXT NOT NULL CHECK(library_type IN ('user', 'group')),
+ library_id TEXT NOT NULL,                  -- profile or group ID
+ library_name TEXT NOT NULL DEFAULT '',
+ collection_key TEXT NOT NULL DEFAULT '',   -- folder ID, '' = whole library
+ collection_name TEXT NOT NULL DEFAULT '',
+ last_hash TEXT NOT NULL DEFAULT '',        -- digest of the entries last written
+ last_synced_at TEXT NOT NULL DEFAULT '',
+ last_file_version TEXT NOT NULL DEFAULT '',
+ auto_sync INTEGER NOT NULL DEFAULT 1,
+ last_error TEXT NOT NULL DEFAULT '',
+ items TEXT NOT NULL DEFAULT '',            -- JSON document ID -> [citation key in the file, citation key in Mendeley]
+ PRIMARY KEY(project_id, path)
+);
+
 -- sources: PDFs of a project's sources (bytes in <files>/<project>/.sources/). The entries themselves stay in the .bib files.
 CREATE TABLE IF NOT EXISTS sources (
  id TEXT PRIMARY KEY,

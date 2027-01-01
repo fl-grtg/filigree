@@ -41,6 +41,9 @@ class Config:
     DISABLE_PASSWORD_LOGIN: bool = False
     ALLOW_LOCAL_WEBHOOKS: bool = False
     OPENALEX_API_KEY: str = ""
+    MENDELEY_CLIENT_ID: str = ""
+    MENDELEY_CLIENT_SECRET: str = ""
+    MENDELEY_REDIRECT_URI: str = ""
     SESSION_SECONDS: int = 1209600
     MAX_DOCS_PER_USER: int = 100
     MAX_BYTES_PER_USER: int = 2147483648
@@ -77,6 +80,7 @@ class Config:
     RATE_TEMPLATES_PER_MIN: int = 90
     RATE_TPLFOLDERS_PER_MIN: int = 60
     RATE_ZOTERO_PER_MIN: int = 30
+    RATE_MENDELEY_PER_MIN: int = 30
     RATE_PACKAGES_PER_MIN: int = 300
     RATE_CITE_PER_MIN: int = 20
     RATE_IMPORT_PER_MIN: int = 10
@@ -158,6 +162,9 @@ _STR_KEYS = (
     "OIDC_USERNAME_CLAIM",
     "OIDC_ALLOWED_GROUPS",
     "OPENALEX_API_KEY",
+    "MENDELEY_CLIENT_ID",
+    "MENDELEY_CLIENT_SECRET",
+    "MENDELEY_REDIRECT_URI",
 )
 _BOOL_KEYS = ("TRUST_PROXY", "REGISTRATION_INVITE_LINKS", "OIDC_AUTO_REGISTER", "OIDC_AUTO_REDIRECT", "DISABLE_PASSWORD_LOGIN", "ALLOW_LOCAL_WEBHOOKS")
 _PATH_KEYS = ("DATA_DIR",)
@@ -165,7 +172,7 @@ _INT_KEYS = ("PORT", "SESSION_SECONDS", "MAX_DOCS_PER_USER", "MAX_BYTES_PER_USER
              "MAX_FILES_PER_DOC", "MAX_SOURCE_PDF_BYTES", "RATE_REGISTER_PER_HOUR")
 _RATE_KEYS = ("LOGIN", "AUTH", "JOIN", "READ", "SEARCH", "FILES", "FILE_READ", "FILES_LIST", "SIDEBAR", "SAVE", "COMMENTS", "EXPORT", "EXPORT_DOC", "PW",
               "INVITE", "SHARE", "SNAPSHOTS", "CREATE", "DUPLICATE", "AVATAR", "FOLDERS", "KEYS", "MCP",
-              "RENAME", "DELETE", "RESTORE", "MOVE", "TEMPLATES", "TPLFOLDERS", "ZOTERO", "PACKAGES", "CITE", "IMPORT")
+              "RENAME", "DELETE", "RESTORE", "MOVE", "TEMPLATES", "TPLFOLDERS", "ZOTERO", "MENDELEY", "PACKAGES", "CITE", "IMPORT")
 _ENV_KEYS = _STR_KEYS + _BOOL_KEYS + _PATH_KEYS + _INT_KEYS + tuple(f"RATE_{k}_PER_MIN" for k in _RATE_KEYS)
 
 # (attr, min, max) ranges; out-of-range falls back to the default with a warning.
@@ -242,7 +249,8 @@ def load() -> Config:
         log.warning("COOKIE_SECURE=%r invalid, using default %r", vals["COOKIE_SECURE"], d.COOKIE_SECURE)
         vals["COOKIE_SECURE"] = d.COOKIE_SECURE
     for k in ("FONTS_DIR", "OIDC_ISSUER_URL", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_REDIRECT_URI",
-              "OIDC_PROVIDER_NAME", "OIDC_SCOPES", "OIDC_USERNAME_CLAIM", "OIDC_ALLOWED_GROUPS", "OPENALEX_API_KEY"):
+              "OIDC_PROVIDER_NAME", "OIDC_SCOPES", "OIDC_USERNAME_CLAIM", "OIDC_ALLOWED_GROUPS", "OPENALEX_API_KEY",
+              "MENDELEY_CLIENT_ID", "MENDELEY_CLIENT_SECRET", "MENDELEY_REDIRECT_URI"):
         vals[k] = str(vals[k] or "").strip()
     if not vals["OIDC_PROVIDER_NAME"]:
         vals["OIDC_PROVIDER_NAME"] = d.OIDC_PROVIDER_NAME
@@ -264,3 +272,8 @@ def load() -> Config:
 def oidc_enabled(cfg: Config | None = None) -> bool:
     c = cfg if cfg is not None else load()
     return bool(c.OIDC_ISSUER_URL and c.OIDC_CLIENT_ID)
+
+
+def mendeley_enabled(cfg: Config | None = None) -> bool:
+    c = cfg if cfg is not None else load()
+    return bool(c.MENDELEY_CLIENT_ID and c.MENDELEY_CLIENT_SECRET)

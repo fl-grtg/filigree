@@ -93,6 +93,7 @@ Rate limits are counted per client and endpoint group. All values are requests p
 | `RATE_TEMPLATES_PER_MIN` | `20` | Template saves, deletes and moves |
 | `RATE_TPLFOLDERS_PER_MIN` | `20` | Template folder operations |
 | `RATE_ZOTERO_PER_MIN` | `30` | Zotero requests (connect, browse, search, import, sync) |
+| `RATE_MENDELEY_PER_MIN` | `30` | Mendeley requests (connect, browse, search, import, sync) |
 | `RATE_PACKAGES_PER_MIN` | `300` | Requests per user for `@preview` packages the server has not cached yet, and for the package index. For read links: all package requests per client; packages not cached yet also spend `RATE_READ_PER_MIN` |
 | `RATE_CITE_PER_MIN` | `20` | Paper searches and citation lookups by DOI, arXiv ID or ISBN |
 | `RATE_IMPORT_PER_MIN` | `10` | Imports of Word, LaTeX and Markdown files |
@@ -113,7 +114,23 @@ It logs a warning (and keeps running) when:
 
 - An `invite-only` server has no account yet. The warning contains the [setup link](installation.md#first-sign-in).
 - Only one of `OIDC_ISSUER_URL` and `OIDC_CLIENT_ID` is set, so OIDC stays disabled.
+- Only one of `MENDELEY_CLIENT_ID` and `MENDELEY_CLIENT_SECRET` is set, so Mendeley stays disabled, or both are set without `MENDELEY_REDIRECT_URI`.
 - The Typst CLI is not on `PATH`, so server-side export and rendering are unavailable.
+
+## Mendeley
+
+Users can only connect Mendeley if you register an app there, which is free. Without it, Mendeley does not show in the interface.
+
+1. Sign in at [dev.mendeley.com/myapps.html](https://dev.mendeley.com/myapps.html) and register an app. As redirect URL enter `https://<your-domain>/api/mendeley/callback`. Copy the client ID and the secret; the secret is shown only once.
+2. Set the values below and restart the server. Each user then connects their own account under Settings → Integrations.
+
+| Setting | Default | Description |
+|---|---|---|
+| `MENDELEY_CLIENT_ID` | empty | ID of the app. Required together with the secret. |
+| `MENDELEY_CLIENT_SECRET` | empty | Secret of the app. |
+| `MENDELEY_REDIRECT_URI` | empty | The redirect URL, exactly as registered. If empty, it is derived from the request. Set it in production. After changing it, connected users may have to connect again. |
+
+Mendeley has no read-only permission: its consent page asks for access to the whole account. Typst Editor only reads. It stores the tokens encrypted and sends them to `api.mendeley.com` only. If you remove the app from the configuration, linked files stay as they are, stop syncing and can still be unlinked.
 
 ## Example `.env`
 

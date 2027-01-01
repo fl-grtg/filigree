@@ -476,12 +476,12 @@ function paintProjects(box, shared, only = '') { // only: the project panel, one
     const entryRow = (item, level, folder) => {
       const { name } = item, hitKey = 'f:' + p.id + '/' + name
       const fileMeta = entries.files.find(f => f.path === name)
-      const zlink = fileMeta?.zotero || null
+      const zlink = bibLinkOf(fileMeta)
       const row = el('div', 'doc sub' + (docProject === p.id && activeFile === name ? ' cur' : '')); row.appendChild(searching ? searchTextEl('t', name) : nameSplitEl('t', item.label)); row.title = zlink ? `${name} — ${window.zoteroLinkTitle?.(zlink) || ''}` : name
       if (zlink) {
         const spinning = !!window.isZoteroSyncing?.(p.id, name)
         const badge = el('button', 'zoteroBadge' + (zlink.last_error ? ' warn' : '') + (spinning ? ' spinning' : '')), canSync = projectEditable(p) && !window.changeSession
-        badge.type = 'button'; badge.dataset.zoteroSync = p.id + ':' + name; badge.innerHTML = svgI(TOOL_ICONS.sync); badge.disabled = !canSync
+        badge.type = 'button'; badge.dataset.zoteroSync = p.id + ':' + name; badge.innerHTML = svgI(TOOL_ICONS[bibFrom(zlink) === 'mendeley' ? 'mendeleySync' : 'sync']); badge.disabled = !canSync
         badge.title = (canSync ? t('zotero.syncNow') + ' · ' : '') + (window.zoteroLinkTitle?.(zlink) || ''); badge.setAttribute('aria-label', badge.title)
         badge.onclick = async e => { e.stopPropagation(); badge.classList.add('spinning'); try { await window.syncZoteroFile?.(p.id, name) } finally { badge.classList.remove('spinning') } }
         row.appendChild(badge)
@@ -753,6 +753,7 @@ function projectCreateItems(p, folder, anchor) {
     }) },
   )
   if (!window.changeSession) items.push({ label: t('zotero.importMenu'), title: t('zotero.importMenuHint'), run: run(() => window.openZoteroImport?.(p, folder)) })
+  if (!window.changeSession && mendeleyOn) items.push({ label: t('mendeley.importMenu'), title: t('mendeley.importMenuHint'), run: run(() => window.openZoteroImport?.(p, folder, null, 'mendeley')) })
   return items
 }
 async function newProjectFolder(p, parent = '') {
@@ -1127,9 +1128,9 @@ function entryMenuItems(p, entry, actions) {
   const trash = actions.find(b => b.dataset.menuKey === 'trash')
   const session = !!window.changeSession
   const writable = projectEditable(p) && !session
-  const zlink = entry.kind === 'file' ? (p.files || []).find(f => f.path === entry.name)?.zotero : null
+  const zlink = entry.kind === 'file' ? bibLinkOf((p.files || []).find(f => f.path === entry.name)) : null
   return [
-    writable && zlink && { label: t('zotero.title'), submenu: () => window.zoteroMenuItems?.(p.id, entry.name) || [] },
+    writable && zlink && { label: bibText(bibFrom(zlink), 'zotero.title'), submenu: () => window.zoteroMenuItems?.(p.id, entry.name) || [] },
     rename && menuButtonItem(rename, what),
     writable && convertMenuItem(p, entry),
     writable && sidebarMenuItem('duplicate', () => transferEntryTo(p, entry, p, entryFolder(entry), false, { askName: false, duplicate: true }), { what }),

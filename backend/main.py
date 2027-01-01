@@ -31,6 +31,7 @@ from backend.routers import (
     fonts,
     frontend,
     library_copy,
+    mendeley,
     notifications,
     oidc,
     package_index,
@@ -53,6 +54,7 @@ from backend.routers.auth import _cookie_secure  # noqa: F401
 from backend.routers.export import prune_old_exports  # noqa: F401
 from backend.routers.frontend import FRONT_FILES  # noqa: F401
 from backend.services import accounts, project_git
+from backend.services import mendeley as mendeley_svc
 from backend.services import zotero as zotero_svc
 from backend.services.body_limit import BodyLimit
 from backend.services.locks import (  # noqa: F401
@@ -71,6 +73,19 @@ from backend.services.sidebar import _SIDEBAR_Q  # noqa: F401
 from backend.services.sources import reap_files as reap_source_files
 
 log = logging.getLogger("typst.main")
+
+
+class _CallbackQuery(logging.Filter):
+    """Keep the one-time codes of sign-in callbacks out of the access log."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) == 5 and "/callback?" in str(args[2]):
+            record.args = (*args[:2], str(args[2]).split("?", 1)[0], *args[3:])
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(_CallbackQuery())
 
 
 config.load()  # an invalid config.toml refuses to start here, before the DB path is derived from it
@@ -125,6 +140,7 @@ async def _app_lifespan(app: FastAPI):
         # SystemExit (BaseException) propagates through the except below.
         _proxy_startup_check(_cfg)
         oidc_startup_check(_cfg)
+        mendeley_svc.startup_check(_cfg)
     except Exception:
         pass
     # Paths resolve lazily (db.get_db_path/get_files_dir follow DATA_DIR).
@@ -152,12 +168,13 @@ async def _app_lifespan(app: FastAPI):
     except Exception as e:
         log.warning("git sweep failed: %s", e)
     zotero_task = asyncio.create_task(zotero_svc.auto_sync_loop(), name="zotero-auto-sync")
+    mendeley_task = asyncio.create_task(mendeley_svc.auto_sync_loop(), name="mendeley-auto-sync")
     clean_task = asyncio.create_task(cleanup_loop(), name="cleanup")
     sync.ensure_flusher()  # retries failed saves (quota, busy DB) even before any socket connects
     try:
         yield
     finally:
-        for task in (zotero_task, clean_task):
+        for task in (zotero_task, mendeley_task, clean_task):
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
@@ -276,6 +293,7 @@ app.include_router(readmode.router)
 app.include_router(packages.router)
 app.include_router(package_index.router)
 app.include_router(zotero.router)
+app.include_router(mendeley.router)
 app.include_router(cite_lookup.router)
 app.include_router(sources.router)
 app.include_router(system.router)

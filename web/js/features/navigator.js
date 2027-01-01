@@ -330,7 +330,7 @@ function commandItems() { // what can be done right now: shortcuts, menus, visib
   for (const [id, key] of SETTINGS_CATS) {
     const icon = svgI(settingsIcons[id] || settingsIcons.editor), section = t(key), title = t('settings.title')
     add(title + ': ' + section, () => window.openSettingsCategory(id), title, '', icon)
-    for (const name of SETTINGS_IN[id] || []) add(title + ': ' + t(name), () => window.openSettingsCategory(id), title + ' / ' + section, '', icon)
+    for (const name of SETTINGS_IN[id] || []) if (name !== 'mendeley.title' || mendeleyOn) add(title + ': ' + t(name), () => window.openSettingsCategory(id), title + ' / ' + section, '', icon)
   }
   return items
 }

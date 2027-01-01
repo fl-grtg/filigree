@@ -21,8 +21,8 @@ from pycrdt import Doc, Text
 
 from backend import config, db, deps, sync
 from backend.constants import ENTRY, MAX_BIB_TXT, MAX_TXT, MAX_TXT_LABEL, TITLE_MAX, UPLOAD_MAX
+from backend.services import bib_links, projects, quota, resources, trash
 from backend.services import fonts as fonts_svc
-from backend.services import projects, quota, resources, trash
 from backend.services.docfiles import check_depth, file_type, safe_name, safe_rename_target, store
 from backend.services.locks import _named_lock
 from backend.services.sidebar import notify_sidebar
@@ -160,7 +160,7 @@ def put(con: sqlite3.Connection, project_id: str, path: str, data: bytes, backup
 
 def remove_metadata(con: sqlite3.Connection, project_id: str, path: str) -> None:
     con.execute("DELETE FROM project_files WHERE project_id=? AND path=?", (project_id, path))
-    con.execute("DELETE FROM zotero_links WHERE project_id=? AND path=?", (project_id, path))
+    bib_links.remove(con, project_id, path)
     con.execute("DELETE FROM file_rooms WHERE project_id=? AND path=?", (project_id, path))
 
 
@@ -273,11 +273,7 @@ def relocate_files(con: sqlite3.Connection, project_id: str, moves: dict[str, st
     reaching what it reached. Returns the project paths before the move (the documents' rewrite needs them)."""
     paths = {r[0] for r in con.execute("SELECT path FROM project_files WHERE project_id=?", (project_id,))}
     typ = texts(con, project_id) if fix_refs else {}
-    saved_links = {
-        r["path"]: dict(r)
-        for r in con.execute("SELECT * FROM zotero_links WHERE project_id=?", (project_id,))
-        if r["path"] in moves
-    }
+    saved_links = bib_links.saved(con, project_id)
     data = {old: remove(con, project_id, old, backups) for old in moves}
     # Moving a folder up can reuse an old path. Vacate shallower paths first.
     for old in sorted(moves, key=len):
@@ -286,8 +282,7 @@ def relocate_files(con: sqlite3.Connection, project_id: str, moves: dict[str, st
             data[old] = relocate_refs(typ.pop(old), posixpath.dirname(old), posixpath.dirname(new), moves, paths).encode()
         put(con, project_id, new, data[old], backups)
         if old in saved_links and new.lower().endswith(".bib"):
-            lnk = {**saved_links[old], "path": new}
-            con.execute(f"INSERT INTO zotero_links({','.join(lnk)}) VALUES ({','.join('?' * len(lnk))})", tuple(lnk.values()))
+            bib_links.restore(con, saved_links[old], new)
         con.execute("UPDATE comments SET path=? WHERE path=? AND doc_id IN (SELECT id FROM docs WHERE project_id=?)", (new, old, project_id))
         con.execute("UPDATE OR REPLACE project_pins SET item=? WHERE project_id=? AND item=?",
                     (f"file:{project_id}:{new}", project_id, f"file:{project_id}:{old}"))

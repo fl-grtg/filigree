@@ -18,7 +18,18 @@ from pycrdt import Doc, Text
 
 from backend import config, db, deps, sync, textdiff
 from backend.constants import MAX_BIB_TXT, MAX_TXT, TITLE_MAX
-from backend.services import agents, file_rooms, passages, project_files, projects, quota, resources, sources, trash
+from backend.services import (
+    agents,
+    bib_links,
+    file_rooms,
+    passages,
+    project_files,
+    projects,
+    quota,
+    resources,
+    sources,
+    trash,
+)
 from backend.services.docfiles import file_type
 from backend.services.locks import _named_lock
 from backend.services.sidebar import emit_doc
@@ -105,11 +116,11 @@ def _text_max(file: dict) -> int:
 
 
 def check_mirror(con, project: str, file: dict) -> None:
-    """A pull-only Zotero mirror takes its text from Zotero: a proposed edit would only pause its sync."""
+    """A pull-only mirror takes its text from Zotero or Mendeley: a proposed edit would only pause its sync."""
     edits = file["action"] == "modify" or file.get("changes") or file["action"] == "rename" and file.get("content") != file.get("base")
-    if file["kind"] == "file" and edits and con.execute(
-            "SELECT 1 FROM zotero_links WHERE project_id=? AND path=? AND direction='pull'", (project, file["path"])).fetchone():
-        raise HTTPException(409, f"{file['path']} mirrors a Zotero library and cannot be changed by a proposal")
+    link = bib_links.find(con, project, file["path"]) if file["kind"] == "file" and edits else None
+    if link and link[1] == "pull":
+        raise HTTPException(409, f"{file['path']} mirrors a {link[0]} library and cannot be changed by a proposal")
 
 
 def validate_file(file: dict) -> None:
@@ -829,8 +840,8 @@ def accept(
                         )
                         updates.append((room, update, content))
                     else:
-                        if file["action"] == "rename" and name.lower().endswith(".bib"):  # a renamed Zotero link moves along
-                            con.execute("UPDATE zotero_links SET path=? WHERE project_id=? AND path=?", (name, project, file["path"]))
+                        if file["action"] == "rename" and name.lower().endswith(".bib"):  # a renamed link moves along
+                            bib_links.rename(con, project, file["path"], name)
                         if file["action"] in ("delete", "rename"):
                             if dry_run:
                                 project_files.remove_metadata(con, project, file["path"])

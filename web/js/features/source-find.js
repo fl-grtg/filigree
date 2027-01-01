@@ -80,7 +80,7 @@ function mountPaperFilters(state, changed) {
 // entries(): of the project's .bib files, fresh. now: those known at once. zotero(item), paste(BibTeX) and own(title) add in other ways, web: false for a proposal.
 // add(paper) and cite(entry) may reject: the message lands at the paper.
 // Without cite the pane stays open and add() shows the paper elsewhere at once; coming(paper): it is still on its way.
-function mountPaperFind(pane, { state, entries, now, canAdd, coming = () => false, add, cite, zotero, paste, own, upload, connect, web = true }) {
+function mountPaperFind(pane, { state, entries, now, canAdd, coming = () => false, add, cite, zotero, paste, own, upload, connect, connectMendeley, web = true }) {
   pane.replaceChildren()
   pane.classList.add('paperPane')
   const form = el('form', 'paperHead'), field = el('div', 'paperField'), inp = el('input'), clear = icoBtn('qClear', ICO_X), total = el('span', 'paperTotal'), out = el('div', 'paperList'), foot = el('div', 'paperFoot'), wrong = el('span', 'zoteroErr'), pick = el('button', 'btn')
@@ -100,6 +100,7 @@ function mountPaperFind(pane, { state, entries, now, canAdd, coming = () => fals
   }
   if (upload) way(welcomeIcon(wIco('upload'), 20), 'sources.uploadPdf', 'sources.dropPdf', () => upload())
   if (connect) way(svgI('<path d="M3.500 3h9L3.500 13h9"/>'), 'sources.connect', 'sources.connectHint', connect, true)
+  if (connectMendeley) way(svgI('<path d="M3 13V3l5 6 5-6v10"/>'), 'mendeley.connectSource', 'sources.connectHint', connectMendeley, true)
   if (own && canAdd()) {
     const write = el('form', 'paperWrite'), name = el('input'), key = el('input'), take = el('button', 'btn primary', t('sources.addSource')), back = el('button', 'btn', t('common.cancel')), bad = el('span', 'zoteroErr')
     let chosen = false // the key follows the title until one writes it oneself
@@ -139,7 +140,7 @@ function mountPaperFind(pane, { state, entries, now, canAdd, coming = () => fals
   foot.append(pick)
   pane.append(form, first, out, foot, filters.pop)
 
-  // Three kinds share the list: own sources (only to cite one), those of the member's Zotero, and papers of the catalogues.
+  // Three kinds share the list: own sources (only to cite one), those of the member's Zotero and Mendeley, and papers of the catalogues.
   let known = [], zot = state.zotero || [], seq = 0, asking = '', failed = null, webError = null, moved = false, typing = false, timer = 0 // typing: this search came by itself, so Enter does not take its only paper yet
   const words = () => (state.q || '').toLowerCase().split(/\s+/).filter(Boolean)
   const mine = () => {
@@ -148,7 +149,7 @@ function mountPaperFind(pane, { state, entries, now, canAdd, coming = () => fals
     return srcGroups(all).map(g => srcHere(g)[0]).filter(e => doi && doi === zoteroNormDoi(e.doi) || words().every(w => (srcWords(e) + ' ' + e.path.toLowerCase()).includes(w))).slice(0, 80)
       .map(e => ({ id: 'own|' + e.path + '|' + e.key, entry: e, title: srcNameOf(e), about: [srcPeople(e), (/\d{4}/.exec(e.year) || [''])[0], '@' + e.key, many && e.path] }))
   }
-  const ofZotero = () => zot.map(z => ({ id: 'z|' + [z.library_type, z.library_id, z.item_key].join('|'), zotero: z, title: z.title, year: z.year, doi: z.doi || '', about: [z.authors, z.year, z.library_name] }))
+  const ofZotero = () => zot.map(z => ({ id: 'z|' + [bibFrom(z), z.library_type, z.library_id, z.item_key].join('|'), zotero: z, title: z.title, year: z.year, doi: z.doi || '', about: [z.authors, z.year, z.library_name] }))
   const groups = () => {
     const own = mine(), theirs = ofZotero().filter(z => !own.some(o => o.entry === paperEntry(known, z)))
     return { own, theirs, web: (state.papers || []).filter(p => !own.some(o => o.entry === paperEntry(known, p))) }
@@ -243,10 +244,11 @@ function mountPaperFind(pane, { state, entries, now, canAdd, coming = () => fals
     total.textContent = found.length ? t(state.total === 1 ? 'sources.oneHit' : 'sources.hits', { n: paperNumber(state.total || papers.length) }) : ''
     const idleNow = web && !papers && !asking && !webError && !some && !(cite && q)
     pane.classList.toggle('fresh', idleNow)
-    const named = [ours, theirs, found.length || loading || webError ? [1] : []].filter(g => g.length).length > 1
+    const named = [ours, theirs, theirs.some(z => bibFrom(z.zotero) !== bibFrom(theirs[0].zotero)) ? [1] : [], found.length || loading || webError ? [1] : []].filter(g => g.length).length > 1
     const group = (name, nodes) => { if (nodes.length) parts.push(...named ? [el('div', 'paperGroup', name)] : [], ...nodes) }
     group(t('sources.inProject'), ours.map(card))
-    group('Zotero', theirs.map(card))
+    group('Zotero', theirs.filter(z => bibFrom(z.zotero) === 'zotero').map(card))
+    group('Mendeley', theirs.filter(z => bibFrom(z.zotero) === 'mendeley').map(card))
     const web1 = found.map(card)
     if (webError) web1.unshift(webError)
     if (loading) web1.push(waiting())
@@ -267,10 +269,16 @@ function mountPaperFind(pane, { state, entries, now, canAdd, coming = () => fals
   const typedId = q => /^(https?:|www\.|doi|arxiv|10\.|[\d\s-]+x?$)/i.test(q)
   const refresh = async () => { known = await entries(); if (pane.contains(out)) paint() }
   const askZotero = async my => { // quietly: the search works without it
-    if (!zotero || !canAdd() || !state.q || !(await loadZoteroStatus(false))?.connected) return
-    const { items: hits = [] } = await api('GET', '/api/zotero/search?' + new URLSearchParams({ q: state.q, library_type: 'all', limit: 15 })).catch(() => ({}))
-    if (my !== seq || !pane.isConnected) return
-    zot = state.zotero = hits; paint()
+    if (!zotero || !canAdd() || !state.q) return
+    const q = state.q, found = {}
+    const ask = async (from, status) => {
+      if (!(await status)?.connected) return
+      const { items: hits = [] } = await api('GET', `/api/${from}/search?` + new URLSearchParams({ q, library_type: 'all', limit: 15 })).catch(() => ({}))
+      if (my !== seq || !pane.isConnected) return
+      found[from] = hits.map(h => ({ ...h, provider: from }))
+      zot = state.zotero = [...found.zotero || [], ...found.mendeley || []]; paint()
+    }
+    await Promise.all([ask('zotero', loadZoteroStatus(false)), mendeleyOn && ask('mendeley', loadMendeleyStatus())])
   }
   const search = async (page, button = null) => {
     const ask = paperAsk(state)

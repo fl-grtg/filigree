@@ -8,7 +8,7 @@ import re
 from typing import Any
 
 from backend import db
-from backend.services import cite_project, project_files, projects, sources, zotero, zotero_bib
+from backend.services import bib_links, cite_project, project_files, projects, sources, zotero, zotero_bib
 
 
 def _norm(title: str) -> str:
@@ -82,10 +82,10 @@ def _match(entries: list[dict[str, Any]], groups: list[list[dict[str, Any]]], pd
 
 
 def bib_files(project_id: str) -> list[str]:
-    """Where a new entry may go, the file most documents read first. A mirror of a Zotero library takes none."""
+    """Where a new entry may go, the file most documents read first. A mirror of a Zotero or Mendeley library takes none."""
     con = db.connect()
     try:
-        linked = {r[0] for r in con.execute("SELECT path FROM zotero_links WHERE project_id=?", (project_id,))}
+        linked = bib_links.paths(con, project_id)
         paths = [r[0] for r in con.execute("SELECT path FROM project_files WHERE project_id=? ORDER BY path", (project_id,)) if r[0].lower().endswith(".bib") and r[0] not in linked]
         texts = [project_files.doc_text(d["id"], d["content"] or "") for d in con.execute("SELECT id,content FROM docs WHERE project_id=? AND trashed=0", (project_id,))]
     finally:

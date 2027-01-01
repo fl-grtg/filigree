@@ -316,6 +316,7 @@ async def link_and_sync(project_id: str, user: str, *, path: str, library_type: 
                 raise HTTPException(409, "The Zotero link of this file changed meanwhile - try again")
 
         def _record_link(con: Any, written_ver: str) -> None:
+            con.execute("DELETE FROM mendeley_links WHERE project_id=? AND path=?", (project_id, cleaned_path))  # one source per file
             con.execute(
                 "INSERT INTO zotero_links(project_id,path,linked_by,library_type,library_id,library_name,"
                 "collection_key,collection_name,last_version,last_synced_at,last_file_version,items) "
