@@ -16,7 +16,7 @@
   "sourceConflict": "Ten sam fragment zmieniono w oryginale. Zachowano wersję roboczą. Uzgodnij treść spornego fragmentu przed ponownym wysłaniem.",
   "discardFile": "Odrzuć zmiany w pliku",
   "actions": "Działania dotyczące sugestii",
-  "acceptRelated": "Ta zmiana wymaga innych powiązanych zmian. Zaakceptować je razem? Niezależne sugestie pozostaną oczekujące.",
+  "acceptRelated": "Ta zmiana wymaga innych powiązanych zmian. Zaakceptować je razem? Pozostałe zmiany nadal będą oczekiwać.",
   "acceptRelatedAction": "Zaakceptuj powiązane zmiany",
   "acceptAction": "Zaakceptuj operację na pliku (pozostaw zmiany treści do rozpatrzenia)",
   "staleChange": "Niektóre zmiany nie pasują już do tekstu i pozostają otwarte. Zobacz oznaczone fragmenty.",

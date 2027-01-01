@@ -16,7 +16,7 @@
   "sourceConflict": "El mismo fragmento cambió en el original. Se ha conservado tu borrador. Resuelve el conflicto antes de volver a enviarlo.",
   "discardFile": "Descartar cambios del archivo",
   "actions": "Acciones de la sugerencia",
-  "acceptRelated": "Este cambio requiere otros cambios relacionados. ¿Aceptarlos juntos? Las sugerencias independientes quedarán pendientes.",
+  "acceptRelated": "Este cambio requiere otros cambios relacionados. ¿Aceptarlos juntos? Los demás cambios quedarán pendientes.",
   "acceptRelatedAction": "Aceptar cambios relacionados",
   "acceptAction": "Aceptar la acción sobre el archivo (dejar pendientes los cambios de contenido)",
   "staleChange": "Algunos cambios ya no encajan en el texto y quedan pendientes. Revisa los pasajes marcados.",

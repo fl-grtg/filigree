@@ -36,7 +36,7 @@ def _need_package(con: sqlite3.Connection, doc_id: str, package_id: str, user: s
         raise HTTPException(404, "Package not found")
     projects.require(con, row["project_id"], user)
     if write and not row["open"]:
-        raise HTTPException(409, "This proposal is completed")
+        raise HTTPException(409, "These changes were already decided")
     return row
 
 
@@ -249,7 +249,7 @@ def add_comment(doc_id: str, b: CommentNew, req: Request, user: str = Depends(de
         proposal = _need_package(con, doc_id, pkg, user, write=True)
         revision = getattr(req.state, "review_revision", 0)
         if revision and proposal and packages.get(con, proposal["project_id"], pkg)["revision"] != revision:
-            raise HTTPException(409, "Proposal changed; review again")
+            raise HTTPException(409, "These changes were updated; review again")
         agent = getattr(req.state, "agent", "")
         q = b.quote[:500]
         anchor = max(1, b.anchor)  # 1-based (UI); 0 = top alias -> line 1

@@ -16,7 +16,7 @@
   "sourceConflict": "Le même passage a été modifié dans l’original. Votre brouillon est conservé. Résolvez le conflit avant de le renvoyer.",
   "discardFile": "Abandonner les modifications du fichier",
   "actions": "Actions sur la suggestion",
-  "acceptRelated": "Cette modification dépend d’autres modifications. Les accepter ensemble ? Les suggestions indépendantes resteront en attente.",
+  "acceptRelated": "Cette modification dépend d’autres modifications. Les accepter ensemble ? Les autres modifications resteront en attente.",
   "acceptRelatedAction": "Accepter les modifications liées",
   "acceptAction": "Accepter l’action sur le fichier (laisser les modifications du contenu en attente)",
   "staleChange": "Certaines modifications ne correspondent plus au texte et restent en attente. Regardez les passages marqués.",

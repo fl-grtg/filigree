@@ -16,7 +16,7 @@
   "sourceConflict": "Dezelfde passage is in het origineel gewijzigd. Je concept is behouden. Los het conflict op voordat je het opnieuw verstuurt.",
   "discardFile": "Bestandswijzigingen verwerpen",
   "actions": "Acties voor voorstel",
-  "acceptRelated": "Deze wijziging vereist gerelateerde wijzigingen. Samen accepteren? Onafhankelijke voorstellen blijven openstaan.",
+  "acceptRelated": "Deze wijziging vereist gerelateerde wijzigingen. Samen accepteren? Alle andere wijzigingen blijven openstaan.",
   "acceptRelatedAction": "Gerelateerde wijzigingen accepteren",
   "acceptAction": "Bestandsactie accepteren (inhoudelijke wijzigingen laten openstaan)",
   "staleChange": "Sommige wijzigingen passen niet meer bij de tekst en blijven open. Bekijk de gemarkeerde passages.",
