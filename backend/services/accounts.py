@@ -200,7 +200,7 @@ def use_reset(token: str, password_hash: str) -> str:
             raise HTTPException(404, "This link is invalid, used or expired")
         name = row["username"]
         con.execute("UPDATE users SET hash=? WHERE name=?", (password_hash, name))
-        for table in ("password_resets", "sessions", "login_tokens"):
+        for table in ("password_resets", "sessions", "login_tokens", "passkeys"):  # passkeys too: somebody else may have added one
             con.execute(f"DELETE FROM {table} WHERE username=?", (name,))
         note(con, name, "reset_used", name)
     return name

@@ -3,8 +3,8 @@
 
 Run this with the same DATA_DIR as the app. The new password is read from a
 prompt (or stdin with --stdin), never from the command line, so it does not
-end up in the shell history. All sessions and #token= login links of the user
-end; --revoke-keys also revokes the API keys. Two-factor sign-in stays on:
+end up in the shell history. All sessions, #token= login links and passkeys of the
+user end; --revoke-keys also revokes the API keys. Two-factor sign-in stays on:
 scripts/admin.py reset-2fa turns it off.
 """
 from __future__ import annotations
@@ -20,7 +20,7 @@ from backend.constants import MAX_PW, MIN_PW  # noqa: E402
 
 
 def reset_password(username: str, password: str, revoke_keys: bool = False) -> str:
-    """Store the new password, end all sessions and login links and return the canonical name."""
+    """Store the new password, end all sessions, login links and passkeys and return the canonical name."""
     if not MIN_PW <= len(password) <= MAX_PW:
         raise SystemExit("password: %d-%d characters" % (MIN_PW, MAX_PW))
     con = db.connect()
@@ -32,6 +32,7 @@ def reset_password(username: str, password: str, revoke_keys: bool = False) -> s
         con.execute("DELETE FROM sessions WHERE username=?", (row["name"],))
         con.execute("DELETE FROM login_tokens WHERE username=?", (row["name"],))
         con.execute("DELETE FROM password_resets WHERE username=?", (row["name"],))
+        con.execute("DELETE FROM passkeys WHERE username=?", (row["name"],))
         if revoke_keys:
             con.execute("UPDATE api_keys SET revoked=1 WHERE username=?", (row["name"],))
         con.commit()
