@@ -614,7 +614,8 @@ function tokenVisibility(input, eye, showLabel, hideLabel) {
   show(false)
   return show
 }
-function storageSize(bytes) { // whole MB below 1 GB, one decimal at most from there (binary units, like the configured limit)
+function storageSize(bytes) { // ∞ = no limit, whole MB below 1 GB, one decimal at most from there (binary units, like the configured limit)
+  if (bytes >= 2 ** 50) return '∞'
   const mb = Math.round(bytes / 1048576), num = (value, digits) => new Intl.NumberFormat(langCur, { maximumFractionDigits: digits }).format(value)
   return mb < 1024 ? t('docs.sizeMb', { mb: num(mb, 0) }) : t('settings.sizeGb', { gb: num(bytes / 1073741824, 1) })
 }
@@ -881,7 +882,9 @@ function renderSettings() {
     const used = Math.max(0, Number(d.storage.used) || 0), limit = Math.max(0, Number(d.storage.limit) || 0)
     const ratio = limit ? Math.min(100, used / limit * 100) : 0
     const summary = el('div', 'storageSummary')
-    summary.append(el('span', 'storageLabel', t('settings.storageUsage', { used: storageSize(used), limit: storageSize(limit) })))
+    const label = el('span', 'storageLabel')
+    label.append(...t('settings.storageUsage', { used: storageSize(used), limit: storageSize(limit) }).split(/(∞)/).map(x => x === '∞' ? el('span', 'inf', x) : x))
+    summary.append(label)
     const meter = el('div', 'storageMeter')
     meter.setAttribute('role', 'progressbar'); meter.setAttribute('aria-label', t('settings.storageTitle'))
     meter.setAttribute('aria-valuemin', '0'); meter.setAttribute('aria-valuemax', '100'); meter.setAttribute('aria-valuenow', String(Math.round(ratio)))

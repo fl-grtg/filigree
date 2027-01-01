@@ -590,7 +590,7 @@ async def rename_me(b: NameChange, req: Request, user: str = Depends(deps.me)) -
     try:
         with db.tx() as con:
             row = con.execute(
-                "SELECT hash, avatar, oidc_issuer, oidc_sub, migration_bytes, spell_language, git_email, git_token, git_host, is_admin, created_at, last_seen, blocked_at FROM users WHERE name=?",
+                "SELECT hash, avatar, oidc_issuer, oidc_sub, migration_bytes, spell_language, git_email, git_token, git_host, is_admin, created_at, last_seen, blocked_at, storage_limit FROM users WHERE name=?",
                 (user,),
             ).fetchone()
             if not row:
@@ -603,10 +603,10 @@ async def rename_me(b: NameChange, req: Request, user: str = Depends(deps.me)) -
             con.execute("UPDATE users SET oidc_issuer='', oidc_sub='' WHERE name=?", (user,))
             con.execute(
                 "INSERT INTO users (name, hash, avatar, oidc_issuer, oidc_sub, migration_bytes, spell_language, git_email, git_token, git_host, "
-                "is_admin, created_at, last_seen) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "is_admin, created_at, last_seen, storage_limit) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (new, row["hash"], row["avatar"], row["oidc_issuer"], row["oidc_sub"],
                  row["migration_bytes"], row["spell_language"], row["git_email"], row["git_token"], row["git_host"],
-                 row["is_admin"], row["created_at"], row["last_seen"]),
+                 row["is_admin"], row["created_at"], row["last_seen"], row["storage_limit"]),
             )
             con.execute("UPDATE sessions SET username=? WHERE username=?", (new, user))
             con.execute("UPDATE docs SET owner=? WHERE owner=?", (new, user))
