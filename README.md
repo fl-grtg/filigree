@@ -6,16 +6,6 @@
 
 <p align="center">
   <strong>A self-hosted Typst editor for teams and AI agents.</strong>
-  <br />
-  <sub>Formerly Typst Editor. <a href="docs/self-hosting/backup-and-upgrades.md#upgrading">What changes for existing installations</a></sub>
-</p>
-
-<p align="center">
-  <a href="#quick-start"><strong>Quick start</strong></a> ·
-  <a href="docs/usage/using-the-editor.md">Editor guide</a> ·
-  <a href="docs/self-hosting/installation.md">Self-hosting</a> ·
-  <a href="docs/usage/agents-and-mcp.md">Agents</a> ·
-  <a href="docs/README.md">All docs</a>
 </p>
 
 <p align="center">
@@ -27,21 +17,30 @@
 <p align="center">
   <a href="https://fl-grtg.github.io/filigree/demo/"><picture><source media="(prefers-color-scheme: dark)" srcset="./.github/try-demo-dark.webp" /><img src="./.github/try-demo.webp" width="153" alt="Try the demo" /></picture></a>
   <br />
-  <sub>No account needed. Starts in about 20 seconds on <a href="https://mybinder.org">Binder</a>.</sub>
+  <sub>Demo starts in about 20 seconds on <a href="https://mybinder.org">Binder</a>.</sub>
 </p>
 
 <a href="./.github/demo.avif">
   <img src="./.github/demo.avif" width="100%" alt="A short film of the editor: two people write a field report together with a live PDF preview, quote a source and ask an agent for a check in a comment." />
 </a>
 
-- **Write together.** Everyone works in the same [Typst](https://typst.app/) document and sees the PDF change as they type.
-- **Cite what you read.** Find papers, mark passages in their PDFs and quote them with citation and page.
-- **Let agents help.** They read, comment and propose edits. You decide what goes in.
-- **Keep it yours.** Your projects stay on your server. Export to PDF, Word or LaTeX whenever you like.
+## Features
+
+- **Live collaboration.** Write in the same document and watch the PDF change as you type.
+
+- **Comments and review.** Comment on the source or the PDF. Accept suggested changes one by one.
+
+- **Papers and citations.** Find papers, quote from their PDFs and sync your Zotero collection.
+
+- **Version history.** Compare versions page by page, restore them or keep them in Git.
+
+- **Import and export.** Bring in Word, LaTeX or Markdown. Export to PDF, Word or LaTeX.
+
+- **Presentations.** Present with speaker notes and use your phone as the remote.
 
 ## Quick start
 
-You need Docker with the Compose plugin. In an empty directory, run:
+With Docker Compose, run this in an empty directory:
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/fl-grtg/filigree/main/compose.yml
@@ -49,9 +48,7 @@ docker compose up -d
 docker compose logs app | grep invite
 ```
 
-Open the link from the logs and choose a name and password. This first account is the administrator. Then choose **New project** and pick a template.
-
-The editor listens on localhost only. To open it to your team, set up [HTTPS](docs/self-hosting/reverse-proxy.md) and [invite people](docs/self-hosting/installation.md#managing-accounts).
+Open the link from the logs and create the administrator account. The server listens on localhost only until you [set up HTTPS](docs/self-hosting/reverse-proxy.md).
 
 <details>
 <summary>Use Docker without Compose</summary>
@@ -67,38 +64,29 @@ docker logs filigree 2>&1 | grep invite
 
 </details>
 
-## What you can do
+The [installation guide](docs/self-hosting/installation.md) covers the full setup, including release channels, the hardened container and running without Docker.
 
-| | |
-| --- | --- |
-| **Write** | Start from a template or import Word, OpenDocument, LaTeX or Markdown. Get suggestions for functions, files and citations. Click in the PDF to jump to the source. |
-| **Research** | Search for papers, read and highlight PDFs, add references by DOI, arXiv ID or ISBN, or sync a Zotero collection. |
-| **Review** | Comment on the source or the PDF, mention people and suggest changes. Accept them one by one or all at once. |
-| **Compare** | See what changed between two versions, in the source or on the pages. Restore an old one or keep versions as Git commits. |
-| **Present** | Show slides with speaker notes and a timer, and use your phone as the remote. |
-| **Publish** | Check for missing references and leftover notes, then export to PDF, SVG, PNG, Word or LaTeX. |
+## Agents
 
-The [editor guide](docs/usage/using-the-editor.md) explains all of it.
+Claude Code, Codex, OpenCode and other MCP clients can read projects, edit files, render pages and comment. With a reviewer key, an agent can only comment and propose changes, and you decide what goes in.
 
-## Work with agents
+To connect one, copy the setup prompt from **Settings > API and agent** and paste it into your agent. You can also [set it up by hand](docs/usage/agents-and-mcp.md#connecting-a-client).
 
-Connect Claude Code, OpenCode or another client to the built-in [MCP server](docs/usage/agents-and-mcp.md). Then mention the agent in a comment or ask it directly:
+## Docs
 
-> Check the first flowering dates against the survey data and propose corrections.
+- [Using the editor](docs/usage/using-the-editor.md): projects, review, versions, sources and export
+- [Managing accounts](docs/self-hosting/installation.md#managing-accounts): invite people and reset passwords
+- [Configuration](docs/self-hosting/configuration.md): registration, storage limits and all other settings
+- [Backups and upgrades](docs/self-hosting/backup-and-upgrades.md): read this before your first update
 
-The agent can render its proposal and check the pages before you see it. With a reviewer key it can only comment and propose, so your document stays as it is until you accept a change. You can limit a key to one project.
+[All docs](docs/README.md) also cover single sign-on, agents and development.
 
-## Host it for your team
+## Contributing
 
-- [Installation](docs/self-hosting/installation.md): hardened container, release channels, running without Docker
-- [Configuration](docs/self-hosting/configuration.md): registration, storage limits, rate limits
-- [Single sign-on](docs/self-hosting/single-sign-on.md) with OpenID Connect
-- [Backups and upgrades](docs/self-hosting/backup-and-upgrades.md): read this before you update
+Bug reports and pull requests are welcome. Please [open an issue](https://github.com/fl-grtg/filigree/issues) before you start on a new feature or a larger change. [CONTRIBUTING.md](.github/CONTRIBUTING.md) explains the rules, the [development guide](docs/development/development.md) the local setup. Report vulnerabilities privately, see [SECURITY.md](.github/SECURITY.md).
 
-The preview is compiled in each browser, so the server has little to do. Compiler, fonts and packages come from your server, and browsers need no other host.
+If you like filigree, leave a star or tell someone who still writes LaTeX by hand.
 
-## Contribute
+## License
 
-Start with the [development guide](docs/development/development.md) and [CONTRIBUTING.md](.github/CONTRIBUTING.md). Please report security problems privately, as described in [SECURITY.md](.github/SECURITY.md).
-
-Licensed under [Apache 2.0](LICENSE). Third-party components are listed in [NOTICE](NOTICE).
+[Apache 2.0](LICENSE). Third-party components are listed in [NOTICE](NOTICE).
