@@ -5,7 +5,7 @@ import sqlite3
 import threading
 
 import pytest
-from conftest import make_doc, project_of, put_file, register_user
+from conftest import make_doc, project_of, put_file, register_user, wait_for
 from fastapi import HTTPException
 from pycrdt import Doc, Text
 
@@ -541,6 +541,59 @@ def test_a_busy_database_is_not_reported_as_a_full_storage(c, monkeypatch):
     monkeypatch.setattr(quota, "user_bytes", busy)
     sync.invalidate_quota_cache()
     assert not sync.persist(did) and r.dirty and not r.quota_blocked
+    r.quota_blocked = True  # full before: a busy retry saved nothing, so it does not say that either
+    assert not sync.persist(did) and r.dirty and r.quota_blocked
+
+
+@pytest.mark.parametrize("module", [False, True])
+def test_hidden_crdt_data_does_not_get_around_the_limit(c, monkeypatch, module):
+    register_user(c, "alice")
+    key = did = make_doc(c, "D", "one two three")
+    if module:
+        pid = project_of(c, did)
+        put_file(c, pid, "m.typ", b"one two three")
+        key = file_rooms.key(pid, "m.typ")
+    r = sync.room(key)
+    stored = sync._store(key).stored_size(key)
+    _over_limit(monkeypatch, quota.user_bytes("alice") + 1000)
+    with r.doc_lock, r.doc.transaction():
+        r.doc.get("junk", type=Text).__iadd__("x" * 100_000)
+    _cut(r, 0, 1)
+    assert not sync.persist(key) and r.quota_blocked  # refused by the save itself
+    _over_limit(monkeypatch)
+    assert not sync.persist(key) and sync._store(key).stored_size(key) == stored  # and by the check before it
+
+
+def test_many_deletions_in_a_much_edited_text_are_saved_over_the_limit(c, monkeypatch):
+    register_user(c, "alice")
+    did = make_doc(c, "D", "word text " * 100)
+    r = sync.room(did)
+    _over_limit(monkeypatch)
+    rng = random.Random(1)
+    for left in range(999, 300, -1):  # the CRDT state ends up far larger than the text
+        at = rng.randrange(left)
+        _cut(r, at, at + 1)
+        assert sync.persist(did), left
+
+
+def test_trashing_over_the_limit_keeps_a_deletion(c, monkeypatch):
+    register_user(c, "alice")
+    did = make_doc(c, "D", "one two three")
+    r = sync.room(did)
+    _over_limit(monkeypatch)
+    _type(r, " four")
+    assert not sync.persist(did)
+    _cut(r, 3, 18)
+    assert c.post(f"/api/docs/{did}/trash").status_code == 200 and _stored(did) == "one"
+
+
+def test_shortening_a_template_over_the_limit_is_saved(c, monkeypatch):
+    register_user(c, "alice")
+    assert c.post("/api/templates", json={"name": "t.typ", "content": "one two"}).is_success
+    _over_limit(monkeypatch)
+    assert c.post("/api/templates", json={"name": "t.typ", "content": "one two three"}).status_code == 413
+    assert c.post("/api/templates", json={"name": "new.typ", "content": ""}).status_code == 413
+    assert c.post("/api/templates", json={"name": "t.typ", "content": "one"}).is_success
 
 
 def test_live_editors_learn_that_the_storage_is_full(c, monkeypatch):
@@ -554,10 +607,12 @@ def test_live_editors_learn_that_the_storage_is_full(c, monkeypatch):
         ws.receive_bytes()  # sync step 1
         r = sync.rooms[did]
         _type(r, "b")
+        wait_for(lambda: r.quota_told)  # receive_bytes alone would wait forever
         assert ws.receive_bytes() == full
         with c.websocket_connect(f"/ws/{did}") as late:
             late.receive_bytes()
             assert late.receive_bytes() == full  # who joins later learns it at once
         _over_limit(monkeypatch, 10 ** 6)
+        wait_for(lambda: not r.quota_told)
         assert ws.receive_bytes() == room_left
     assert _stored(did) == "ab"

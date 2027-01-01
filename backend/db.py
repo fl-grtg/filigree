@@ -1085,19 +1085,20 @@ def save_room(doc_id: str, yjs: bytes, text: str) -> bool:
         if not row or row["trashed"]:
             return False
         old, new = len(row["content"].encode("utf-8")), len(text.encode("utf-8"))
-        quota.check_growth(row["owner"], old, new, con, extra=new + len(yjs) - old - len(row["yjs"] or b''))
+        was = len(row["yjs"] or b'')
+        quota.check_growth(row["owner"], old, new, con, extra=new + len(yjs) - old - was, states=(was, len(yjs)))
         con.execute("UPDATE docs SET yjs=?, content=?, updated_at=? WHERE id=?",
                     (yjs, text, now_iso(), doc_id))
     quota.invalidate_quota_cache(row["owner"])
     return text != row["content"]
 
 
-def stored_len(doc_id: str) -> int:
-    """Bytes of the saved text."""
+def stored_size(doc_id: str) -> tuple[int, int]:
+    """Bytes of the saved text and of its CRDT state."""
     con = connect()
     try:
-        r = con.execute("SELECT LENGTH(CAST(content AS BLOB)) FROM docs WHERE id=?", (doc_id,)).fetchone()
-        return r[0] if r else 0
+        r = con.execute("SELECT LENGTH(CAST(content AS BLOB)), COALESCE(LENGTH(yjs),0) FROM docs WHERE id=?", (doc_id,)).fetchone()
+        return (r[0], r[1]) if r else (0, 0)
     finally:
         con.close()
 

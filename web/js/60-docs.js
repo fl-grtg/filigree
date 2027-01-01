@@ -1091,7 +1091,8 @@ let connT = 0 // debounced disconnect paint: brief flaps stay invisible, no flic
 function paintSaveCloud() { // single source of truth for cloud classes + tooltip (save errors/retry win over connection state)
   const dot = $('wsDot'), sv = $('save')
   if (!dot || !sv) return
-  if (sv.textContent === t('docs.saved') && shownRoom()?.storageFull) sv.textContent = t('docs.storageFull') // whoever painted it only knows that the server has the text
+  const full = !!shownRoom()?.storageFull // the status follows the room on screen; whoever painted "saved" only knows that the server has the text
+  if (sv.textContent === t(full ? 'docs.saved' : 'docs.storageFull')) sv.textContent = t(full ? 'docs.storageFull' : 'docs.saved')
   const txt = sv.textContent
   if (tplName) dot.classList.toggle('is-off', navigator.onLine === false)
   const warn = !!txt && txt !== t('docs.saved') && txt !== t('docs.saving') && txt !== t('docs.offlineRetry')

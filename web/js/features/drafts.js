@@ -12,12 +12,12 @@ function roomUnsent(pp, yt, path) { // a dropped network leaves the socket "conn
 }
 const MSG_STORAGE = 4 // backend/sync.py: 1 = the owner's storage is full and the room's new text is not saved, 0 = saved again
 function watchStorage(pp) {
-  pp.on('status', e => { if (e.status === 'connected') pp.storageFull = false }) // the server says it again after every connect
+  pp.on('status', e => { if (e.status === 'connected') { pp.storageFull = false; paintSaveCloud() } }) // the server says it again after every connect
   pp.messageHandlers[MSG_STORAGE] = (reply, message) => {
     pp.storageFull = message.arr[message.pos++] === 1
     if (shownRoom() !== pp) return // said when its tab is opened (paintSaveCloud)
     if (pp.storageFull) { $('save').textContent = t('docs.storageFull'); if (docRole !== 'reviewer') toast(t('docs.storageFull')) }
-    else if ($('save').textContent === t('docs.storageFull')) $('save').textContent = t('docs.saved')
+    else paintSaveCloud()
   }
 }
 function shownRoom() { return tplName ? null : activeFile ? liveTab(activeFile) ? fileLive.prov : null : prov }

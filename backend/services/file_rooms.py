@@ -81,16 +81,17 @@ def save_room(room: str, yjs: bytes, text: str, base: str | None = None) -> str 
     with project_files.lock(project_id):
         try:
             with db.tx() as con:
-                row = con.execute("SELECT version,size FROM project_files WHERE project_id=? AND path=?", (project_id, path)).fetchone()
+                row = con.execute("SELECT version FROM project_files WHERE project_id=? AND path=?", (project_id, path)).fetchone()
                 if not row:
                     return None
                 if row["version"] != base:  # None: the room could not read the file (gone, not UTF-8), never write over it
                     raise RuntimeError("file changed meanwhile, merge first")
+                size, state = _size(con, project_id, path)
                 v = row["version"]
                 if v != project_files.version(data):
                     v = project_files.put(con, project_id, path, data, backups)
                 save_state(con, project_id, path, yjs, v)
-                quota.check_growth(project_files.owner_of(con, project_id), row["size"], len(data), con)  # the CRDT state counts too
+                quota.check_growth(project_files.owner_of(con, project_id), size, len(data), con, states=(state, len(yjs)))  # the CRDT state counts too
         except Exception:
             project_files.undo(backups)
             raise
@@ -98,12 +99,17 @@ def save_room(room: str, yjs: bytes, text: str, base: str | None = None) -> str 
     return v
 
 
-def stored_len(room: str) -> int:
-    """Bytes of the saved file."""
+def _size(con: sqlite3.Connection, project_id: str, path: str) -> tuple[int, int]:
+    r = con.execute("SELECT f.size, COALESCE(LENGTH(r.yjs),0) FROM project_files f LEFT JOIN file_rooms r "
+                    "ON r.project_id=f.project_id AND r.path=f.path WHERE f.project_id=? AND f.path=?", (project_id, path)).fetchone()
+    return (r[0], r[1]) if r else (0, 0)
+
+
+def stored_size(room: str) -> tuple[int, int]:
+    """Bytes of the saved file and of its CRDT state."""
     con = db.connect()
     try:
-        r = con.execute("SELECT size FROM project_files WHERE project_id=? AND path=?", split(room)).fetchone()
-        return r["size"] if r else 0
+        return _size(con, *split(room))
     finally:
         con.close()
 
