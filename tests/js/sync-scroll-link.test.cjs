@@ -328,7 +328,7 @@ test('a height correction after a reader scroll is not a second reader scroll', 
 
 test('fit zoom skips unchanged labels and never rounds the width up', () => {
   const writes = []
-  const pv = { clientWidth: 632, offsetHeight: 904, querySelectorAll: () => [] }
+  const pv = { clientWidth: 632, offsetHeight: 904, clientHeight: 889, querySelectorAll: () => [] } // a 15px horizontal scrollbar must not shrink the page
   const label = { get textContent() { return writes.at(-1) }, set textContent(s) { writes.push(s) } }
   const c = vm.createContext({
     $: id => id === 'preview' ? pv : label,
