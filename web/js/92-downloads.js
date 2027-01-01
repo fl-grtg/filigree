@@ -85,8 +85,12 @@ async function dlPdfClient() {
     dlBlob(new Blob([pdf], { type: 'application/pdf' }), name)
   } catch (e) { toast(t('downloads.pdfError', { msg: e.message })) }
 }
-function openExportDlg(fmt) { // compact popover under Export: server compile, client fallback on plain settings
+async function openExportDlg(fmt) { // compact popover under Export: server compile, client fallback on plain settings
   if (!docId) return
+  const doc = docId
+  // Trash, proposals and drafts start plain: the server would export the live document instead of what is shown.
+  const saved = !openedTrashed && !window.changeSession && !window.suggestionDraft && await api('GET', '/api/docs/' + doc).then(d => d.export_settings[fmt] || {}, () => null)
+  if (doc !== docId) return
   const p = $('exportPop')
   if (!p) return
   hidePops(); closePop(true)
@@ -98,7 +102,7 @@ function openExportDlg(fmt) { // compact popover under Export: server compile, c
   close.onclick = done
   top.appendChild(close)
   p.appendChild(top)
-  let std = 'none', ppi = 0, pages = ''
+  let std = saved?.pdf_standard || 'none', ppi = saved?.ppi || 0, pages = saved?.pages || ''
   const lbFor = (key, id) => { const lb = el('label', null, t(key)); lb.htmlFor = id; p.appendChild(lb) }
   if (fmt === 'pdf') {
     lbFor('downloads.expStandard', 'expStd')
@@ -110,6 +114,7 @@ function openExportDlg(fmt) { // compact popover under Export: server compile, c
       o.value = v; o.textContent = v === 'none' ? t('downloads.expNone') : v
       sel.appendChild(o)
     }
+    sel.value = std
     sel.onchange = () => { std = sel.value }
     p.appendChild(sel)
   }
@@ -123,6 +128,7 @@ function openExportDlg(fmt) { // compact popover under Export: server compile, c
       o.value = v; o.textContent = v === '' ? t('downloads.expNone') : v
       sel.appendChild(o)
     }
+    sel.value = ppi || ''
     sel.onchange = () => { ppi = +sel.value || 0 }
     p.appendChild(sel)
   }
@@ -130,17 +136,24 @@ function openExportDlg(fmt) { // compact popover under Export: server compile, c
   const pg = document.createElement('input')
   pg.id = 'expPages'
   pg.type = 'text'; pg.placeholder = t('downloads.expPagesPh'); pg.setAttribute('aria-label', t('downloads.expPages')); pg.maxLength = 40
-  pg.oninput = () => { pages = pg.value.trim() }
-  p.appendChild(pg)
+  const only = el('div', 'expOnly'), onlyText = el('span'), reset = icoBtn('settingReset', ICO_UNDO)
+  reset.type = 'button'; reset.title = t('settings.resetDefault'); reset.setAttribute('aria-label', reset.title)
+  only.append(onlyText, reset)
+  pg.oninput = () => { pages = pg.value.trim(); only.hidden = !pages; onlyText.textContent = t('downloads.expOnly', { pages }) }
+  reset.onclick = e => { e.stopPropagation(); pg.value = ''; pg.oninput(); yes.focus() }
+  pg.value = pages; pg.oninput()
+  p.append(pg, only)
   const act = el('div', 'expAct')
   const yes = el('button', 'primary', t('downloads.expGo')); yes.type = 'button'
   const fallback = { pdf: dlPdfClient, png: dlPngClient, svg: dlSvgClient }[fmt]
+  const mayKeep = saved && ['owner', 'editor'].includes(docRole)
+  const keep = () => mayKeep && api('PUT', `/api/docs/${doc}/export-settings/${fmt}`, { pdf_standard: std, pages, ppi }).catch(e => toast(e.message))
   yes.onclick = async () => {
-    if ((fmt !== 'pdf' || std === 'none') && !ppi && !pages) { done(); fallback(); return } // plain: instant client path, no server round-trip
+    if ((fmt !== 'pdf' || std === 'none') && !ppi && !pages && doc === docId) { done(); fallback(); keep(); return } // plain: instant client path, no server round-trip
     yes.disabled = true
     try {
-      await expServer(fmt, { std, pages, ppi })
-      done()
+      await expServer(fmt, { doc, std, pages, ppi })
+      done(); keep() // only settings that work
     } catch (e) {
       const raw = e.message || ''
       const noCli = /typst CLI missing/i.test(raw) // dev without Docker: options need the server CLI
