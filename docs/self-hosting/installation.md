@@ -157,7 +157,7 @@ Users with a password can add [passkeys](../usage/using-the-editor.md#passkeys) 
 
 If somebody lost a device and cannot remove its passkey, open the account under **Administration** and choose **Remove passkeys**. This removes all passkeys of the account and appears in the log. Their password keeps working. Devices stay signed in, so also use **Sign out everywhere**.
 
-If an account was taken over, keep this order: **Sign out everywhere**, send a password link, and choose **Remove passkeys** once the new password is set. Before that, whoever knows the old password can add another passkey, and a new password does not remove it.
+If an account was taken over, choose **Sign out everywhere** and send a password link. Setting the new password through the link ends all sessions and removes all passkeys of the account, also those somebody else added. `scripts/reset_password.py` does the same.
 
 ## Health check
 

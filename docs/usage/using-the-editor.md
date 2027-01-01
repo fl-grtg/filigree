@@ -283,7 +283,7 @@ To add one, open **Settings > Account**, choose **Add** next to **Passkeys** (**
 
 - **Your password keeps working.** Removing a passkey asks for the password (and code) and never locks you out.
 - **Lost a device?** Remove its passkey here and end its session under **Settings > Devices**. If you cannot confirm the removal, your administrator can remove all your passkeys.
-- A new password does not remove passkeys, and neither does turning on two-factor sign-in. Remove any you do not recognize.
+- Changing your password in the settings does not remove passkeys, and neither does turning on two-factor sign-in. Remove any you do not recognize. A new password through a link from your administrator removes all of them.
 - Passkeys need HTTPS and a domain name, or `localhost`. Otherwise the sign-in page does not offer them and the settings say why.
 - A passkey belongs to the address it was made at. If your server moves to another domain or port, sign in with your password, remove the old passkeys and add new ones. The list marks those of another address.
 

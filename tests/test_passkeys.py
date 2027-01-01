@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from backend import auth, db, main, ratelimit
 from backend.services import accounts, passkeys, two_factor
 from scripts import admin as admin_script
+from scripts.reset_password import reset_password
 
 PW = "pass1234"
 SITE = "https://typst.example.com"
@@ -369,6 +370,22 @@ def test_password_and_name_changes_keep_them(alice):
     assert run("SELECT COUNT(*) FROM passkeys") == [(0,)]
     register_user(c, "alicia")
     assert refused(c, sign_in(c, device))
+
+
+@pytest.mark.parametrize("way", ["link", "script"])
+def test_a_password_set_from_outside_removes_the_passkeys_of_that_account_only(alice, way):
+    c, device = alice
+    register_user(c, "bob")
+    bobs = add(c)
+    if way == "link":
+        admin_script.main(["add", "bob"])
+        token = c.post("/api/admin/users/alice/reset-link").json()["token"]
+        assert sign_in(c, device).status_code == 200  # the link alone changes nothing
+        assert c.post("/api/password-reset", json={"token": token, "password": "another-pw"}).json() == {"user": "alice"}
+    else:
+        reset_password("alice", "another-pw")
+    assert refused(c, sign_in(c, device))
+    assert sign_in(c, bobs).json() == {"user": "bob"}
 
 
 def test_administrator_resets_them_with_a_log_entry(alice):
