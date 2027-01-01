@@ -26,6 +26,8 @@ The **Insert** menu and quick search write the code for a table, a figure with a
 
 ## Projects, documents and files
 
+Until you have your first project, your own or one shared with you, **Getting started** on the start page offers ways to begin: write a paper or thesis, import existing work, create a presentation, work with others or learn Typst. Each choice opens the matching dialog or the tutorial. **Hide** removes the list in this browser.
+
 Choose **New project** to start blank or from a template. **More templates** searches the templates of Typst Universe and shows author and license before you create the project. To start from your own work, choose **Upload a file** or drop a `.typ` file or project ZIP anywhere on the dialog. For a ZIP, select which Typst files should open as documents. The rest stay in the project as files.
 
 The same dialog imports a Word file (`.docx`), an OpenDocument text (`.odt`, for example from LibreOffice Writer), a LaTeX file (`.tex`) or a Markdown file (`.md`) and converts it to an editable Typst document. To include the pictures of a Markdown file, choose a ZIP with the file and its pictures. Headings, lists, tables, pictures, equations, footnotes, links and citations are kept. Fonts, colors, margins and page layout are not. If something was left out or needs a check, a message says so after the import, and **Show** lists the places. In a Word or OpenDocument file, text boxes follow the paragraph they belong to. The same list is under **Import summary** in the **File** menu of the same browser. A Word, OpenDocument, LaTeX or Markdown file chosen with **Upload file** in the **File** menu is always converted into a new project. A ZIP with Git history is not converted, it becomes a project that keeps the history.

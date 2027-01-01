@@ -379,3 +379,41 @@ def test_universe_template_becomes_a_project(page):
     expect(page.locator("#cm .cm-content")).to_contain_text("From the template")
     assert asked == [{"name": "nice-cv", "version": "1.2.0", "title": "Job"}] * 2
     assert late == [("Job", True, True)]
+
+
+def test_work_with_others_shares_an_imported_file_and_a_universe_template(page):
+    """Both make the project inside the dialog. The share popover has to follow there as well, not only after a built-in template."""
+    register(page, "starts_share")
+    team = page.get_by_role("button", name="Work with others")
+    invite = page.locator("#sharePop").get_by_role("textbox", name="Username")
+    home = page.locator('.sbRail [data-rail="home"]')
+
+    def project(route):
+        did = page.request.post("/api/docs/create", data={"title": "Job", "content": "= From the template"}).json()["id"]
+        route.fulfill(json={"id": did, "project_id": doc_project(page.request, did), "documents": [did], "files": 0})
+
+    template = {"version": "1.2.0", "license": "MIT", "authors": ["Ann B."], "categories": ["cv"], "keywords": []}
+    page.route("**/api/packages/thumbnails/*", lambda route: route.fulfill(status=404))
+    page.route("**/api/packages/project", project)
+    page.route("**/api/packages", lambda route: route.fulfill(json=[{"name": "nice-cv", "description": "CV", "versions": ["1.2.0"], "template": template}]))
+    team.click()
+    page.get_by_role("button", name="More templates").click()
+    page.locator(".uniCard", has_text="nice-cv").click()
+    page.click("#mYes")
+    expect(invite).to_be_visible()
+    expect(page.locator("#cm .cm-content")).to_contain_text("From the template")
+
+    assert page.request.delete(f"/api/projects/{_project_named(page, 'Job')['id']}").ok  # no project of their own again
+    page.keyboard.press("Escape")
+    home.click()
+    page.reload()
+    expect(page.locator("#welcome .wPrimary")).to_be_visible()
+    expect(team).to_have_count(0)  # the list does not come back
+    page.evaluate("localStorage.removeItem('typst_starts_hidden:starts_share')")
+    page.reload()
+    team.click()
+    page.locator('#mCard input[type="file"]').set_input_files({"name": "Thesis.docx", "mimeType": "application/octet-stream", "buffer": b"PK"})
+    page.click("#mYes")
+    expect(invite).to_be_visible()
+    expect(page.locator("#wsHead .fhd.project")).to_contain_text("Thesis")
+    expect(page.locator("#cm .cm-content")).to_contain_text("Imported text")
