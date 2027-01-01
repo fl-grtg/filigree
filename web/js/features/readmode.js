@@ -67,12 +67,25 @@ async function openReadView(token) {
   zp.onclick = () => { scale = Math.min(2.5, +(scale + 0.15).toFixed(2)); paintPages() }
 
   pkgReadToken = token
+  async function loadFile(f) { // into fileCache, where syncMainFonts finds the project fonts
+    if (fileCache.has(f.path)) return
+    const url = '/api/r/' + encodeURIComponent(token) + '/files/' + f.path.split('/').map(encodeURIComponent).join('/')
+    const get = () => fetch(url).catch(() => null)
+    let r = await get()
+    if (!r || r.status >= 500) { await new Promise(ok => setTimeout(ok, 500)); r = await get() } // one retry, like the editor
+    if (r?.status === 404) return // deleted since the list was made: the compiler says whether it is needed
+    if (!r?.ok) throw new Error('file')
+    fileCache.set(f.path, { version: f.version, bytes: new Uint8Array(await r.arrayBuffer()) })
+  }
   async function compile() {
     try {
-      await ensureTypst()
-      await mainPkgRenew()
+      await Promise.all([ensureTypst(), ...data.files.map(loadFile)])
+      if (await mainPkgRenew()) mainFontSig = '|'
+      await syncMainFonts(data.content)
       await window.$typst.resetShadow()
-      pdfBytes = await window.$typst.pdf({ mainContent: data.content || '' })
+      for (const [path, f] of fileCache) await window.$typst.mapShadow('/' + path, f.bytes)
+      await window.$typst.addSource('/' + data.entry, data.content)
+      pdfBytes = await window.$typst.pdf({ mainFilePath: '/' + data.entry })
       if (!pdfBytes || !window.pdfjsLib) throw new Error('pdf')
       pdfDoc = await openPdf({ data: pdfBytes.slice() }).promise
       dl.disabled = false

@@ -125,6 +125,8 @@ Downgrading a member from editor to reviewer takes effect immediately, including
 
 Moving a document into a project of another owner ends its own shares, invite links and read links. The members of that project have access; the new owner can share the document again.
 
+A read link shows one document without an account. Whoever has the link can also load the project files the document uses, such as images, modules and bibliographies, and the fonts of the project. Other project files stay private.
+
 ## Review
 
 - **Comments** are attached to lines. Open the comments sidebar to see discussions across the project. Select a comment to jump to its file and line, reply or resolve it.

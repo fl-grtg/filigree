@@ -3,12 +3,16 @@ from __future__ import annotations
 
 import logging
 import secrets
+import sqlite3
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from backend import auth, db, deps
+from backend.routers.project_files import file_response
+from backend.services import fonts as fonts_svc
+from backend.services import project_files, resources
 
 log = logging.getLogger("typst.main")
 
@@ -54,6 +58,18 @@ def check_read_token(token: str) -> dict:
                 "owner": d["owner"], "updated_at": d["updated_at"]}
     finally:
         con.close()
+
+
+def _compiles(con: sqlite3.Connection, doc_id: str) -> tuple[sqlite3.Row, str, set[str]]:
+    """A document, its text and the project files it compiles with. Readers get what a guest of the document gets:
+    a reference written by a guest opens no file."""
+    d = con.execute("SELECT project_id, folder, content, guest_refs FROM docs WHERE id=?", (doc_id,)).fetchone()
+    if not d:
+        raise HTTPException(404, "Link invalid")
+    text, known = project_files.doc_refs(doc_id, d["content"], d["guest_refs"])
+    paths = {f["path"] for f in project_files.listing(con, d["project_id"])}
+    reached = resources.reachable(paths, project_files.texts(con, d["project_id"]), d["folder"], text, known)
+    return d, text, reached | {p for p in paths if fonts_svc.is_font_path(p)}
 
 
 @router.post("/api/docs/{doc_id}/read-token")
@@ -116,4 +132,26 @@ def read_public(token: str, req: Request) -> dict:
     # bucket, so a hot link cannot starve other readers (RATE_READ_PER_MIN,
     # default 30/min, via deps.limited scope "read").
     deps.limited(req, "read", key=(token or "")[:16])
-    return check_read_token(token)
+    doc = check_read_token(token)
+    con = db.connect()
+    try:
+        d, text, reached = _compiles(con, doc["id"])
+        files = [{k: f[k] for k in ("path", "version")} for f in project_files.listing(con, d["project_id"]) if f["path"] in reached]
+    finally:
+        con.close()
+    return {**doc, "content": text, "entry": project_files.entry(d["folder"]), "files": files}
+
+
+@router.get("/api/r/{token}/files/{path:path}")
+def read_public_file(token: str, path: str, req: Request) -> Response:
+    deps.limited(req, "file_read")  # one view loads every file of the document
+    doc = check_read_token(token)
+    path = project_files.clean(path, new=False)
+    con = db.connect()
+    try:
+        d, _, reached = _compiles(con, doc["id"])
+    finally:
+        con.close()
+    if path not in reached:
+        raise HTTPException(404, "File not found")
+    return file_response(d["project_id"], path)
