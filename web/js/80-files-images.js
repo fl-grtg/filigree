@@ -426,7 +426,7 @@ async function switchTab(name, nosave, preserveView = false) { // true = switche
   return true
 }
 function offerFileStash(dk, name) { // unsent pagehide copy vs fresh server text: user decides (mirror of the the document text stash flow)
-  const key = fileStashKey(dk, name), o = liveTab(name) ? draftFor(key, fileLive.ydoc, fileLive.ytext) : readDraft(key)
+  const key = fileStashKey(dk, name), o = liveTab(name) ? draftFor(key, fileLive.ydoc, fileLive.ytext, fileLive.prov) : readDraft(key)
   if (!o || o.c === getT()) return
   toast(t('presentation.fileStashFound'), () => {
     if (activeFile !== name || docId !== dk || window.changeSession || window.suggestionDraft) return

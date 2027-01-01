@@ -171,6 +171,13 @@ def check_quota(user: str, extra: int, con: sqlite3.Connection | None = None) ->
         raise HTTPException(413, "Quota exceeded")
 
 
+def check_growth(user: str, old: int, new: int, con: sqlite3.Connection | None = None, extra: int = 0) -> None:
+    """check_quota for replacing a text of old bytes by one of new bytes. A text that gets no longer is saved over
+    the limit too: deleting must always work (the few bytes its CRDT state may grow by do not count)."""
+    if new > old:
+        check_quota(user, extra, con)
+
+
 def invalidate_quota_cache(owner: str) -> None:
     """Drop sync's short-lived quota verdict after a quota-relevant write.
 

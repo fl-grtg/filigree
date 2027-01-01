@@ -1,15 +1,16 @@
 """Room lifecycle: one ordered save path, pins against eviction, text authoritative on load, trash keeps live edits."""
 import asyncio
 import random
+import sqlite3
 import threading
 
 import pytest
-from conftest import make_doc, put_file, register_user
+from conftest import make_doc, project_of, put_file, register_user
 from fastapi import HTTPException
 from pycrdt import Doc, Text
 
 from backend import db, sync
-from backend.services import file_rooms
+from backend.services import file_rooms, project_files, quota
 
 
 def _type(r, s):
@@ -467,3 +468,96 @@ def test_a_refused_edit_does_not_carry_its_subscription_away(c):
     frames = [entry.frame.f_locals for entry in e.traceback]
     assert any("watch" in names for names in frames)
     assert not any(type(value).__name__ == "Subscription" for names in frames for value in names.values())
+
+
+def _stored(did):
+    return db.connect().execute("SELECT content FROM docs WHERE id=?", (did,)).fetchone()[0]
+
+
+def _over_limit(monkeypatch, limit=1):
+    monkeypatch.setattr(quota, "user_cap", lambda *a: limit)
+    sync.invalidate_quota_cache()
+
+
+def _cut(r, start, end):
+    with r.doc_lock, r.doc.transaction():
+        del r.doc.get("typst", type=Text)[start:end]
+    r.dirty = True
+
+
+def test_deleting_text_over_the_limit_is_saved(c, monkeypatch):
+    register_user(c, "alice")
+    did = make_doc(c, "D", "one two three")
+    _over_limit(monkeypatch)
+    r = sync.room(did)
+    assert not r.quota_blocked  # opening alone leaves nothing unsaved
+    _type(r, " four")
+    assert not sync.persist(did) and r.quota_blocked and _stored(did) == "one two three"
+    _cut(r, 3, 18)  # the new text goes again, and more with it
+    assert sync.persist(did) and not r.dirty and not r.quota_blocked
+    assert _stored(did) == "one"
+    _cut(r, 1, 2)  # a single character: the CRDT state grows by more than that
+    assert sync.persist(did) and _stored(did) == "oe"
+
+
+def test_deleting_text_of_a_module_over_the_limit_is_saved(c, monkeypatch):
+    register_user(c, "alice")
+    pid = project_of(c, make_doc(c, "D", "a"))
+    put_file(c, pid, "m.typ", b"one two three")
+    _over_limit(monkeypatch)
+    key = file_rooms.key(pid, "m.typ")
+    r = sync.room(key)
+    _type(r, " four")
+    assert not sync.persist(key) and r.quota_blocked
+    _cut(r, 3, 18)
+    assert sync.persist(key) and not r.quota_blocked
+    assert project_files.store.get(pid, "m.typ") == b"one"
+
+
+def test_shortening_by_api_over_the_limit_is_saved(c, monkeypatch):
+    register_user(c, "alice")
+    did = make_doc(c, "D", "one two three")
+    pid = project_of(c, did)
+    put_file(c, pid, "m.typ", b"one two three")
+    _over_limit(monkeypatch)
+    save = f"/api/docs/{did}/save"
+    assert c.post(save, json={"content": "one two three four"}).status_code == 413
+    assert c.post(save, json={"content": "one"}).status_code == 200 and _stored(did) == "one"
+    with pytest.raises(HTTPException):
+        project_files.write(pid, "m.typ", b"one two three four", "alice", force=True)
+    project_files.write(pid, "m.typ", b"one", "alice", force=True)
+    assert project_files.store.get(pid, "m.typ") == b"one"
+
+
+def test_a_busy_database_is_not_reported_as_a_full_storage(c, monkeypatch):
+    register_user(c, "alice")
+    did = make_doc(c, "D", "a")
+    r = sync.room(did)
+    _type(r, "b")
+
+    def busy(*a):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(quota, "user_bytes", busy)
+    sync.invalidate_quota_cache()
+    assert not sync.persist(did) and r.dirty and not r.quota_blocked
+
+
+def test_live_editors_learn_that_the_storage_is_full(c, monkeypatch):
+    c.portal.call(sync.stop_flusher)  # asleep for an hour (conftest); the first socket starts it again
+    monkeypatch.setattr(sync, "WRITE_BEHIND_FLUSH_SECONDS", 0.02)
+    register_user(c, "alice")
+    did = make_doc(c, "D", "a")
+    _over_limit(monkeypatch)
+    full, room_left = b"\x04\x01", b"\x04\x00"
+    with c.websocket_connect(f"/ws/{did}") as ws:
+        ws.receive_bytes()  # sync step 1
+        r = sync.rooms[did]
+        _type(r, "b")
+        assert ws.receive_bytes() == full
+        with c.websocket_connect(f"/ws/{did}") as late:
+            late.receive_bytes()
+            assert late.receive_bytes() == full  # who joins later learns it at once
+        _over_limit(monkeypatch, 10 ** 6)
+        assert ws.receive_bytes() == room_left
+    assert _stored(did) == "ab"

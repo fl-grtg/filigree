@@ -81,7 +81,7 @@ def save_room(room: str, yjs: bytes, text: str, base: str | None = None) -> str 
     with project_files.lock(project_id):
         try:
             with db.tx() as con:
-                row = con.execute("SELECT version FROM project_files WHERE project_id=? AND path=?", (project_id, path)).fetchone()
+                row = con.execute("SELECT version,size FROM project_files WHERE project_id=? AND path=?", (project_id, path)).fetchone()
                 if not row:
                     return None
                 if row["version"] != base:  # None: the room could not read the file (gone, not UTF-8), never write over it
@@ -90,12 +90,22 @@ def save_room(room: str, yjs: bytes, text: str, base: str | None = None) -> str 
                 if v != project_files.version(data):
                     v = project_files.put(con, project_id, path, data, backups)
                 save_state(con, project_id, path, yjs, v)
-                quota.check_quota(project_files.owner_of(con, project_id), 0, con)  # the CRDT state counts too
+                quota.check_growth(project_files.owner_of(con, project_id), row["size"], len(data), con)  # the CRDT state counts too
         except Exception:
             project_files.undo(backups)
             raise
     quota.invalidate_quota_cache(owner(room))
     return v
+
+
+def stored_len(room: str) -> int:
+    """Bytes of the saved file."""
+    con = db.connect()
+    try:
+        r = con.execute("SELECT size FROM project_files WHERE project_id=? AND path=?", split(room)).fetchone()
+        return r["size"] if r else 0
+    finally:
+        con.close()
 
 
 def max_len(room: str) -> int:

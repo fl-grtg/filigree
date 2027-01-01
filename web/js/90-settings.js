@@ -198,7 +198,7 @@ function setLang(lang) {
   if (!uiLanguages.includes(lang)) return
   // Save indicators and the unsaved-changes guard compare the localized status.
   const save = $('save')
-  const status = ['docs.saved', 'docs.saving', 'docs.offlineRetry', 'projects.localDraft'].find(key => save.textContent === t(key))
+  const status = ['docs.saved', 'docs.saving', 'docs.offlineRetry', 'docs.storageFull', 'projects.localDraft'].find(key => save.textContent === t(key))
   const error = t('docs.saveError', { msg: '' })
   if (status) save.textContent = t(status, null, lang)
   else if (save.textContent.startsWith(error)) save.textContent = t('docs.saveError', { msg: save.textContent.slice(error.length) }, lang)
