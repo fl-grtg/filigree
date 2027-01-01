@@ -184,10 +184,10 @@ test('a proposal notification stays unread when its proposal did not open', asyn
 const live = read('web/js/features/file-live.js')
 const liveCtx = extra => {
   const stash = {}, handlers = {}, save = { textContent: '' }
-  const prov = { wsconnected: true, synced: true, messageHandlers: [], on: (ev, fn) => { handlers[ev] = fn }, awareness: { on() {} }, destroy() {} }
-  const c = vm.createContext({ stash, handlers, save, TEXT_EXT: /\.typ$/, docProject: 'p', docId: 'd', activeFile: 'a.typ', window: {}, fileLive: null, mainThreads: null, navigator: { onLine: true }, addEventListener() {},
+  const prov = { wsconnected: true, synced: true, messageHandlers: [], on: (ev, fn) => { handlers[ev] = fn }, awareness: { on() {} }, destroy() {}, disconnect() {} }
+  const c = vm.createContext({ stash, handlers, save, lastFiles: [{ path: 'a.typ', born: 'b1' }], TEXT_EXT: /\.typ$/, docProject: 'p', docId: 'd', activeFile: 'a.typ', window: {}, fileLive: null, mainThreads: null, navigator: { onLine: true }, addEventListener() {},
     location: { protocol: 'http:', host: 'h' }, setTimeout: () => 0, clearTimeout() {}, t: k => k, $: () => save, text: 'abc',
-    Y: { Doc: class { getText() { return { observe: fn => { c.typed = () => fn({}, { origin: 'local' }) }, toString: () => c.text } } destroy() {} } }, WebsocketProvider: function () { return prov },
+    Y: { Doc: class { getText() { return { observe: fn => { c.typed = () => fn({}, { origin: 'local' }) }, toString: () => c.text } } destroy() {} } }, WebsocketProvider: function (url, room) { c.room = room; return prov },
     yPush() { c.typed() }, getT: () => c.text, renderPeers() {}, closePop() {}, loadComments: async () => {}, TextEncoder,
     fileStashKey: (d, k) => d + '/' + k, ...extra })
   vm.runInContext(read('web/js/features/drafts.js') + live, c)
@@ -208,6 +208,49 @@ test('typing in a live module while its room is down marks it unsaved and stashe
   assert.equal(save.textContent, 'docs.offlineRetry')
   c.closeFileLive() // tab switch while offline
   assert.deepEqual({ ...stash }, { 'd/a.typ': 'abc offline' })
+})
+
+test('a tab whose file was deleted and created again keeps its room until the new one is open', async () => {
+  const calls = []
+  const { c, prov, handlers, stash } = liveCtx({ toast: m => calls.push(m), switchTab: async name => { calls.push([name, c.activeFile, c.fileLive?.gone]); return true } })
+  const opened = c.openFileLive('a.typ'); handlers.synced(true); c.fileLive = await opened
+  assert.equal(c.room, 'file/p/a.typ?born=b1')
+  handlers['connection-close']({ code: 4403 })
+  assert.deepEqual(calls, []) // no access or gone: the file list decides
+  prov.synced = prov.wsconnected = false
+  handlers['connection-close']({ code: 4410 })
+  assert.deepEqual(calls, [['a.typ', 'a.typ', true]])
+  c.text = 'abc typed meanwhile'; c.fileLocal(null, 3)
+  c.closeFileLive() // what the switch does once the new file is there
+  assert.deepEqual({ ...stash }, { 'd/a.typ': 'abc typed meanwhile' })
+})
+
+test('text the server had long before the file was created again is no draft', async () => {
+  for (const [age, drafts] of [[60000, 0], [10000, 1]]) { // typed just before the connection went silent: may be missing there
+    const { c, prov, handlers, stash } = liveCtx({ switchTab: async () => true, toast() {} })
+    const opened = c.openFileLive('a.typ'); handlers.synced(true); c.fileLive = await opened
+    c.fileLocal(null, 3)
+    c.fileLive.typedAt -= age
+    handlers['connection-close']({ code: 4403 })
+    prov.synced = prov.wsconnected = false
+    handlers['connection-close']({ code: 4410 })
+    c.closeFileLive()
+    assert.equal(Object.keys(stash).length, drafts)
+  }
+})
+
+test('text a full storage kept the server from saving stays a draft when the file is created again', async () => {
+  const { c, prov, handlers, stash } = liveCtx({ switchTab: async () => true, toast() {} })
+  const opened = c.openFileLive('a.typ'); handlers.synced(true); c.fileLive = await opened
+  c.fileLocal(null, 3)
+  c.fileLive.typedAt -= 60000
+  prov.storageFull = true
+  handlers['connection-close']({ code: 4403 })
+  prov.synced = prov.wsconnected = false
+  prov.storageFull = false // the reconnect that hears 4410 forgets it
+  handlers['connection-close']({ code: 4410 })
+  c.closeFileLive()
+  assert.equal(Object.keys(stash).length, 1)
 })
 
 test('a live module that resyncs after offline typing is clean again and not stashed', async () => {

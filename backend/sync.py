@@ -106,6 +106,7 @@ Snapshot = tuple[bytes, str, resources.Refs]  # CRDT state, text and Room.refs o
 Track = Callable[[resources.Refs, str, str], resources.Refs]  # Room.refs after an edit: (refs, old text, new text)
 
 rooms: dict[str, Room] = {}
+_retired: list[tuple[str, Room]] = []  # rooms of deleted files whose sockets are still to be closed
 _sess_cache: dict[str, tuple[str | None, float]] = {}
 _quota_cache: dict[str, tuple[bool, float]] = {}
 _flush_task: asyncio.Task | None = None
@@ -150,7 +151,7 @@ def _save(key: str, r: Room, yjs: bytes, text: str, refs: resources.Refs = None)
     if not _is_file(key):
         return db.save_room(key, yjs, text) if refs is None else db.save_room(key, yjs, text, resources.dump_refs(refs))
     from backend.services import file_rooms
-    v = file_rooms.save_room(key, yjs, text, r.base)  # RuntimeError: written elsewhere since, the flusher merges first
+    v = file_rooms.save_room(key, yjs, text, r.base, lambda: r.trashing)  # RuntimeError: written elsewhere since, the flusher merges first
     changed = bool(v and v != r.base)
     if v:
         r.base, r.file_text = v, text
@@ -398,6 +399,18 @@ def trash_snapshots(doc_ids: list[str]) -> Iterator[dict[str, Snapshot]]:
                 trashed = fresh_trashed(doc_id)  # committed: the barrier stays until a restore reopens the room (reopen)
                 with r.doc_lock:
                     r.trashed, r.trashed_at, r.trashing = trashed, time.monotonic(), trashed
+
+
+def retire(key: str) -> None:
+    """A file was created at this path: a room still open here belongs to a deleted one, whose unsaved text went to
+    the trash with it. Called under the files lock. The room takes and saves nothing more; the flusher closes its sockets."""
+    with _ROOMS_LOCK:
+        r = rooms.pop(key, None)
+        if r is None:
+            return
+        _retired.append((key, r))
+    with r.doc_lock:
+        r.trashing = True
 
 
 def _unpin(r: Room) -> None:
@@ -938,7 +951,12 @@ async def sync_file_rooms(prefix: str = FILE_ROOM, force: bool = False) -> None:
     """Live file rooms follow writes from elsewhere (upload, proposal, MCP, restore); a gone file closes its room.
     force: the file text replaces the live text (a project restore)."""
     with _ROOMS_LOCK:
+        retired = _retired[:]
+        _retired.clear()
         live = [(k, r) for k, r in rooms.items() if k.startswith(prefix) and _is_file(k)]
+    for key, r in retired:
+        for c in list(r.conns):
+            await _close(c, key, 4403, "retired")
     for key, r in live:
         try:
             update = await asyncio.to_thread(_catch_up, key, r, force)
@@ -1511,7 +1529,8 @@ async def _close(ws: WebSocket, doc_id: str, code: int, why: str) -> None:
         log.warning("handle %s: close after %s failed: %s", doc_id, why, e)
 
 
-async def handle(ws: WebSocket, doc_id: str) -> None:
+async def handle(ws: WebSocket, doc_id: str, born: str | None = None) -> None:
+    """born: the file the client has open (file rooms). Its text must not enter another file created at that path since."""
     # No synchronous DB on the event loop. Every DB touch below goes
     # through asyncio.to_thread (directly or via the _*_async helpers that
     # serve room-cached role/trash/session first).
@@ -1568,8 +1587,11 @@ async def handle(ws: WebSocket, doc_id: str) -> None:
     try:
         # A revocation between the handshake and the registration above missed this socket: check again.
         role = await asyncio.to_thread(_role, r, user or "", doc_id)
-        if not role or await asyncio.to_thread(auth.verify_session, token) != user or await _trashed_async(doc_id, r):
+        if not role or await asyncio.to_thread(auth.verify_session, token) != user or await _trashed_async(doc_id, r) or r.trashing:
             await _close(ws, doc_id, 4403, "revoked")
+            return
+        if born is not None and await asyncio.to_thread(_store(doc_id).born, doc_id) != born:
+            await _close(ws, doc_id, 4410, "recreated")
             return
         r.role_cache[user or ""] = (role, time.monotonic())
         _pending.discard(ws)

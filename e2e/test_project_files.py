@@ -4,6 +4,7 @@ import struct
 import zipfile
 import zlib
 
+import pytest
 from playwright.sync_api import expect
 
 from e2e.helpers import doc_project, expand_project, file_paths, put_file, put_source, register, wait_until
@@ -417,3 +418,81 @@ def test_work_with_others_shares_an_imported_file_and_a_universe_template(page):
     expect(invite).to_be_visible()
     expect(page.locator("#wsHead .fhd.project")).to_contain_text("Thesis")
     expect(page.locator("#cm .cm-content")).to_contain_text("Imported text")
+
+
+def _recreate(page, pid, path, text):
+    url = f"/api/projects/{pid}/files/{path}"
+    version = page.request.get(url).headers["x-file-version"]
+    assert page.request.delete(f"{url}?version={version}").ok
+    assert put_file(page.request, pid, path, text).ok
+
+
+def _open_part(page, did):
+    page.locator(f'aside [data-package-key="document:{did}:"]').first.click()
+    page.locator('#wsFiles [data-package-key="file::Chapters/part.typ"]').click()
+    expect(page.locator("#cm .cm-content")).to_have_text("Part text")
+
+
+# window.gate: a promise every message from the server waits for
+SOCKETS = """window.sockets = []; window.WebSocket = class extends WebSocket {
+  constructor(...a) { super(...a); sockets.push(this) }
+  set onmessage(fn) { super.onmessage = async e => { await window.gate; fn(e) } }
+}"""
+CLOSE_SOCKETS = "Promise.all(sockets.filter(s => s.readyState < 2).map(s => new Promise(r => { s.addEventListener('close', r); s.close() })))"
+
+
+def test_open_tab_of_a_recreated_file_shows_the_new_one(page):
+    page.add_init_script(SOCKETS)
+    register(page, "recreated_file")
+    pid, did = _project(page)
+    path, url = "Chapters/part.typ", f"/api/projects/{pid}/files/Chapters/part.typ"
+    editor = page.locator("#cm .cm-content")
+    _open_part(page, did)
+    page.context.set_offline(True)  # the page misses the deletion
+    page.evaluate(CLOSE_SOCKETS)
+    page.click("#cm .cm-content")
+    page.keyboard.press("End")
+    page.keyboard.type(" unsaved")
+    expect(page.locator("#save")).to_contain_text("Offline")
+    _recreate(page, pid, path, "New text")
+    page.context.set_offline(False)
+    expect(editor).to_have_text("New text")
+    expect(page.locator("#tabs button.tab[aria-selected=true]")).to_have_attribute("title", f"/{path}")
+    assert page.request.get(url).text() == "New text"
+    page.click("#cm .cm-content")
+    page.keyboard.press("End")
+    page.keyboard.type(" goes on")
+    wait_until(page, lambda: page.request.get(url).text() == "New text goes on")
+
+
+@pytest.mark.parametrize("leave", [False, True])
+def test_typing_while_a_recreated_file_opens_reaches_no_other_text(page, leave):
+    page.add_init_script(SOCKETS)
+    register(page, f"recreated_typing{int(leave)}")
+    pid, did = _project(page)
+    path = "Chapters/part.typ"
+    main = page.request.get(f"/api/docs/{did}").json()["content"]
+    editor, selected = page.locator("#cm .cm-content"), page.locator("#tabs button.tab[aria-selected=true]")
+    _open_part(page, did)
+    page.click("#cm .cm-content")
+    page.keyboard.press("End")
+    page.context.set_offline(True)
+    page.evaluate(CLOSE_SOCKETS)
+    _recreate(page, pid, path, "New text")
+    born = next(f["born"] for f in page.request.get(f"/api/projects/{pid}/files").json()["files"] if f["path"] == path)
+    page.evaluate("window.gate = new Promise(r => { window.openGate = r }); 0")  # the new file takes its time to open
+    page.context.set_offline(False)
+    page.wait_for_function("born => sockets.some(s => s.url.includes(born))", arg=born)
+    page.keyboard.type(" KEPT")
+    expect(editor).to_have_text("Part text KEPT")
+    if leave:
+        page.locator('#wsFiles [data-package-key="file::img/dot.png"]').click()
+    page.evaluate("openGate()")
+    if leave:
+        expect(selected).not_to_have_attribute("title", f"/{path}")
+    else:
+        expect(editor).to_have_text("New text")
+        expect(selected).to_have_attribute("title", f"/{path}")
+    page.wait_for_function("Object.entries(localStorage).some(([k, v]) => k.startsWith('typst-filestash-') && JSON.parse(v).c === 'Part text KEPT')")
+    assert page.request.get(f"/api/docs/{did}").json()["content"] == main
+    assert page.request.get(f"/api/projects/{pid}/files/{path}").text() == "New text"

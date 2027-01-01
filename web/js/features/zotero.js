@@ -278,7 +278,7 @@ async function zoteroReloadTab(projectId, path, selectKey = '') { // typing sinc
   let read
   try { read = await fileRead(path) } catch (e) { return }
   if (n !== zoteroReloadN || docId !== doc || openN !== epoch || activeFile !== path || tabDirty || window.changeSession || getT() !== before) return // newer reload, typing or a switch meanwhile
-  tabVersions.set(path, read.version)
+  tabVersions.set(path, read.version); tabBorn.set(path, read.born ?? '')
   setT(read.text, true)
   $('save').textContent = t('docs.saved')
   gutter(); paintOutline(); paintErr(); queueRender()

@@ -8,6 +8,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 BACKEND_DIR = Path(__file__).resolve().parent
 ROOT = BACKEND_DIR.parent
@@ -51,10 +52,17 @@ def new_id(prefix: str = "") -> str:
     return f"{prefix}{secrets.token_urlsafe(16)}"
 
 
+class Connection(sqlite3.Connection):
+    """after_commit: what may only happen once the transaction (tx) is through, a rollback drops it."""
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.after_commit: list[Callable[[], None]] = []
+
+
 def connect() -> sqlite3.Connection:
     path = get_db_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(str(path), check_same_thread=False)
+    con = sqlite3.connect(str(path), check_same_thread=False, factory=Connection)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA journal_mode=WAL")
     con.execute("PRAGMA busy_timeout=5000")
@@ -138,6 +146,10 @@ def tx() -> Iterator[sqlite3.Connection]:
         except Exception:
             pass
         raise
+    else:
+        if isinstance(con, Connection):
+            for done in con.after_commit:
+                done()
     finally:
         con.close()
 
@@ -972,12 +984,18 @@ def _migrate_v67(con: sqlite3.Connection) -> None:
         con.execute("ALTER TABLE docs ADD COLUMN guest_refs TEXT")
 
 
+def _migrate_v68(con: sqlite3.Connection) -> None:
+    # Tells a file from a deleted one at the same path, so an editor of the old one never types into the new one.
+    if "born" not in _cols(con, "project_files"):
+        con.execute("ALTER TABLE project_files ADD COLUMN born TEXT NOT NULL DEFAULT ''")
+
+
 _MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _migrate_v1, _migrate_v2, _migrate_v3, _migrate_v4,
     _migrate_v5, _migrate_v6, _migrate_v7, _migrate_v8, _migrate_v9, _migrate_v10,
     _migrate_v11, _migrate_v12, _migrate_v13, _migrate_v14, _migrate_v15, _migrate_v16, _migrate_v17, _migrate_v18, _migrate_v19, _migrate_v20, _migrate_v21, _migrate_v22, _migrate_v23, _migrate_v24, _migrate_v25, _migrate_v26, _migrate_v27, _migrate_v28, _migrate_v29, _migrate_v30, _migrate_v31, _migrate_v32, _migrate_v33, _migrate_v34, _migrate_v35, _migrate_v36,
     _migrate_v37, _migrate_v38, _migrate_v39, _migrate_v40, _migrate_v41, _migrate_v42, _migrate_v43, _migrate_v44, _migrate_v45, _migrate_v46,
-    _migrate_v47, _migrate_v48, _migrate_v49, _migrate_v50, _migrate_v51, _migrate_v52, _migrate_v53, _migrate_v54, _migrate_v55, _migrate_v56, _migrate_v57, _migrate_v58, _migrate_v59, _migrate_v60, _migrate_v61, _migrate_v62, _migrate_v63, _migrate_v64, _migrate_v65, _migrate_v66, _migrate_v67,
+    _migrate_v47, _migrate_v48, _migrate_v49, _migrate_v50, _migrate_v51, _migrate_v52, _migrate_v53, _migrate_v54, _migrate_v55, _migrate_v56, _migrate_v57, _migrate_v58, _migrate_v59, _migrate_v60, _migrate_v61, _migrate_v62, _migrate_v63, _migrate_v64, _migrate_v65, _migrate_v66, _migrate_v67, _migrate_v68,
 )
 
 

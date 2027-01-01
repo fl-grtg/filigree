@@ -9,6 +9,7 @@ The file itself stays the source of truth for compiling, listings and quota.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Callable
 
 from fastapi import HTTPException
 
@@ -72,9 +73,11 @@ def save_state(con: sqlite3.Connection, project_id: str, path: str, yjs: bytes, 
                 (project_id, path, yjs, version))
 
 
-def save_room(room: str, yjs: bytes, text: str, base: str | None = None) -> str | None:
+def save_room(room: str, yjs: bytes, text: str, base: str | None = None,
+              retired: Callable[[], bool] = lambda: False) -> str | None:
     """Write the room text into the file (+ its CRDT state). base: the version the room last saw;
-    a different file version means somebody else wrote it, the flusher merges first. Returns the new version."""
+    a different file version means somebody else wrote it, the flusher merges first. retired: asked under the files lock,
+    True when the path holds a new file by now. Returns the new version, None when the room has no file to save into."""
     project_id, path = split(room)
     data = text.encode("utf-8")
     backups: project_files.Backups = {}
@@ -82,7 +85,7 @@ def save_room(room: str, yjs: bytes, text: str, base: str | None = None) -> str 
         try:
             with db.tx() as con:
                 row = con.execute("SELECT version FROM project_files WHERE project_id=? AND path=?", (project_id, path)).fetchone()
-                if not row:
+                if not row or retired():
                     return None
                 if row["version"] != base:  # None: the room could not read the file (gone, not UTF-8), never write over it
                     raise RuntimeError("file changed meanwhile, merge first")
@@ -137,6 +140,17 @@ def is_trashed(room: str) -> bool:
     finally:
         con.close()
     return not (row and project_files.is_text(path))
+
+
+def born(room: str) -> str | None:
+    """Which file the path holds now: a file created again after a deletion has another one."""
+    project_id, path = split(room)
+    con = db.connect()
+    try:
+        row = con.execute("SELECT born FROM project_files WHERE project_id=? AND path=?", (project_id, path)).fetchone()
+        return row["born"] if row else None
+    finally:
+        con.close()
 
 
 def doc_role(user: str, room: str) -> str | None:

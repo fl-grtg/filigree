@@ -67,7 +67,8 @@ def test_file_routes_versions_and_trash(c):
     v = r.json()["version"]
     assert v == project_files.version(b"\x89PNG")
     listed = c.get(f"/api/projects/{pid}/files").json()
-    assert listed == {"files": [{"path": "img/logo.png", "size": 4, "version": v, "updated_at": listed["files"][0]["updated_at"]}], "readonly": False}
+    assert listed == {"files": [{"path": "img/logo.png", "size": 4, "version": v, "updated_at": listed["files"][0]["updated_at"],
+                                 "born": listed["files"][0]["born"]}], "readonly": False}
     got = c.get(f"/api/projects/{pid}/files/img/logo.png")
     assert got.content == b"\x89PNG"
     assert got.headers["content-disposition"] == "attachment; filename*=UTF-8''logo.png"
@@ -310,6 +311,21 @@ def test_file_read_names_the_version_of_the_bytes_it_sends(c):
     got = c.get(f"/api/projects/{pid}/files/a.typ")
     assert got.headers["X-File-Version"] == put["version"]
     assert c.put(f"/api/projects/{pid}/files/a.typ?version={got.headers['X-File-Version']}", content=b"two").status_code == 200
+
+
+def test_save_of_a_deleted_file_is_refused_by_a_new_one_with_the_same_content(c):
+    register_user(c, "samebytes")
+    pid = c.post("/api/projects", json={"title": "V"}).json()["id"]
+    url = f"/api/projects/{pid}/files/a.typ"
+    c.put(url, content=b"")
+    old = c.get(url).headers
+    seen = {"version": old["X-File-Version"], "born": old["X-File-Born"]}
+    assert c.delete(url, params={"version": seen["version"]}).status_code == 200
+    assert c.put(url, content=b"").status_code == 200
+    assert c.put(url, params=seen, content=b"old tab").status_code == 409
+    assert c.get(url).content == b""
+    seen["born"] = c.get(url).headers["X-File-Born"]
+    assert c.put(url, params=seen, content=b"new tab").status_code == 200
 
 
 def test_move_preview_lists_each_reference_before_and_after(c):

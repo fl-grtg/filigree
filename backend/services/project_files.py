@@ -15,6 +15,7 @@ import posixpath
 import re
 import sqlite3
 import time
+import uuid
 
 from fastapi import HTTPException
 from pycrdt import Doc, Text
@@ -53,7 +54,7 @@ def is_text(path: str) -> bool:
 
 def listing(con: sqlite3.Connection, project_id: str) -> list[dict]:
     return [dict(r) for r in con.execute(
-        "SELECT path,size,version,updated_at FROM project_files WHERE project_id=? ORDER BY path", (project_id,))]
+        "SELECT path,size,version,updated_at,born FROM project_files WHERE project_id=? ORDER BY path", (project_id,))]
 
 
 def read(project_id: str, path: str) -> bytes:
@@ -165,15 +166,18 @@ def put_metadata(con: sqlite3.Connection, project_id: str, path: str, data: byte
                        (project_id, len(path) + 1, path, path)).fetchone():
             raise HTTPException(409, "A file and a folder cannot share a name")
     v = version(data)
-    con.execute("INSERT INTO project_files(project_id,path,size,mtime,type,version,updated_at) VALUES (?,?,?,?,?,?,?) "
+    con.execute("INSERT INTO project_files(project_id,path,size,mtime,type,version,updated_at,born) VALUES (?,?,?,?,?,?,?,?) "
                 "ON CONFLICT(project_id,path) DO UPDATE SET size=excluded.size,mtime=excluded.mtime,version=excluded.version,updated_at=excluded.updated_at",
-                (project_id, path, len(data), time.time(), file_type(path), v, db.now_iso()))
+                (project_id, path, len(data), time.time(), file_type(path), v, db.now_iso(), uuid.uuid4().hex))  # born stays on an overwrite
     return v
 
 
 def put(con: sqlite3.Connection, project_id: str, path: str, data: bytes, backups: Backups) -> str:
     """Write one file inside the caller's transaction (no permission or quota check); backups keeps the old bytes for undo()."""
+    created = not con.execute("SELECT 1 FROM project_files WHERE project_id=? AND path=?", (project_id, path)).fetchone()
     v = put_metadata(con, project_id, path, data)
+    if created and isinstance(con, db.Connection):  # a rollback keeps the old file, and its room with it
+        con.after_commit.append(lambda: sync.retire(f"{sync.FILE_ROOM}{project_id}/{path}"))
     backups.setdefault((project_id, path), _old(project_id, path))
     store.put(project_id, path, data)
     if path.lower().endswith(".bib"):
@@ -225,16 +229,17 @@ def _current(con: sqlite3.Connection, project_id: str, path: str, version_: str 
     return row
 
 
-def write(project_id: str, path: str, data: bytes, user: str, *, version_: str | None = None, force: bool = False) -> dict:
-    """Create or overwrite a file. Overwriting needs the current version unless forced."""
+def write(project_id: str, path: str, data: bytes, user: str, *, version_: str | None = None, force: bool = False, born: str | None = None) -> dict:
+    """Create or overwrite a file. Overwriting needs the current version unless forced. born: the file the caller has open,
+    another one with the same content is refused too."""
     path = clean(path, new=False)
     backups: Backups = {}
     with lock(project_id):
         try:
             with db.tx() as con:
                 projects.require(con, project_id, user, edit=True)
-                row = con.execute("SELECT version,size FROM project_files WHERE project_id=? AND path=?", (project_id, path)).fetchone()
-                if row and not force and version_ != row["version"]:
+                row = con.execute("SELECT version,size,born FROM project_files WHERE project_id=? AND path=?", (project_id, path)).fetchone()
+                if row and not force and (version_ != row["version"] or born not in (None, row["born"])):
                     raise HTTPException(409, "File exists or changed meanwhile; reload it or choose another name")
                 if not row:
                     if version_ and not force:

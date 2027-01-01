@@ -14,7 +14,7 @@ const cachedText = path => { const c = fileCache.get(path); return c ? new TextD
 async function fileRead(path) { // UTF-8 text of a project file and the version of exactly these bytes
   const r = await fetch(fileUrl(path))
   if (!r.ok) throw Object.assign(new Error(expMsg(await r.text())), { status: r.status })
-  return { text: await r.text(), version: r.headers.get('X-File-Version') || '' }
+  return { text: await r.text(), version: r.headers.get('X-File-Version') || '', born: r.headers.get('X-File-Born') || '' }
 }
 const fileText = async path => (await fileRead(path)).text
 async function putFile(url, body) { // raw PUT of a project file (?version= guards an overwrite); errors carry .status like api()
@@ -87,7 +87,7 @@ const tabCanEdit = k => (!k || k.startsWith('@doc/') || TEXT_EXT.test(k)) && !op
 const tabLock = k => editMode(tabCanEdit(k) && !window.changeSession && !sessionStarting && !window.sessionEnding) // suggestion mode unlocks the tab itself: text typed before it took over would be lost
 const fileStashKey = (d, k) => 'typst-filestash-' + d + '-' + encodeURIComponent(k) // pagehide stash per file tab (keepalive may fail)
 let tabSeq = 0 // switch generation: a slow fetch must not write into a newer tab
-const tabVersions = new Map()
+const tabVersions = new Map(), tabBorn = new Map() // tabBorn: which file the tab read, another one created at its path can have the same version
 let tabSaveFlight = null
 let tabSig = '', tabT = 0, tabDirty = false, tabHeld = null
 const tabState = new Map() // key -> {a, h, top}: cursor + scroll per tab
@@ -237,7 +237,7 @@ function scrollTabIntoView(button) { // keep the active tab fully visible withou
   else if (r.right > br.right - pad) bar.scrollLeft += r.right - br.right + pad
 }
 function queueTabs() { clearTimeout(tabT); tabT = setTimeout(paintTabs, 350) } // cheap: repaints only when the set or state changed
-const tabReq = key => fileUrl(key) + (tabVersions.has(key) ? '?version=' + encodeURIComponent(tabVersions.get(key)) : '') // PUT target of a file tab: the known version guards the overwrite
+const tabReq = key => fileUrl(key) + (tabVersions.has(key) ? '?version=' + encodeURIComponent(tabVersions.get(key)) + (tabBorn.has(key) ? '&born=' + encodeURIComponent(tabBorn.get(key)) : '') : '') // PUT target of a file tab: the known version guards the overwrite
 function paintTabs(revealActive = true) {
   updateFileView() // the document text + text files + used templates as tabs, preview stays main
   const bar = $('tabs')
@@ -378,7 +378,7 @@ async function switchTab(name, nosave, preserveView = false) { // true = switche
     return switchTab(entry.name, nosave, preserveView)
   }
   if (name && name !== activeFile && docId && bibShut(name)) { showBibSources(name); return false }
-  if (name === activeFile && !window.sessionEnding || !docId) { tabSeq++; return true } // a click back on the shown tab cancels a pending switch
+  if (name === activeFile && !window.sessionEnding && !fileLive?.gone || !docId) { tabSeq++; return true } // a click back on the shown tab cancels a pending switch
   const my = ++tabSeq, dk = docId, epoch = openN
   if (!nosave && (!await flushTab(true) || !stashFileLive(fileLive))) return false // save failed: stay on the dirty tab, nothing discarded
   if (my !== tabSeq || dk !== docId) return false // superseded meanwhile
@@ -394,11 +394,11 @@ async function switchTab(name, nosave, preserveView = false) { // true = switche
   if (TEXT_EXT.test(name)) { // other files have a view of their own (image-file.js), the editor stays empty
     room = canFileLive(name) ? await openFileLive(name) : null // null: offline or no room, the plain file with versioned saves
     if (!room) {
-      let version
-      try { ({ text, version } = await fileRead(name)) }
+      let version, born
+      try { ({ text, version, born } = await fileRead(name)) }
       catch (e) { if (my === tabSeq && dk === docId) toast(e.message); return false }
       if (my !== tabSeq || dk !== docId) return false // late response: must not write into the newer tab
-      tabVersions.set(name, version) // from the read itself: a file list refresh racing the open may still miss a new file
+      tabVersions.set(name, version); tabBorn.set(name, born ?? '') // from the read itself: a file list refresh racing the open may still miss a new file
     }
   }
   if (my !== tabSeq || dk !== docId || epoch !== openN || tabDirty) { if (room) dropFileLive(room); return false }
@@ -488,9 +488,9 @@ async function flushTab(allowStash = false) {
 }
 async function loadTabTheirs(dk, key) { // 409 escape: take the server text into the editor (mirror of loadTheirs)
   try {
-    const { text, version } = await fileRead(key)
+    const { text, version, born } = await fileRead(key)
     if (docId !== dk || activeFile !== key) return
-    tabVersions.set(key, version)
+    tabVersions.set(key, version); tabBorn.set(key, born ?? '')
     tabDirty = false; setT(text)
     try { localStorage.removeItem(fileStashKey(dk, key)) } catch (e) {}
     $('save').textContent = t('docs.saved')

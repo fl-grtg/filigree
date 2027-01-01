@@ -1,6 +1,9 @@
 // --- Live module files: a text file tab joins that file's own Yjs room, so everybody in the project types into the same module at once ---
 const FILE_LIVE_WAIT = 5000 // ms until a tab falls back to the plain file (offline, no access)
-function fileRoomName(project, path) { return 'file/' + project + '/' + path.split('/').map(encodeURIComponent).join('/') }
+function fileRoomName(project, path) { // born: a file created again at this path is another room, also between the tabs of this browser
+  const born = lastFiles.find(f => f.path === path)?.born
+  return 'file/' + project + '/' + path.split('/').map(encodeURIComponent).join('/') + (born == null ? '' : '?born=' + encodeURIComponent(born))
+}
 function canFileLive(path) { return TEXT_EXT.test(path) && !!docProject && !openedTrashed && !window.changeSession && !path.startsWith('@') }
 function liveTab(path) { return !!fileLive && fileLive.synced && fileLive.path === path && activeFile === path && !window.changeSession }
 function closeFileLive() {
@@ -12,8 +15,15 @@ function closeFileLive() {
   dropFileLive(f)
   renderPeers()
 }
+async function fileRecreated(f) { // the file was deleted and created again: its tab opens the new one. The old text stays in the editor until then, typing goes on into the draft
+  f.prov.disconnect(); f.gone = true
+  if (fileLive !== f || docId !== f.doc || activeFile !== f.path || window.changeSession || window.suggestionDraft) return
+  await switchTab(f.path)
+}
+const DEAD_SOCKET_MS = 40000 // y-websocket notices a silent connection after 30 s: what was typed since may not have arrived
+function goneSaved(f) { return f.gone && !f.dirty && !f.lostFull && f.typedAt < f.lostAt - DEAD_SOCKET_MS } // the server had it all: it went to the trash with the file, no draft
 function dropFileLive(f) { f.prov.destroy(); f.ydoc.destroy() }
-function stashFileLive(f) { return !f?.edited || !roomUnsent(f.prov, f.ytext, f.path) || stashRoom(fileStashKey(f.doc, f.path), f.ydoc, f.ytext) } // the room dies with the tab, the draft waits for the restore offer
+function stashFileLive(f) { return !f?.edited || goneSaved(f) || !roomUnsent(f.prov, f.ytext, f.path) || stashRoom(fileStashKey(f.doc, f.path), f.ydoc, f.ytext) } // the room dies with the tab, the draft waits for the restore offer
 function fileCommentsOk() { const p = typeof projects !== 'undefined' && projects.find(x => x.id === docProject); return !!p && p.role !== 'guest' } // module comments are for project members
 function enterFileComments() { // the module's comments take over the editor; the document's wait in mainThreads
   if (mainThreads === null) mainThreads = threads
@@ -38,7 +48,7 @@ function openFileLive(path) { // resolves with the synced room, null when it is 
   const pp = new WebsocketProvider(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`, fileRoomName(docProject, path), yd, {})
   watchStorage(pp)
   const f = { path, project: docProject, doc: docId, ydoc: yd, ytext: yt, prov: pp, shadow: '', synced: false }
-  yt.observe((e, tx) => { if (tx.origin !== pp) f.edited = true; if (tx.origin !== 'local') fileRemote(f, e) })
+  yt.observe((e, tx) => { if (tx.origin !== pp) { f.edited = true; f.typedAt = Date.now() } if (tx.origin !== 'local') fileRemote(f, e) })
   pp.awareness.on('change', () => { if (fileLive === f) renderPeers() })
   return new Promise(resolve => {
     const done = ok => {
@@ -51,7 +61,11 @@ function openFileLive(path) { // resolves with the synced room, null when it is 
       if (s === true && !f.synced) { f.synced = true; f.shadow = yt.toString(); done(true) }
       else if (s === true && f.dirty && roomFits(yt, path)) { f.dirty = false; if (liveTab(f.path) && docId === f.doc) $('save').textContent = t('docs.saved') } // back online: the offline edits went out with the resync
     })
-    pp.on('connection-close', e => { if (!f.synced && e?.code === 4403) done(false) })
+    pp.on('connection-close', e => {
+      if (pp.synced) { f.lostAt = Date.now(); f.lostFull = pp.storageFull } // a reconnect forgets the full storage
+      if (!f.synced && (e?.code === 4403 || e?.code === 4410)) done(false)
+      else if (f.synced && e?.code === 4410) fileRecreated(f).catch(err => toast(err.message))
+    })
   })
 }
 function fileLocal(changes, oldLen) { // own typing in the live tab -> its room
