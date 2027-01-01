@@ -29,7 +29,7 @@
   "newResource": "Nowy moduł",
   "newResourceHint": "Twórz pliki Typst, BibLaTeX, tabele lub inne pliki tekstowe",
   "noOtherProject": "Nie ma innych projektów, które możesz edytować.",
-  "openLinkedDoc": "Propozycje należą do projektu. Najpierw otwórz jeden z jego dokumentów.",
+  "openLinkedDoc": "Sugestie należą do projektu. Najpierw otwórz jeden z jego dokumentów.",
   "openModule": "Otwórz moduł",
   "pullInsert": "Skopiuj do projektu i wstaw",
   "pullProject": "Importuj do projektu",

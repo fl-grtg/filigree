@@ -28,7 +28,7 @@
   "pdfaWorks": "La exportación como PDF/A funciona.",
   "picture": "{name} se verá borrosa al imprimir: {dpi} ppp a este tamaño, mejor 150 o más",
   "pictureAny": "Una imagen se verá borrosa al imprimir: {dpi} ppp a este tamaño, mejor 150 o más",
-  "proposal": "Propuesta abierta: {name}",
+  "proposal": "Sugerencia abierta: {name}",
   "published": "{name} ya se ha publicado, con el DOI {doi}",
   "reference": "@{name} no lleva a ningún sitio: ninguna etiqueta ni fuente se llama así",
   "restMany": "Se ignoran {n} puntos.",

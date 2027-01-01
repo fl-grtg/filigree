@@ -28,7 +28,7 @@
   "pdfaWorks": "The PDF/A export works.",
   "picture": "{name} is blurry in print: {dpi} dpi at this size, 150 or more is better",
   "pictureAny": "A picture is blurry in print: {dpi} dpi at this size, 150 or more is better",
-  "proposal": "Open proposal: {name}",
+  "proposal": "Open suggestion: {name}",
   "published": "{name} has been published since then, with the DOI {doi}",
   "reference": "@{name} leads nowhere: no label or source has this name",
   "restMany": "{n} points are ignored.",

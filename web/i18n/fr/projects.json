@@ -29,7 +29,7 @@
   "newResource": "Nouveau module",
   "newResourceHint": "Créer des fichiers Typst, BibLaTeX, des tableaux ou d’autres fichiers texte",
   "noOtherProject": "Aucun autre projet modifiable n’est disponible.",
-  "openLinkedDoc": "Les propositions sont liées à un projet. Ouvrez d’abord l’un de ses documents.",
+  "openLinkedDoc": "Les suggestions sont liées à un projet. Ouvrez d’abord l’un de ses documents.",
   "openModule": "Ouvrir le module",
   "pullInsert": "Copier dans le projet et insérer",
   "pullProject": "Importer dans le projet",
