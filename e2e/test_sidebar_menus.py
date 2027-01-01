@@ -452,9 +452,9 @@ def test_module_and_trash_rows_sit_close_to_their_sections(page):
     page.reload()
 
     modules_panel(page)
-    assert page.locator("#tpls .doc").first.evaluate("el => getComputedStyle(el).marginLeft") == "0px"
+    expect(page.locator("#tpls .doc").first).to_have_css("margin-left", "0px")
     trash_panel(page)
-    assert page.locator("#trash > .doc").first.evaluate("el => getComputedStyle(el).marginLeft") == "0px"
+    expect(page.locator("#trash > .doc").first).to_have_css("margin-left", "0px")
 
 
 def test_move_into_a_subfolder_and_copy_to_another_project(page):
