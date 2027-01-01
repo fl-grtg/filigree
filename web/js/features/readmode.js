@@ -67,17 +67,31 @@ async function openReadView(token) {
   zp.onclick = () => { scale = Math.min(2.5, +(scale + 0.15).toFixed(2)); paintPages() }
 
   pkgReadToken = token
+  let missed = false // a file did not load: it may be a rate limit, or renamed since the list was made
   async function loadFile(f) { // into fileCache, where syncMainFonts finds the project fonts
-    if (fileCache.has(f.path)) return
+    if (fileCache.get(f.path)?.version === f.version) return
     const url = '/api/r/' + encodeURIComponent(token) + '/files/' + f.path.split('/').map(encodeURIComponent).join('/')
     const get = () => fetch(url).catch(() => null)
     let r = await get()
     if (!r || r.status >= 500) { await new Promise(ok => setTimeout(ok, 500)); r = await get() } // one retry, like the editor
-    if (r?.status === 404) return // deleted since the list was made: the compiler says whether it is needed
+    if (!r?.ok) missed = true
+    if (r?.status === 404) return // the compiler says whether it is needed
     if (!r?.ok) throw new Error('file')
     fileCache.set(f.path, { version: f.version, bytes: new Uint8Array(await r.arrayBuffer()) })
   }
+  async function reload() { // the document as it is now, for another try
+    const r = await fetch('/api/r/' + encodeURIComponent(token)).catch(() => null)
+    if (r?.status === 404) return false // the link ended
+    if (r?.ok) {
+      data = await r.json()
+      const paths = new Set(data.files.map(f => f.path))
+      for (const path of [...fileCache.keys()]) if (!paths.has(path)) fileCache.delete(path)
+    }
+    return true
+  }
   async function compile() {
+    if (missed && !await reload()) return
+    missed = false
     try {
       await Promise.all([ensureTypst(), ...data.files.map(loadFile)])
       if (await mainPkgRenew()) mainFontSig = '|'
@@ -91,7 +105,7 @@ async function openReadView(token) {
       dl.disabled = false
       await paintPages()
     } catch (e) {
-      if (mainPkgAt) setTimeout(compile, pkgWait()) // a package did not load: try again, the source stays readable until then
+      if (mainPkgAt || missed) setTimeout(compile, pkgWait()) // a package or file did not load: try again, the source stays readable until then
       if (body.querySelector('.readFallback')) return
       const wrap = el('div', 'readFallback')
       wrap.append(el('p', null, t('share.readFallback')), el('pre', 'readSrc', data.content || ''))

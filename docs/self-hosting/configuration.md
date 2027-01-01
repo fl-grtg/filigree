@@ -83,7 +83,7 @@ Rate limits are counted per client and endpoint group. All values are requests p
 | `RATE_READ_PER_MIN` | `30` | Account-less read-link views |
 | `RATE_SEARCH_PER_MIN` | `60` | Searches |
 | `RATE_FILES_PER_MIN` | `20` | File uploads and deletions |
-| `RATE_FILE_READ_PER_MIN` | `600` | File downloads, including preview inputs |
+| `RATE_FILE_READ_PER_MIN` | `600` | File downloads, including preview inputs and the files of read links |
 | `RATE_FILES_LIST_PER_MIN` | `120` | File list refreshes |
 | `RATE_SIDEBAR_PER_MIN` | `120` | Sidebar refreshes |
 | `RATE_SAVE_PER_MIN` | `30` | Document saves |

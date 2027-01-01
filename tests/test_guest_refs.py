@@ -162,17 +162,19 @@ def test_trash_and_copies_keep_what_is_closed(c, shared):
 def test_a_read_link_opens_the_files_of_the_document_and_no_other(c, shared):
     pid, did = shared
     login(c, "alice")
+    assert c.put(f"/api/projects/{pid}/files/fonts/own.ttf", content=b"font").status_code == 200
     link = "/api/r/" + c.post(f"/api/docs/{did}/read-token", json={}).json()["token"]
     hint = c.get(f"/api/docs/{did}/read-tokens").json()["tokens"][0]["hint"]
 
     def sees():
         c.post("/api/logout")
-        got = {f["path"] for f in c.get(link).json()["files"]}
+        got = {f["path"] for f in c.get(link).json()["files"]} - {"fonts/own.ttf"}
         assert {p for p in ("a.png", "b.png", SECRET) if c.get(f"{link}/files/{p}").status_code == 200} == got
         return got
 
     assert sees() == {"a.png"}
     assert c.get(f"{link}/files/a.png").content == b"a.png"
+    assert c.get(f"{link}/files/fonts/own.ttf").content == b"font"  # no text names the file of a font
     _save(c, "bob", did, START + PLANT)
     assert sees() == {"a.png"}  # a guest's reference opens nothing
     _type(c, "alice", did, '\n#image("b.png")')
