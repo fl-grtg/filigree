@@ -1102,12 +1102,23 @@ def save_room(doc_id: str, yjs: bytes, text: str) -> bool:
         row = con.execute("SELECT owner,content,yjs,trashed FROM docs WHERE id=?", (doc_id,)).fetchone()
         if not row or row["trashed"]:
             return False
-        extra = len(text.encode("utf-8")) + len(yjs) - len(row["content"].encode("utf-8")) - len(row["yjs"] or b'')
-        quota.check_quota(row["owner"], extra, con)
+        old, new = len(row["content"].encode("utf-8")), len(text.encode("utf-8"))
+        was = len(row["yjs"] or b'')
+        quota.check_growth(row["owner"], old, new, con, extra=new + len(yjs) - old - was, states=(was, len(yjs)))
         con.execute("UPDATE docs SET yjs=?, content=?, updated_at=? WHERE id=?",
                     (yjs, text, now_iso(), doc_id))
     quota.invalidate_quota_cache(row["owner"])
     return text != row["content"]
+
+
+def stored_size(doc_id: str) -> tuple[int, int]:
+    """Bytes of the saved text and of its CRDT state."""
+    con = connect()
+    try:
+        r = con.execute("SELECT LENGTH(CAST(content AS BLOB)), COALESCE(LENGTH(yjs),0) FROM docs WHERE id=?", (doc_id,)).fetchone()
+        return (r[0], r[1]) if r else (0, 0)
+    finally:
+        con.close()
 
 
 def trashed_or_gone(doc_id: str) -> bool:

@@ -36,6 +36,7 @@ function withMainThreads(fn) { // run fn on the document's comments while a modu
 function openFileLive(path) { // resolves with the synced room, null when it is not reachable; the switch that asked commits it as fileLive or drops it
   const yd = new Y.Doc(), yt = yd.getText('typst')
   const pp = new WebsocketProvider(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`, fileRoomName(docProject, path), yd, {})
+  watchStorage(pp)
   const f = { path, project: docProject, doc: docId, ydoc: yd, ytext: yt, prov: pp, shadow: '', synced: false }
   yt.observe((e, tx) => { if (tx.origin !== pp) f.edited = true; if (tx.origin !== 'local') fileRemote(f, e) })
   pp.awareness.on('change', () => { if (fileLive === f) renderPeers() })

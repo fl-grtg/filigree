@@ -40,6 +40,7 @@ log = logging.getLogger("typst.sync")
 
 MSG_SYNC = 0
 MSG_AWARENESS = 1
+MSG_STORAGE = 4  # own message, server to client (y-websocket uses 0-3): 1 = the owner's storage is full, new text is not saved; 0 = saved again
 STEP1 = 0
 STEP2 = 1
 UPDATE = 2
@@ -81,6 +82,7 @@ class Room:
     trashing: bool = False
     quota_blocked: bool = False
     quota_blocked_at: float = 0.0
+    quota_told: bool = False  # the quota_blocked its editors last heard of (_tell_storage)
     pins: int = 0
     doc_lock: threading.RLock = field(default_factory=threading.RLock)  # every Doc access; RLock: _size_ok nests in handle
     save_lock: threading.RLock = field(default_factory=threading.RLock)  # orders snapshot + commit (_persist); row writers take it too
@@ -159,7 +161,7 @@ def save_status(doc_id: str) -> dict | None:
     Returns None when no room is cached; otherwise
     {"dirty": bool, "quota_blocked": bool, "quota_blocked_at": float,
      "saved": float}. Over-quota dirt stays dirty + blocked (never silently
-    persisted nor dropped); the next connect can surface this to the user.
+    persisted nor dropped); its editors are told (_tell_storage).
     """
     r = rooms.get(doc_id)
     if not r:
@@ -172,12 +174,13 @@ def save_status(doc_id: str) -> dict | None:
 
 def _quota_ok_sync(doc_id: str) -> bool:
     """Quota verdict of every persist path, cached per owner for QUOTA_CACHE_TTL (invalidate_quota_cache
-    after quota-relevant writes). Fail-closed: any DB error -> False (keep dirty)."""
+    after quota-relevant writes). A failed check is no verdict: the save decides in its own transaction
+    (check_growth), and a busy DB is never shown to anybody as a full storage."""
     try:
         owner = _owner(doc_id)
     except Exception as e:
         log.warning("quota_sync owner failed for %s: %s", doc_id, e)
-        return False
+        return True
     if not owner:
         return False
     now = time.monotonic()
@@ -188,11 +191,34 @@ def _quota_ok_sync(doc_id: str) -> bool:
         over = _quota.is_over_quota(owner)
     except Exception as e:
         log.warning("quota_sync check failed for %s: %s", doc_id, e)
-        return hit[0] is False if hit else False
+        return True
     _quota_cache[owner] = (over, now)
     if len(_quota_cache) > 5000:
         _quota_cache.clear()
     return not over
+
+
+def _grows(key: str, r: Room) -> bool:
+    """Whether the live text needs more room than the saved one: only then does a full storage keep it from being saved."""
+    with r.doc_lock:
+        state, text = len(r.doc.get_update()), len(str(r.doc.get("typst", type=Text)).encode("utf-8"))
+    try:
+        stored, stored_state = _store(key).stored_size(key)
+    except sqlite3.Error as e:
+        log.warning("stored size failed for %s: %s", key, e)
+        return False  # no verdict: the save decides
+    return not _quota.no_growth(stored, text, stored_state, state)
+
+
+def _storage_msg(blocked: bool) -> bytes:
+    return blob(write_var(MSG_STORAGE), write_var(int(blocked)))
+
+
+async def _tell_storage(r: Room) -> None:
+    """Tell the open editors when their text stops or starts being saved."""
+    if r.quota_told != r.quota_blocked:
+        r.quota_told = r.quota_blocked
+        await bcast(r.conns, None, _storage_msg(r.quota_told))
 
 
 def read_var(data: bytes, pos: int) -> tuple[int, int]:
@@ -340,7 +366,7 @@ def held(doc_id: str) -> Iterator[Room | None]:
 def trash_snapshots(doc_ids: list[str]) -> Iterator[dict[str, tuple[bytes, str]]]:
     """For trash: the latest text of each open room, taken before the write transaction (save_locks
     sorted, like the accepts; no room lock inside the transaction). From the snapshot on the room takes
-    no edit (it would be lost): until the trash fails, or for good once it committed (reopen on restore). Over-quota dirt was never saved: left out."""
+    no edit (it would be lost): until the trash fails, or for good once it committed (reopen on restore). Text that is not saved because the storage is full is left out."""
     snaps: dict[str, tuple[bytes, str]] = {}
     closed: list[tuple[str, Room]] = []
     with ExitStack() as stack:
@@ -353,8 +379,10 @@ def trash_snapshots(doc_ids: list[str]) -> Iterator[dict[str, tuple[bytes, str]]
                 with r.doc_lock:
                     r.trashing = True
                     closed.append((doc_id, r))
-                    if not r.quota_blocked:
-                        snaps[doc_id] = r.doc.get_update(), str(r.doc.get("typst", type=Text))
+                if r.quota_blocked and _grows(doc_id, r):
+                    continue
+                with r.doc_lock:
+                    snaps[doc_id] = r.doc.get_update(), str(r.doc.get("typst", type=Text))
             yield snaps
         finally:
             for doc_id, r in closed:
@@ -544,6 +572,7 @@ async def _flusher_loop() -> None:
                 _snapshot = list(rooms.items())
             for doc_id, r in _snapshot:
                 if not r.dirty:
+                    await _tell_storage(r)  # saved meanwhile on another path
                     continue
                 try:
                     await _flush_one(doc_id, r)
@@ -551,6 +580,7 @@ async def _flusher_loop() -> None:
                     return
                 except Exception as e:
                     log.warning("flusher %s failed: %s", doc_id, e)
+                await _tell_storage(r)
                 _pop_idle(doc_id, r)
     except asyncio.CancelledError as e:
         log.debug("flusher loop cancelled: %s", e)
@@ -1106,7 +1136,7 @@ def _persist(doc_id: str, r: Room) -> bool:
     after a newer one (nor after an accept, which writes the row under the same lock); dirty clears only
     when nothing changed since the snapshot.
 
-    Over-quota dirt is never persisted nor dropped: it stays dirty + quota_blocked (save_status) and the
+    Over quota, only a text that got no longer is saved (_grows). Other dirt is never persisted nor dropped: it stays dirty + quota_blocked (save_status) and the
     result is False so callers retry instead of clearing. A trashed doc clears dirty without saving.
     """
     with r.save_lock:
@@ -1116,7 +1146,7 @@ def _persist(doc_id: str, r: Room) -> bool:
             r.dirty = False  # trashed or deleted: skip persist into trashed doc
             _mark_quota_blocked(r, False)
             return False
-        if not _quota_ok_sync(doc_id):
+        if not _quota_ok_sync(doc_id) and _grows(doc_id, r):
             _mark_dirty(doc_id, r)
             _mark_quota_blocked(r, True)
             return False
@@ -1129,7 +1159,8 @@ def _persist(doc_id: str, r: Room) -> bool:
             r.writers.update(writers)
             log.warning("persist %s: save failed, keep dirty: %s", doc_id, e)
             _mark_dirty(doc_id, r)
-            _mark_quota_blocked(r, getattr(e, "status_code", 0) == 413)
+            if getattr(e, "status_code", 0) == 413:  # any other failure says nothing about the storage: what was told stays
+                _mark_quota_blocked(r, True)
             return False
         with r.doc_lock:
             r.dirty = r.doc.get_update() != yjs
@@ -1489,10 +1520,6 @@ async def handle(ws: WebSocket, doc_id: str) -> None:
     r.tokens[ws] = token
     r.sess_at[ws] = time.monotonic()
     _unpin(r)
-    # Surface a pending over-quota block on the next connect (logs +
-    # save_status()). The dirt stays cached; the flusher keeps retrying.
-    if r.quota_blocked:
-        log.warning("handle %s: over-quota dirt pending (save blocked, retrying)", doc_id)
     ensure_flusher()
     aware_n = 0
     aware_win = time.monotonic()
@@ -1518,6 +1545,8 @@ async def handle(ws: WebSocket, doc_id: str) -> None:
         except Exception as e:
             log.warning("handle %s: step1 send failed: %s", doc_id, e)
             return
+        if r.quota_told:  # the others know already; the flusher tells everybody about changes
+            await bcast({ws}, None, _storage_msg(True))
         while True:
             try:
                 data = await ws.receive_bytes()

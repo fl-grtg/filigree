@@ -1091,6 +1091,8 @@ let connT = 0 // debounced disconnect paint: brief flaps stay invisible, no flic
 function paintSaveCloud() { // single source of truth for cloud classes + tooltip (save errors/retry win over connection state)
   const dot = $('wsDot'), sv = $('save')
   if (!dot || !sv) return
+  const full = !!shownRoom()?.storageFull // the status follows the room on screen; whoever painted "saved" only knows that the server has the text
+  if (sv.textContent === t(full ? 'docs.saved' : 'docs.storageFull')) sv.textContent = t(full ? 'docs.storageFull' : 'docs.saved')
   const txt = sv.textContent
   if (tplName) dot.classList.toggle('is-off', navigator.onLine === false)
   const warn = !!txt && txt !== t('docs.saved') && txt !== t('docs.saving') && txt !== t('docs.offlineRetry')
@@ -1284,6 +1286,7 @@ async function openDoc(id, opts) {
       const yy = new Y.Doc(), yt = yy.getText('typst') // start empty, server state arrives via sync
       const wsProto = location.protocol === 'https:' ? 'wss' : 'ws'
       const pp = new WebsocketProvider(`${wsProto}://${location.host}/ws`, id, yy, {}) // cookie is primary (HttpOnly); no ?token= in log
+      watchStorage(pp)
       if (n !== openN) { pp.destroy(); yy.destroy(); return } // superseded meanwhile
       ydoc = yy; ytext = yt; prov = pp
       ytext.observe((e, tx) => { if (tx.origin !== pp) mainEdited = true; if (tx.origin !== 'local') pullRemote(e) }) // only real remote updates touch editor (delta = exact changes)
@@ -1301,7 +1304,7 @@ async function openDoc(id, opts) {
         const iv = setInterval(() => { // wait for live sync: only then is it known what the server lacks
           if (n !== openN || synced) {
             clearInterval(iv)
-            const draft = n === openN && ytext && draftFor(mainDraftKey(id), ydoc, ytext)
+            const draft = n === openN && ytext && draftFor(mainDraftKey(id), ydoc, ytext, prov)
             if (!draft) return
             toast(t('docs.stashFound'), async () => { // opt-in: others may have edited since, never overwrite silently
               if (n === openN && activeFile && !await switchTab('')) return // the stash is the document text: only into its own editor
@@ -1360,7 +1363,7 @@ async function saveNow(force, auto, tries = 0) {
       await new Promise(resolve => setTimeout(resolve, 300))
       return here() ? saveNow(false, auto, tries + 1) : undefined
     }
-    $('save').textContent = saveErr(e)
+    $('save').textContent = e.status === 413 && p.storageFull ? t('docs.storageFull') : saveErr(e) // the flusher retries: its next answer clears this one
     if (auto && (navigator.onLine === false || !wsLive())) return // quiet: status line already says it, no toast spam
     const retry = f => () => { if (here()) saveNow(f) }
     if (e.status === 409 && !force) toast(t('docs.saveConflict'), retry(true), t('docs.forceSave'))

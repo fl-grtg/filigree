@@ -30,6 +30,7 @@
   "isExpanded": ", expandido",
   "live": "En directo",
   "maxBinary": "Máx. 10 MB",
+  "storageFull": "Almacenamiento lleno: el texto nuevo no se guarda",
   "maxKb": "Máx. 1 MB, archivos .bib en proyectos hasta 2 MB",
   "moveTrash": "Mover a la papelera",
   "newDocTitle": "Nuevo documento",

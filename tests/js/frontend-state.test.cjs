@@ -184,7 +184,7 @@ test('a proposal notification stays unread when its proposal did not open', asyn
 const live = read('web/js/features/file-live.js')
 const liveCtx = extra => {
   const stash = {}, handlers = {}, save = { textContent: '' }
-  const prov = { wsconnected: true, synced: true, on: (ev, fn) => { handlers[ev] = fn }, awareness: { on() {} }, destroy() {} }
+  const prov = { wsconnected: true, synced: true, messageHandlers: [], on: (ev, fn) => { handlers[ev] = fn }, awareness: { on() {} }, destroy() {} }
   const c = vm.createContext({ stash, handlers, save, TEXT_EXT: /\.typ$/, docProject: 'p', docId: 'd', activeFile: 'a.typ', window: {}, fileLive: null, mainThreads: null, navigator: { onLine: true }, addEventListener() {},
     location: { protocol: 'http:', host: 'h' }, setTimeout: () => 0, clearTimeout() {}, t: k => k, $: () => save, text: 'abc',
     Y: { Doc: class { getText() { return { observe: fn => { c.typed = () => fn({}, { origin: 'local' }) }, toString: () => c.text } } destroy() {} } }, WebsocketProvider: function () { return prov },
