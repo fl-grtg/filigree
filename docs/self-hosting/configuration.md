@@ -42,7 +42,7 @@ Single Sign-On settings (`OIDC_*` and `DISABLE_PASSWORD_LOGIN`) have their own p
 | Setting | Default | Description |
 |---|---|---|
 | `MAX_DOCS_PER_USER` | `100` | Maximum number of documents per user. |
-| `MAX_BYTES_PER_USER` | `2147483648` | Maximum storage per user in bytes (2 GB). |
+| `MAX_BYTES_PER_USER` | `2147483648` | Maximum storage per user in bytes (2 GB). Administrators can set [another limit](installation.md#storage-limits) for single users. |
 | `MAX_FILES_PER_DOC` | `1000` | Maximum number of files per project. The name is kept for older configs. |
 | `MAX_SOURCE_PDF_BYTES` | `52428800` | Maximum size of one PDF attached to a source (50 MB). These PDFs count towards the storage of the project owner. Range: 1 MB to 500 MB. A reverse proxy must allow request bodies of this size. |
 
