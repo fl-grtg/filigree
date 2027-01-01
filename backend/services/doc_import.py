@@ -13,7 +13,7 @@ import tempfile
 import threading
 import zipfile
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import PurePosixPath
 from typing import Any, BinaryIO, cast
@@ -235,10 +235,12 @@ def _convert_latex(path: str, files: Files, lang: str, names: set[str]) -> tuple
     return {**result, "issues": {**result["issues"], "draft": result["marks"]}}, files
 
 
-def import_file(user: str, name: str, upload: BinaryIO, title: str = "", main: str = "", lang: str = "en", project_id: str = "", folder: str = "") -> dict[str, Any]:
+def import_file(user: str, name: str, upload: BinaryIO, title: str = "", main: str = "", lang: str = "en", project_id: str = "", folder: str = "",
+                check: Callable[[], None] | None = None) -> dict[str, Any]:
     """A new project named `title` or like the file, with what could not be converted as `issues`: [{code, count}].
     `main`: the document in a ZIP with several LaTeX documents. `lang`: the language of marks in the document.
-    `project_id`: put the document into `folder` of this project instead. What is there stays as it is: new names get a number."""
+    `project_id`: put the document into `folder` of this project instead. What is there stays as it is: new names get a number.
+    `check` runs after the conversion, which can take minutes with the queue, and before anything is written."""
     from backend.routers.project_folders import folder_path
 
     base = PurePosixPath(name.replace("\\", "/"))
@@ -277,6 +279,8 @@ def import_file(user: str, name: str, upload: BinaryIO, title: str = "", main: s
         with zipfile.ZipFile(spool, "w", zipfile.ZIP_STORED) as z:
             for file, content in [(entry, result["text"].encode()), *files]:
                 z.writestr(file, content)
+        if check:
+            check()
         try:
             done = projectzip.import_project_zip(user, cast(BinaryIO, spool), [entry], project_id=project_id or None, name=title, titles={entry: title})
         except HTTPException as e:
