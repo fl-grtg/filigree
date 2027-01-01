@@ -798,7 +798,7 @@ function paintBibBar() { // the bar of the paper, with the details switched on
   more.onclick = e => {
     e.stopPropagation()
     const now = bibFace(activeFile), link = now?.entry && srcLink(now.entry)
-    if (now?.entry) window.showMenuAt(more, [...srcMenuItems(now.entry, now.pdf).filter(item => item.shows !== activeFile), ...link ? [{ sep: true }, { label: t('zotero.syncNow'), run: () => window.syncZoteroFile(docProject, activeFile) }, ...window.zoteroMenuItems(docProject, activeFile)] : []], 'right')
+    if (now?.entry) window.showMenuAt(more, [...srcMenuItems(now.entry, now.pdf).filter(item => item.shows !== activeFile), ...link && integrationsOn.zotero ? [{ sep: true }, { label: t('zotero.syncNow'), run: () => window.syncZoteroFile(docProject, activeFile) }, ...window.zoteroMenuItems(docProject, activeFile)] : []], 'right')
   }
   start.append(...bibReviewButtons())
   const ways = pdf || !srcMayAttach() || window.changeSession ? [] : srcPdfWays(entry).filter(i => !i.disabled)
@@ -939,8 +939,8 @@ function syncFileToolbar(ext) {
   bibSwitch.hidden = alone && !bibRaw && !bibLostEntries(); bibNew.hidden = alone
   toolIcon(bibNew, 'editor.newEntry', 'new'); bibNew.disabled = !editable
   const projectBib = bib && !tplName && !!docProject && !!activeFile && !window.changeSession // Zotero writes go live, past a change package
-  const zlink = projectBib ? window.projectZoteroLink?.(docProject, activeFile) : null
-  bibZoteroAdd.hidden = !(bib && tplName)
+  const zlink = projectBib && integrationsOn.zotero ? window.projectZoteroLink?.(docProject, activeFile) : null
+  bibZoteroAdd.hidden = !(bib && tplName && integrationsOn.zotero)
   if (!bibZoteroAdd.hidden) {
     toolIcon(bibZoteroAdd, 'zotero.importCitation', 'zotero')
     bibZoteroAdd.disabled = !editable

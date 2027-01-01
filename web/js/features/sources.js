@@ -465,7 +465,7 @@ function openPaperSearch(q = '') {
   }
   const current = () => { if (docProject === project) return true; dlg.close(); return false }
   const pane = mountPaperFind(body, { state, entries: () => srcProjectEntries(), canAdd: srcMayAdd, upload: srcMayAttach() ? files => { if (files) { dlg.close(); dropSourceFiles(files) } else pickSourcePdf(null, dlg.close) } : null,
-    connect: srcMayAdd() ? () => { dlg.close(); window.openZoteroImport?.(projects.find(p => p.id === project)) } : null,
+    connect: srcMayAdd() && integrationsOn.zotero ? () => { dlg.close(); window.openZoteroImport?.(projects.find(p => p.id === project)) } : null,
     paste: async text => { if (current()) { await pasteSources(text); dlg.close() } },
     zotero: async item => { if (!current()) return; const res = await addZoteroSource(item); showNewSources([res.key]); toast(res.message, null, null, 3500); await loadSources() },
     own: async (title, key) => { if (!current()) return; await writeOwnSource(title, key); dlg.close(); bibPanel.querySelector('.bibPiece[data-field="author"]')?.focus() },

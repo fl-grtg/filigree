@@ -751,14 +751,16 @@ body.settings-open :is(#menu, #submenu) { z-index: 303; } /* menus opened from t
 #setPop .gitEmailStatus { grid-column: 1 / -1; font-size: 12px; color: var(--danger); }
 #setPop .gitEmailStatus:empty { display: none; }
 #setPop #gitEmail[aria-invalid="true"] { border-color: var(--danger); }
-#setPop :is(.gitForm, .zoteroKeyForm) > button { grid-column: -2; min-height: 32px; }
+#setPop :is(.gitForm, .zoteroKeyForm) > .save { grid-column: -2; min-height: 32px; }
 #setPop :is(.gitForm, .zoteroKeyForm) > .save { padding-inline: 5px; font-weight: 550; }
 #setPop :is(.gitForm, .zoteroKeyForm) > .save:disabled { background: var(--ink); opacity: .5; }
 #setPop .zoteroKeyForm > .save[aria-busy="true"] { cursor: progress; opacity: 1; }
 @container (max-width: 340px) {
-  #setPop :is(#gitEmail, #gitHost), #setPop :is(.gitForm, .zoteroKeyForm) .vsSecret { grid-column: 1 / -1; }
-  #setPop :is(.gitForm, .zoteroKeyForm) > button { grid-column: 1 / -1; justify-self: end; min-width: var(--form-action); }
+  #setPop :is(#gitEmail, #gitHost, #zoteroOauthAccess), #setPop :is(.gitForm, .zoteroKeyForm) .vsSecret { grid-column: 1 / -1; }
+  #setPop :is(.gitForm, .zoteroKeyForm) > .save { grid-column: 1 / -1; justify-self: end; min-width: var(--form-action); }
 }
+#setPop .zoteroOauthForm { margin-bottom: 18px; }
+#setPop .zoteroOauthForm .settingPick { height: 35px; padding-left: 11px; font-size: 12.5px; }
 #setPop .zoteroKeyLabel { display: inline-flex; align-items: center; gap: 2px; }
 #setPop .zoteroKeyLink { width: 22px; height: 22px; color: var(--acc); }
 #setPop .zoteroKeyLink svg { width: 15px; height: 15px; }

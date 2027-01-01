@@ -14,7 +14,16 @@ from fastapi import HTTPException
 
 from backend import db
 from backend.constants import MAX_BIB_TXT
-from backend.services import bib_append, project_files, project_git, projects, quota, zotero_bib, zotero_client
+from backend.services import (
+    bib_append,
+    integrations,
+    project_files,
+    project_git,
+    projects,
+    quota,
+    zotero_bib,
+    zotero_client,
+)
 from backend.services.locks import _named_lock
 
 log = logging.getLogger("typst.zotero")
@@ -805,6 +814,8 @@ async def auto_sync_loop() -> None:
             for project_id, path, user in links:
                 if time.monotonic() < zotero_client.backoff_until():
                     break  # Zotero asked to back off: resume from the next link on the following round
+                if not await asyncio.to_thread(integrations.on, "zotero"):
+                    break
                 _auto_cursor = (project_id, path)
                 try:
                     await _sync(project_id, path, user, background=True)

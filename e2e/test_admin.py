@@ -1,9 +1,10 @@
 """Account administration in a real browser: /admin, the links it hands out and the way in from the editor."""
+import re
 import sqlite3
 from contextlib import closing
 
 import pytest
-from helpers import login, register, register_api
+from helpers import login, open_settings, register, register_api
 from playwright.sync_api import expect
 
 
@@ -190,3 +191,38 @@ def test_the_buttons_of_the_invitations_are_equally_wide_in_every_language(boss)
         boxes = boss.locator("#invite, .mgRows .btn").evaluate_all(
             "list => list.map(b => [Math.round(b.getBoundingClientRect().width), Math.round(b.getBoundingClientRect().right), b.scrollWidth <= b.clientWidth])")
         assert len(boxes) >= 3 and len({tuple(b) for b in boxes}) == 1 and boxes[0][2], (lang, boxes)
+
+
+def test_integrations_are_switched_for_everybody(boss, other):
+    boss.goto("/admin")
+    boss.locator("#nav-integrations").click()
+    assert round(boss.get_by_role("switch", name="Git").bounding_box()["width"]) == 36
+    boss.route("**/api/admin/integrations/zotero/app", lambda route: route.fulfill(status=400, json={"detail": "no"}))
+    boss.get_by_role("button", name="Set up").click()
+    expect(boss.get_by_label("Callback URL")).to_have_value(re.compile(r"/api/zotero/oauth/callback$"))
+    save = boss.locator("#ask .primary")
+    expect(save).to_be_disabled()
+    boss.get_by_label("Client Key").fill("key")
+    boss.get_by_label("Client Secret").fill("typo")
+    save.click()
+    expect(boss.get_by_role("alert")).to_contain_text("does not accept")
+    boss.get_by_role("button", name="Cancel").click()
+    try:
+        for name, left in (("Git", "Zotero"), ("Zotero", "")):
+            boss.get_by_role("switch", name=name).click()
+            expect(boss.locator("#note")).to_have_text(f"{name} is off.")
+            if left:
+                register_api(other, "ad_eva")
+            other.goto("/")
+            pop = open_settings(other)
+            entry = pop.locator('.setNavItem[data-category="integrations"]')
+            if left:
+                entry.click()
+                heading = pop.locator('[data-category="integrations"] h4')
+                expect(heading).to_have_count(1)
+                expect(heading).to_contain_text(left)
+            else:
+                expect(entry).to_have_count(0)
+    finally:
+        for name in ("git", "zotero"):
+            assert boss.request.post(f"/api/admin/integrations/{name}", data={"on": True}).ok

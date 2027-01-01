@@ -30,6 +30,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from fastapi import HTTPException
 
 from backend import db, deps
+from backend.services import integrations
 
 log = logging.getLogger("typst.main")
 
@@ -92,8 +93,12 @@ def _refused(e: HTTPException) -> Problem:
     return Problem(detail["code"], detail["message"]) if isinstance(detail, dict) else Problem("unknown", str(detail))
 
 
-def available() -> bool:
+def installed() -> bool:
     return shutil.which("git") is not None
+
+
+def available() -> bool:
+    return installed() and integrations.on("git")
 
 
 def repo_dir(project_id: str) -> Path:
@@ -451,6 +456,8 @@ def _pushed(con: sqlite3.Connection, project_id: str, repo: Path, s: dict, owner
 
 
 def sync(project_id: str) -> None:
+    if not available():
+        return  # turned off after this job was queued; the next version after turning it on catches up
     con = db.connect()
     try:
         s, repo, owner = _open(con, project_id)
@@ -541,6 +548,8 @@ def schedule(project_id: str) -> None:
 def run_now(fn: Callable[..., Problem], *args: str) -> Problem:
     """Run a Git job on the worker, in order with the queued ones; '' on success, else a short reason."""
     def job() -> Problem:
+        if not available():  # turned off while this job waited
+            return Problem("git_off")
         try:
             return fn(*args)
         except subprocess.CalledProcessError as e:
@@ -629,7 +638,7 @@ def adopt(project_id: str, git: dict[str, bytes]) -> None:
     except (HTTPException, ValueError):  # optional metadata: the project is already committed
         remote, branch = "", "main"
     history = False
-    if available() and sum(map(len, git.values())) <= GIT_MAX_BYTES:
+    if installed() and sum(map(len, git.values())) <= GIT_MAX_BYTES:
         repo = repo_dir(project_id)
         try:
             shutil.rmtree(repo, ignore_errors=True)

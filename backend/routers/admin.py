@@ -8,8 +8,16 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from backend import auth, config, deps, sync
 from backend.constants import MAX_PW, MIN_PW, NAME_RE
 from backend.routers import transfer
-from backend.schemas import AccountCreate, AdminDelete, AdminSignOut, AdminSwitch, InviteCreate, PasswordReset
-from backend.services import accounts, quota
+from backend.schemas import (
+    AccountCreate,
+    AdminDelete,
+    AdminSignOut,
+    AdminSwitch,
+    InviteCreate,
+    PasswordReset,
+    ZoteroApp,
+)
+from backend.services import accounts, integrations, project_git, quota, zotero_oauth
 
 router = APIRouter()
 
@@ -19,11 +27,22 @@ def _other(admin: str, name: str) -> None:
         raise HTTPException(409, "Use the settings for your own account")
 
 
+def _integrations(req: Request) -> dict:
+    try:
+        callback = zotero_oauth.callback_url(req)
+    except zotero_oauth.OAuthError:
+        callback = ""
+    return {"git": {"on": integrations.on("git"), "installed": project_git.installed()},
+            "zotero": {"on": integrations.on("zotero"), "client_key": zotero_oauth.app()[0],  # the secret stays here
+                       "in_config": zotero_oauth.in_config(config.load()), "callback": callback}}
+
+
 @router.get("/api/admin")
 def overview(req: Request, admin: str = Depends(deps.admin)) -> dict:
     deps.limited(req, "auth")
     cfg = config.load()
     return {"me": admin, "users": accounts.listing(), "invites": accounts.invites(), "log": accounts.entries(), "limit": quota.quota_cap(),
+            "integrations": _integrations(req),
             "password_login": not cfg.DISABLE_PASSWORD_LOGIN,
             "can_invite": not cfg.DISABLE_PASSWORD_LOGIN and cfg.REGISTRATION != "closed"}
 
@@ -106,6 +125,27 @@ def invite(b: InviteCreate, req: Request, admin: str = Depends(deps.admin)) -> d
 def drop_invite(iid: str, req: Request, admin: str = Depends(deps.admin)) -> dict:
     deps.limited(req, "invite")
     accounts.drop_invite(admin, iid)
+    return {"ok": True}
+
+
+@router.post("/api/admin/integrations/{name}")
+def switch_integration(name: integrations.Name, b: AdminSwitch, req: Request, admin: str = Depends(deps.admin)) -> dict:
+    deps.limited(req, "auth")
+    integrations.switch(admin, name, b.on)
+    return {"ok": True}
+
+
+@router.put("/api/admin/integrations/zotero/app")
+async def save_zotero_app(b: ZoteroApp, req: Request, admin: str = Depends(deps.admin)) -> dict:
+    deps.limited(req, "auth")
+    await zotero_oauth.save_app(req, admin, b.client_key, b.client_secret)
+    return {"ok": True}
+
+
+@router.delete("/api/admin/integrations/zotero/app")
+def remove_zotero_app(req: Request, admin: str = Depends(deps.admin)) -> dict:
+    deps.limited(req, "auth")
+    zotero_oauth.remove_app(admin)
     return {"ok": True}
 
 

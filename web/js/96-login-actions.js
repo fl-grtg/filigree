@@ -69,7 +69,7 @@ async function login(u, p) {
     const d = await api('POST', regMode ? '/api/register' : '/api/login', body)
     user = d.user // session via cookie only (HttpOnly)
     $('p').value = ''; $('inv').value = ''; if ($('u')) $('u').value = ''
-    try { const who = user, me = await api('GET', '/api/me'); avatarV = me.hasAvatar ? 1 : 0; hasPassword = me.has_password !== false; isAdmin = window.isAdmin = !!me.is_admin; importReady = !!me.import_files; loadSpell(me.spell_language, who) } catch (e) {} // avatar must show without reload
+    try { const who = user, me = await api('GET', '/api/me'); avatarV = me.hasAvatar ? 1 : 0; hasPassword = me.has_password !== false; isAdmin = window.isAdmin = !!me.is_admin; importReady = !!me.import_files; integrationsOn = me.integrations || integrationsOn; loadSpell(me.spell_language, who) } catch (e) {} // avatar must show without reload
     const loginEl = $('login'); if (loginEl) { loginEl.style.display = 'none'; loginEl.remove?.() }
     try { localStorage.setItem('typst_in', '1') } catch (e) {} // see .resume
     $('app').classList.add('on')
@@ -82,6 +82,7 @@ async function login(u, p) {
     loadServerFonts()
     watchSidebar()
     await loadTpl(); const joined = await checkJoin()
+    window.zoteroOauthReturn?.()
     if (openN === 0 && !docId && !tplName && !hadJoin && !joined) {
       const pick = (lastOwn.find(x => x.title === 'Tutorial') || lastOwn[0] || lastShared[0])
       if (pick) openDoc(pick.id)
@@ -444,7 +445,7 @@ if (readTok) {
       .then(() => api('GET', '/api/me'))
   }
   bootSession().then(async d => { // session via cookie only (HttpOnly)
-    user = d.user; avatarV = d.hasAvatar ? 1 : 0; hasPassword = d.has_password !== false; isAdmin = window.isAdmin = !!d.is_admin; importReady = !!d.import_files; loadSpell(d.spell_language) // persist avatar across reloads
+    user = d.user; avatarV = d.hasAvatar ? 1 : 0; hasPassword = d.has_password !== false; isAdmin = window.isAdmin = !!d.is_admin; importReady = !!d.import_files; integrationsOn = d.integrations || integrationsOn; loadSpell(d.spell_language) // persist avatar across reloads
     const loginEl = $('login'); if (loginEl) { loginEl.style.display = 'none'; loginEl.remove?.() }
     try { localStorage.setItem('typst_in', '1') } catch (e) {} // see .resume
     $('app').classList.add('on')
@@ -457,6 +458,7 @@ if (readTok) {
     loadServerFonts()
     watchSidebar()
     await loadTpl(); const joined = await checkJoin()
+    window.zoteroOauthReturn?.()
     if (location.hash === '#inbox') {
       history.replaceState(null, '', location.pathname + location.search)
       $('inboxBtn').click()

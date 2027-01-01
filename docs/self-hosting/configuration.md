@@ -56,6 +56,20 @@ Fixed limits: document text can be up to 1 MB, a single binary file up to 10 MB 
 
 The server sends OpenAlex the search words, the filters and this key, nothing about users or projects.
 
+## Zotero
+
+Users can always connect Zotero by pasting an API key. To also let them sign in at Zotero with one click, register an app at [zotero.org/oauth/apps](https://www.zotero.org/oauth/apps) with a Zotero account. The easiest way is **Administration → Integrations**: it shows the callback URL to enter there and takes the client key and client secret of the app. The secret is stored encrypted and never shown again.
+
+You can set the app in the configuration instead. These values win over the administration page, which then only shows them. The callback URL is `https://<your domain>/api/zotero/oauth/callback`.
+
+| Setting | Default | Description |
+|---|---|---|
+| `ZOTERO_CLIENT_KEY` | empty | Client key of the app. Used when key and secret are both set. |
+| `ZOTERO_CLIENT_SECRET` | empty | Client secret of the app. It stays on the server. |
+| `ZOTERO_REDIRECT_URI` | empty | Explicit callback URL. If empty, it is derived from the request. Set it in production. It must use the address users open the app with, because the connection only completes in the browser session that started it. |
+
+The user has 10 minutes to confirm the access at Zotero. Restarting the server ends connections that are not finished yet. Removing the app hides the sign-in; existing connections keep working. The app leaves the one-time values of the callback out of its own access log; a reverse proxy may still log them, but they are useless without the client secret.
+
 ## Rate limits
 
 Rate limits are counted per client and endpoint group. All values are requests per minute, except `RATE_REGISTER_PER_HOUR`. Valid range: 1 to 10000.
@@ -107,12 +121,14 @@ The server refuses to start in these cases, so a broken config never runs silent
 - `TRUST_PROXY=true` with an open `FORWARDED_ALLOW_IPS` (`*`, `0.0.0.0/0` or `::/0`).
 - `DISABLE_PASSWORD_LOGIN=true` without a complete OIDC configuration.
 - `OIDC_REDIRECT_URI` is set but does not start with `http://` or `https://`.
+- `ZOTERO_REDIRECT_URI` is set but does not start with `http://` or `https://`.
 - More than one worker process is configured.
 
 It logs a warning (and keeps running) when:
 
 - An `invite-only` server has no account yet. The warning contains the [setup link](installation.md#first-sign-in).
 - Only one of `OIDC_ISSUER_URL` and `OIDC_CLIENT_ID` is set, so OIDC stays disabled.
+- Only one of `ZOTERO_CLIENT_KEY` and `ZOTERO_CLIENT_SECRET` is set, so both are ignored.
 - The Typst CLI is not on `PATH`, so server-side export and rendering are unavailable.
 
 ## Example `.env`

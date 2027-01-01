@@ -29,7 +29,7 @@ from backend.routers import fonts as fonts_router
 from backend.routers import share as share_router
 from backend.routers import zotero as zr
 from backend.schemas import InviteNew, Share, SnapNew, SnapRestore, VersionSettings
-from backend.services import agents
+from backend.services import agents, integrations
 from backend.services import change_packages as cp
 
 log = logging.getLogger("typst.mcp")
@@ -421,6 +421,7 @@ async def git(project: str, action: Literal["status", "link", "commit", "push"] 
         status = snapshots.get_versioning(pid, req, c.user)
         if action == "status":
             return status
+        integrations.require("git")
         if not re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+", remote):
             raise fs.err(400, "bad_request", "Use https://github.com/owner/repository")
         settings = VersionSettings(**{**status, "git": True, "remote": remote, "branch": branch, "push": False})

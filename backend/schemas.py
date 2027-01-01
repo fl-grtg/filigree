@@ -21,6 +21,11 @@ class AdminSwitch(BaseModel):
     on: bool
 
 
+class ZoteroApp(BaseModel):
+    client_key: str = Field(min_length=1, max_length=200, pattern=r"^[\x21-\x7e]+$")
+    client_secret: str = Field(min_length=1, max_length=200, pattern=r"^[\x21-\x7e]+$")
+
+
 class AdminSignOut(BaseModel):
     keys: bool = False  # also revoke the API keys
 

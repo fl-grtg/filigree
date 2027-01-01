@@ -352,6 +352,7 @@ function lsSet(k, v) { // full storage: say so, never make room by dropping anot
 
 let lastC = '' // last comment state, poll renders only on change
 let user = '', isAdmin = false, hasPassword = true, docId = '', docRole = '', docTitle = '', ydoc = null, prov = null, ytext = null, shadow = '', saveT = 0, tplT = 0 // separate timers: doc vs template save (no race)
+let integrationsOn = { git: true, zotero: true } // an administrator can turn them off (GET /api/me)
 let filesDirty = true, filesAt = 0, shadowSig = '' // file list cache (no GET per keystroke) + mapped shadow signature (no remap per keystroke)
 const FILES_TTL = 15000 // collaborators' uploads show up within this window
 const soon = ms => window.__quick ? ms / 5 : ms // test hook: a pause that only collects changes, which no browser test has to sit out

@@ -24,6 +24,8 @@ const SETTINGS_IN = { // settings the command search finds by their own name
   editor: ['settings.lineWrap', 'editor.spell', 'settings.editorFontSize', 'settings.tabWidth', 'settings.previewZoom'],
   integrations: ['settings.gitGroup', 'zotero.title'], api: ['settings.keys'], storage: ['settings.backup'],
 }
+const settingsCats = () => SETTINGS_CATS.filter(([id]) => id !== 'integrations' || integrationsOn.git || integrationsOn.zotero)
+const settingsIn = id => (SETTINGS_IN[id] || []).filter(key => key === 'settings.gitGroup' ? integrationsOn.git : key !== 'zotero.title' || integrationsOn.zotero)
 const settingsIcons = {
   account: '<circle cx="8" cy="5.2" r="2.9"/><path d="M2.5 14c.5-3 2.6-4.6 5.5-4.6s5 1.6 5.5 4.6"/>',
   appearance: '<circle cx="8" cy="8" r="6"/><path d="M8 2a6 6 0 0 0 0 12z" fill="currentColor"/>',
@@ -31,7 +33,7 @@ const settingsIcons = {
   shortcuts: '<rect x="1" y="3" width="14" height="10" rx="2"/><path d="M4 6h.1M8 6h.1M12 6h.1M5 10h6"/>',
   notifications: '<path d="M2 11c2-1 1.5-3 2-6a4 4 0 0 1 8 0c.5 3 0 5 2 6zM6.5 14a2 2 0 0 0 3 0"/>',
   sessions: '<rect x="1" y="2" width="10" height="9" rx="1.5"/><path d="M6 11v3m-3 0h5"/><rect x="10" y="6" width="5" height="8" rx="1" fill="var(--card)"/>',
-  integrations: '<path d="m6 9 4-4M4 7l-1.5 1.5a3.5 3.5 0 0 0 5 5L9 12M7 4l1.5-1.5a3.5 3.5 0 0 1 5 5L12 9"/>',
+  integrations: '<path d="M5.5 2v3.3M10.5 2v3.3M3.5 5.3h9v2.2a4.5 4.5 0 0 1-9 0zM8 12v2.2"/>',
   api: '<path d="M4.5 4.5 1 8l3.5 3.5m7-7L15 8l-3.5 3.5M9.5 2l-3 12"/>',
   storage: '<path d="M1 9 3 3h10l2 6"/><rect x="1" y="9" width="14" height="5" rx="1.5"/><path d="M4 11.5h.1M7 11.5h.1"/>',
 }
@@ -46,7 +48,7 @@ function settingsOverview(rail, buttons, views, query) {
   clear.onclick = () => { search.value = ''; filter(); search.focus() }
   field.append(search, clear)
   const empty = el('div', 'setEmpty', t('docs.noHits')); empty.setAttribute('role', 'status')
-  const entries = SETTINGS_CATS.map(([id, key]) => {
+  const entries = settingsCats().map(([id, key]) => {
     const b = buttons[id], label = t(key), name = el('span', 'setName')
     if (mobile) {
       const icon = el('span', 'setIcon')
@@ -646,7 +648,8 @@ function renderSettings() {
     if (fieldValues.has(key)) input.value = fieldValues.get(key)
     return input
   }
-  const categories = SETTINGS_CATS
+  const categories = settingsCats()
+  if (!categories.some(([id]) => id === settingsCategory)) settingsCategory = 'account'
   const views = Object.fromEntries(categories.map(([id]) => {
     const view = el('section', 'setView'); view.dataset.category = id
     return [id, view]
@@ -685,7 +688,7 @@ function renderSettings() {
   }
   categories.forEach(([id]) => {
     const b = el('button', 'setNavItem'); b.type = 'button'; b.dataset.category = id
-    if (id === 'appearance' || id === 'integrations') b.classList.add('setGroupStart')
+    if (id === 'appearance' || id === 'integrations' || id === 'api' && !views.integrations) b.classList.add('setGroupStart')
     b.onclick = e => {
       e.stopPropagation()
       closeSettingsMenu()
@@ -772,9 +775,9 @@ function renderSettings() {
   gitTokTools.append(gEye, gClear); gitTokWrap.append(gt, gitTokTools)
   gr.append(geLb, ge, geStatus, ghLb, gh, gitTokLb, gitTokWrap, gok)
   const gitHelp = settingHelp('gitHelpCard', t('settings.gitAbout'), null, null, t('settings.gitAboutText'), t('settings.gitAboutEmail'), t('settings.gitAboutToken'))
-  put('integrations', integrationGroup(t('settings.gitGroup'), gitHelp, t('settings.gitDescription'), gr))
+  if (integrationsOn.git) put('integrations', integrationGroup(t('settings.gitGroup'), gitHelp, t('settings.gitDescription'), gr))
   paintGitEmail()
-  put('integrations', typeof zoteroSettingsView === 'function' ? zoteroSettingsView(fieldValues.get('zoteroApiKey')) : el('div'))
+  if (integrationsOn.zotero) put('integrations', typeof zoteroSettingsView === 'function' ? zoteroSettingsView(fieldValues.get('zoteroApiKey')) : el('div'))
   const activateSettingsCategory = id => {
     if (settingsCategory !== id) {
       content.scrollTop = 0 // a new category starts at its own top, not the previous scroll position
@@ -1214,7 +1217,7 @@ mobileLayout.addEventListener('change', () => {
   renderSettings()
 })
 window.openSettingsCategory = id => {
-  if (!SETTINGS_CATS.some(([cat]) => cat === id)) return
+  if (!settingsCats().some(([cat]) => cat === id)) return
   settingsCategory = id
   // Deferred: the opening click may still bubble to the outside-click closer, which would hide the fresh popover.
   setTimeout(() => {
