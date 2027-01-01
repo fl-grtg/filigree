@@ -71,7 +71,7 @@ def test_symbol_jump_rename_and_selected_replace(page):
     expect(page.locator("#cm .cm-content")).to_contain_text("#sticker(1)")
     expect(page.locator("#cm .cm-content")).to_contain_text("Plain badge")
     _pick(page, "Control+Shift+p", "Find and replace in project")
-    page.get_by_placeholder("Find exact text").fill("sticker")
+    page.get_by_placeholder("Find text").fill("sticker")
     expect(page.locator(".navHit mark")).to_have_count(3)
     expect(page.locator(".navigator .primary")).to_be_hidden()
     page.locator(".navigator").get_by_role("button", name="Replace", exact=True).click()
@@ -91,7 +91,7 @@ def test_project_search_takes_sidebar_query_without_changing_the_filter(page):
     sidebar = page.locator("#wsQ")
     sidebar.fill("badge")
     sidebar.press("Control+Shift+f")
-    query = page.get_by_placeholder("Find exact text")
+    query = page.get_by_placeholder("Find text")
     expect(query).to_have_value("badge")
     expect(page.locator(".navHit")).to_have_count(4)
     query.fill("Plain")
@@ -109,6 +109,64 @@ def test_project_search_takes_sidebar_query_without_changing_the_filter(page):
     page.keyboard.press("Escape")
     expect(sidebar).to_have_value("Plain")
     expect(details).to_be_focused()
+
+
+def _project_search(page, query):
+    page.locator("#cm .cm-content").click()
+    page.keyboard.press("Control+Shift+f")
+    page.get_by_placeholder("Find text").fill(query)
+    return page.locator(".projectSearch")
+
+
+def test_project_search_options_file_filter_and_groups(page):
+    pid = _open(page, "nav_options", ("vendor/a.typ",))
+    assert put_file(page.request, pid, "notes.typ", "Badge badges $x$ badge-12").ok
+    dialog = _project_search(page, "badge")
+    hits = dialog.locator(".navHit")
+    expect(hits).to_have_count(7)
+    dialog.get_by_role("button", name="Match case").click()
+    expect(hits).to_have_count(6)
+    dialog.get_by_role("button", name="Whole word").click()
+    expect(hits).to_have_count(5)
+    dialog.get_by_role("button", name="Filter files").click()
+    files = dialog.get_by_role("textbox", name="Filter files")
+    expect(files).to_be_focused()
+    files.fill("**/*.typ,!lib.typ")
+    expect(hits).to_have_count(4)
+    files.fill("*.bib")
+    expect(dialog.locator(".empty")).to_be_visible()
+    files.fill("notes.*,vendor/**")
+    expect(hits).to_have_count(1)
+
+    dialog.get_by_role("button", name="Regular expression").click()
+    query = page.get_by_placeholder("Find text")
+    query.fill("(")
+    expect(dialog.locator(".empty")).to_contain_text("not valid")
+    expect(query).to_have_attribute("aria-invalid", "true")
+    query.fill(r"(\w+)-(\d+)")
+    expect(hits.locator("mark")).to_have_text("badge-12")
+    expect(query).to_have_attribute("aria-invalid", "false")
+    dialog.get_by_role("button", name="Replace", exact=True).click()
+    dialog.get_by_placeholder("Replace with").fill("$2$$$1")
+    expect(hits.locator("ins")).to_have_text("12$badge")
+    dialog.locator(".primary").click()
+    expect(dialog).to_have_count(0)
+    assert page.request.get(f"/api/projects/{pid}/files/notes.typ").text() == "Badge badges $x$ 12$badge"
+
+
+def test_project_search_survives_an_endless_regular_expression(page):
+    pid = _open(page, "nav_backtrack")
+    assert put_file(page.request, pid, "slow.typ", "a" * 60 + "!").ok
+    dialog = _project_search(page, "")
+    dialog.get_by_role("button", name="Regular expression").click()
+    query = page.get_by_placeholder("Find text")
+    query.fill("(")
+    expect(dialog.locator(".empty")).to_contain_text("not valid")
+    query.fill("^(a+)+$")
+    expect(page.locator(".projectSearch:not(:has(.empty)) .navFoot")).to_contain_text("Searching")  # without the message before
+    expect(dialog.locator(".empty")).to_contain_text("takes too long")
+    query.fill("^a+!$")
+    expect(dialog.locator(".navHit")).to_have_count(1)
 
 
 def test_fuzzy_file_and_command_search(page):
