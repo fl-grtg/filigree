@@ -84,7 +84,7 @@ test('new files and uploads land in the chosen folder', async () => {
   const puts = [], opened = []
   const c = projectCtx({ chooseFileType: async () => '.typ', ask: async () => 'style', fileStart: () => '', uploadName: n => n,
     fileUrl: (path, project) => project + ':' + path, putFile: async (url, body) => { puts.push([url, body]); return { path: url.split(':')[1] } },
-    loadProjectFiles: async () => true, queueRender: () => {} })
+    loadProjectFiles: async () => true, queueRender: () => {}, importAsks: () => false })
   c.openProjectEntry = async (p, doc, name) => opened.push([doc, name])
   c.projects = [{ id: 'p', role: 'owner', documents: [{ id: 'd' }] }]
   await c.newProjectResource('p', 'lib/inner')
@@ -94,6 +94,25 @@ test('new files and uploads land in the chosen folder', async () => {
   puts.length = 0
   await c.uploadProjectFiles(c.projects[0], [{ name: 'logo.png' }], 'img')
   assert.deepEqual(puts.map(x => x[0]), ['p:img/logo.png']) // binary or text: a project file below the drop folder
+})
+
+test('a file that can be converted is converted, stored or left out, as one answers', async () => {
+  for (const [answer, converted, stored] of [[true, ['a.odt:img:false', 'b.tex:img:false'], ['p:img/note.md']], [false, [], ['p:img/a.odt', 'p:img/note.md', 'p:img/b.tex']], [null, [], ['p:img/note.md']]]) {
+    const asked = [], done = [], puts = []
+    const c = projectCtx({ uploadName: n => n, fileUrl: (path, project) => project + ':' + path, putFile: async url => { puts.push(url) }, loadProjectFiles: async () => true, queueRender: () => {},
+      importAsks: name => /\.(odt|tex)$/.test(name), askImport: async files => { asked.push(files.map(f => f.name).join()); return answer }, importInto: async (p, f, folder, show) => { done.push([f.name, folder, show].join(':')) } })
+    await c.uploadProjectFiles({ id: 'p', role: 'owner' }, [{ name: 'a.odt' }, { name: 'note.md' }, { name: 'b.tex' }], 'img')
+    assert.deepEqual([asked, done, puts], [['a.odt,b.tex'], converted, stored]) // one question for all of them
+  }
+})
+
+test('one file that fails does not keep back the others', async () => {
+  const puts = [], toasts = []
+  const c = projectCtx({ uploadName: n => n, fileUrl: path => path, putFile: async url => { if (url === 'a.png') throw Error('exists'); puts.push(url) }, loadProjectFiles: async () => true, queueRender: () => {}, importAsks: () => false, toast: m => toasts.push(m) })
+  await c.uploadProjectFiles({ id: 'p', role: 'owner' }, [{ name: 'a.png' }, { name: 'b.png' }])
+  assert.deepEqual(puts, ['b.png'])
+  assert.match(toasts[0], /uploadFail.*a\.png: exists/)
+  await assert.rejects(c.uploadProjectFiles({ id: 'p', role: 'owner' }, [{ name: 'a.png' }]), /exists/)
 })
 
 test('a new folder respects the two-level limit', async () => {

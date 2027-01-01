@@ -1,4 +1,4 @@
--- What only Word files need.
+-- What files from word processors need, .docx and .odt.
 local C = ...
 local utils = pandoc.utils
 local str = utils.stringify

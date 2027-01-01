@@ -1,6 +1,6 @@
 """Random nested documents through the real import: they compile, and every word is in the PDF.
 
-The generator builds Pandoc's own document tree and lets Pandoc write it as Markdown or Word. The seeds are fixed, so a
+The generator builds Pandoc's own document tree and lets Pandoc write it as Markdown, Word or OpenDocument. The seeds are fixed, so a
 failure can be repeated. It aims at the places where Typst gives text a meaning: the edges of brackets and lines."""
 import itertools
 import json
@@ -118,19 +118,19 @@ class Document:
         return [None, [node("Plain", self.text(depth - 1))]]
 
 
-@pytest.mark.parametrize("kind,seed", [("markdown", 1), ("markdown", 2), ("docx", 3)])
+@pytest.mark.parametrize("kind,seed", [("markdown", 1), ("markdown", 2), ("docx", 3), ("odt", 4)])
 def test_random_documents_lose_nothing(kind, seed, tmp_path):
-    document = Document(seed, kind == "docx")
+    document = Document(seed, kind != "markdown")
     version = json.loads(subprocess.run(["pandoc", "-t", "json"], input=b"x", capture_output=True, check=True).stdout)["pandoc-api-version"]
     source = {"pandoc-api-version": version, "meta": {}, "blocks": document.blocks(3, 60)}
     (tmp_path / "ok.png").write_bytes(png())
-    writer = "docx" if kind == "docx" else "markdown+mark-smart"
+    writer = kind if kind != "markdown" else "markdown+mark-smart"
     data = subprocess.run(["pandoc", "-f", "json", "-t", writer, "--wrap=none", "-o", "-"], input=json.dumps(source).encode(),
                           cwd=tmp_path, capture_output=True, check=True, timeout=30).stdout
     text, _ = run(kind, data, tmp_path, {"ok.png": png()} if kind == "markdown" else {})
     assert not re.search(r"x[0-9a-f]{24}x", text), "a placeholder is left"
     # Some combinations cannot be written as Markdown: only what Pandoc finds in the file counts.
-    plain = subprocess.run(["pandoc", "-f", convert.READERS[kind], "-t", "plain", "--wrap=none"], input=data, capture_output=True, check=True, timeout=30).stdout.decode()
+    plain = subprocess.run(["pandoc", "-f", "odt" if kind == "odt" else convert.READERS[kind], "-t", "plain", "--wrap=none"], input=data, capture_output=True, check=True, timeout=30).stdout.decode()
     expected = [w for w in document.words if w in plain]
     assert len(expected) > 300
     if shutil.which("typst"):

@@ -51,14 +51,15 @@ def fake(monkeypatch, c):
     return answer, asked
 
 
-def test_a_word_file_becomes_a_project(c, fake):
+@pytest.mark.parametrize("suffix,kind", [("docx", "docx"), ("ODT", "odt")])
+def test_a_file_becomes_a_project(c, fake, suffix, kind):
     answer, asked = fake
     answer |= {"images": [("images/a.png", png())], "bibliography": "@book{a, title={T}}", "issues": {"image_format": 2, "comment": 1}}
-    r = send(c, "Mein Bericht.docx", b"PK word")
+    r = send(c, f"Mein Bericht.{suffix}", b"PK word")
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["issues"] == [{"code": "comment", "count": 1}, {"code": "image_format", "count": 2}]
-    assert asked[0][:2] == ("docx", b"PK word")
+    assert asked[0][:2] == (kind, b"PK word")
     doc = c.get(f"/api/docs/{body['id']}").json()
     assert (doc["title"], doc["folder"], doc["content"]) == ("Mein Bericht", "", "= Hi")
     project = c.get(f"/api/projects/{body['project_id']}").json()
@@ -102,8 +103,65 @@ def test_a_markdown_zip_keeps_its_other_files(c, fake):
     assert paths == {"text/a.png", "fake.png", "b.svg", "old.emf", "main.typ", "refs.bib", "text/images/image.png"}
 
 
+def test_a_document_goes_into_a_project_and_overwrites_nothing(c, fake):
+    answer, asked = fake
+    answer |= {"images": [("images/b.png", png())], "bibliography": "@book{a, title={T}}", "issues": {"comment": 1}}
+    pid = c.post("/api/projects", json={"title": "Mine"}).json()["id"]
+    first = {"Part/images/a.png": png(), "Part/references.bib": b"@book{old, title={T}}"}
+    for path, data in first.items():
+        assert c.put(f"/api/projects/{pid}/files/{path}", content=data).status_code == 200
+    c.post(f"/api/projects/{pid}/docs", json={"title": "report", "content": "mine", "folder": "Part"})
+    r = send(c, "Report.odt", b"PK", project_id=pid, folder="Part")
+    assert r.status_code == 200, r.text
+    assert r.json()["project_id"] == pid and r.json()["issues"] == [{"code": "comment", "count": 1}]
+    info = asked[0][2]
+    assert info["files"] == {"Part/images/a.png": False, "Part/references.bib": False, "Part/report.typ": False}  # names the filter avoids
+    assert (info["folder"], info["bib_name"], info["bibliography"]) == ("Part", "references-2.bib", "")
+    project = c.get(f"/api/projects/{pid}").json()
+    assert sorted((d["folder"], d["title"]) for d in project["documents"]) == [("Part", "Report-2"), ("Part", "report")]
+    assert {f["path"] for f in project["files"]} == {*first, "Part/images/b.png", "Part/references-2.bib"}
+    assert all(c.get(f"/api/projects/{pid}/files/{p}").content == d for p, d in first.items())
+    assert projects(c) == ["Mine"]
+
+
+def test_a_markdown_file_in_a_project_finds_what_is_there(c, fake):
+    _, asked = fake
+    pid = c.post("/api/projects", json={"title": "Mine"}).json()["id"]
+    for path, data in {"note.md": b"old", "a.png": png(), "refs.bib": b"@book{k, title={T}}\n@book{l, title={T}}", "part.bib": b"@book{k, title={T}}"}.items():
+        assert c.put(f"/api/projects/{pid}/files/{path}", content=data).status_code == 200
+    assert send(c, "note.md", b"Hi", project_id=pid).status_code == 200
+    _, text, info = asked[0]
+    assert text == b"Hi" and info["files"]["a.png"] and info["keys"] == {"k": True, "l": True}
+    assert info["bibliography"] == '"refs.bib"'  # Typst refuses a key that is in two files
+    assert len(c.get(f"/api/projects/{pid}").json()["files"]) == 4  # nothing twice
+
+
+def test_a_name_taken_during_the_conversion_is_no_damaged_file(c, fake, monkeypatch):
+    answer, _ = fake
+    answer["images"] = [("images/a.png", png())]
+    pid = c.post("/api/projects", json={"title": "Mine"}).json()["id"]
+
+    def run(kind, data, info):
+        assert c.put(f"/api/projects/{pid}/files/images/a.png", content=b"other").status_code == 200
+        return answer
+    monkeypatch.setattr(convert, "convert", run)
+    r = send(c, "a.odt", b"PK", project_id=pid)
+    assert (r.status_code, r.json()["detail"]["code"]) == (503, "busy")
+    assert c.get(f"/api/projects/{pid}").json()["documents"] == [] and c.get(f"/api/projects/{pid}/files/images/a.png").content == b"other"
+
+
+def test_only_editors_convert_into_a_project(c, fake):
+    _, asked = fake
+    pid = c.post("/api/projects", json={"title": "Mine"}).json()["id"]
+    assert send(c, "a.zip", bundle({"a.md": "a"}), project_id=pid).status_code == 415  # has its own import
+    assert send(c, "a.odt", b"PK", project_id=pid, folder="a/b/c").status_code == 400
+    register_user(c, "bob")
+    assert send(c, "a.odt", b"PK", project_id=pid).status_code in (403, 404)
+    assert not asked  # refused before the work
+
+
 @pytest.mark.parametrize("name,data,status,code", [
-    ("a.pdf", b"x", 415, "unsupported_file"), ("noname", b"x", 415, "unsupported_file"), ("a.tex.gz", b"x", 415, "unsupported_file"),
+    ("a.pdf", b"x", 415, "unsupported_file"), ("a.ods", b"x", 415, "unsupported_file"), ("noname", b"x", 415, "unsupported_file"), ("a.tex.gz", b"x", 415, "unsupported_file"),
     ("a.md", b"\xff\xfe", 400, "not_utf8"), ("a.zip", b"x", 400, "invalid_file"),
     ("a.zip", bundle({"a.md": "a", "b.md": "b"}), 422, "several_documents"), ("a.zip", bundle({"a.txt": "a"}), 422, "no_document"),
     ("a.zip", bundle({"../a.md": "a"}), 400, "invalid_file"),
