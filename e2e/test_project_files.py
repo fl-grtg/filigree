@@ -178,6 +178,43 @@ def test_a_zip_with_one_typ_file_still_asks_and_keeps_the_file_name(page):
     assert [d["title"] for d in project["documents"]] == ["letter"]
 
 
+def test_a_file_put_into_a_project_is_converted_or_has_a_view_of_its_own(page):
+    register(page, "import_into")
+    pid, _ = _project(page)
+    group = page.locator("aside .project-group").filter(has_text="Tree").first
+    drop = """(row, name) => {
+        const dataTransfer = new DataTransfer()
+        dataTransfer.items.add(new File(['PK'], name))
+        const {left: clientX, top: clientY} = row.getBoundingClientRect()
+        row.dispatchEvent(new DragEvent('drop', {dataTransfer, clientX, clientY, bubbles: true, cancelable: true}))
+    }"""
+    folder, menu = page.locator("aside .fhd.folder", has_text="Chapters").first, page.locator("#pickPop")
+    folder.evaluate(drop, "Report.odt")
+    expect(menu).to_be_visible()
+    at, row = menu.bounding_box(), folder.bounding_box()
+    assert abs(at["x"] - row["x"]) < 3 and abs(at["y"] - row["y"]) < 3  # opens where the file was dropped
+    menu.get_by_role("menuitem", name="Keep unchanged").click()
+    _unfold(page, "Chapters")
+    row = group.locator('[data-package-key="file::Chapters/Report.odt"]')
+    row.click()
+    card = page.locator("#imageFile")
+    expect(card).to_contain_text("The editor cannot show this file")
+    expect(page.locator("#cmWrap")).to_be_hidden()  # nothing that looks like editable text
+    with page.expect_download() as download:
+        card.get_by_role("button", name="Download").click()
+    assert download.value.suggested_filename == "Report.odt"
+    card.get_by_role("button", name="Convert to Typst").click()
+    expect(page.locator("#title")).to_have_text("Report")
+    expect(page.locator("#cm .cm-content")).to_contain_text("Imported text")
+    folder.evaluate(drop, "Report.docx")
+    menu.get_by_role("menuitem", name="Convert to Typst").click()
+    expect(page.locator("#title")).to_have_text("Report-2")
+    project = _project_named(page, "Tree")
+    assert project["id"] == pid and sorted(d["title"] for d in project["documents"]) == ["Intro", "Report", "Report-2"]
+    assert all(d["folder"] == "Chapters" for d in project["documents"])
+    assert [p for p in file_paths(page.request, pid) if "eport" in p] == ["Chapters/Report.odt"]
+
+
 def test_word_file_is_converted_in_the_dialog(page):
     """A failed conversion keeps the file, a message leads to the summary, which stays in the menu, closing the dialog loses nothing."""
     register(page, "import_word")
@@ -188,8 +225,11 @@ def test_word_file_is_converted_in_the_dialog(page):
         Storage.prototype.setItem = function (key, value) { if (key === 'typst_imports') throw new DOMException('full', 'QuotaExceededError'); set.call(this, key, value) }
     }""")
     page.route("**/api/docs/import-file", lambda route: route.fulfill(status=422, json={"detail": {"code": "conversion_failed", "message": "x"}}))
-    page.set_input_files("#docPick", {"name": "Thesis.docx", "mimeType": "application/octet-stream", "buffer": b"PK"})
     status = page.locator(".galUpload [role=status]")
+    page.set_input_files("#docPick", {"name": "Draft.odt", "mimeType": "application/octet-stream", "buffer": b"PK"})
+    expect(status).to_contain_text("Your OpenDocument file is converted")
+    expect(page.locator("#mInp")).to_have_value("Draft")
+    page.set_input_files("#docPick", {"name": "Thesis.docx", "mimeType": "application/octet-stream", "buffer": b"PK"})
     expect(status).to_contain_text("Your Word file is converted")
     expect(page.locator("#mInp")).to_have_value("Thesis")
     page.fill("#mInp", "My thesis")
@@ -339,3 +379,41 @@ def test_universe_template_becomes_a_project(page):
     expect(page.locator("#cm .cm-content")).to_contain_text("From the template")
     assert asked == [{"name": "nice-cv", "version": "1.2.0", "title": "Job"}] * 2
     assert late == [("Job", True, True)]
+
+
+def test_work_with_others_shares_an_imported_file_and_a_universe_template(page):
+    """Both make the project inside the dialog. The share popover has to follow there as well, not only after a built-in template."""
+    register(page, "starts_share")
+    team = page.get_by_role("button", name="Work with others")
+    invite = page.locator("#sharePop").get_by_role("textbox", name="Username")
+    home = page.locator('.sbRail [data-rail="home"]')
+
+    def project(route):
+        did = page.request.post("/api/docs/create", data={"title": "Job", "content": "= From the template"}).json()["id"]
+        route.fulfill(json={"id": did, "project_id": doc_project(page.request, did), "documents": [did], "files": 0})
+
+    template = {"version": "1.2.0", "license": "MIT", "authors": ["Ann B."], "categories": ["cv"], "keywords": []}
+    page.route("**/api/packages/thumbnails/*", lambda route: route.fulfill(status=404))
+    page.route("**/api/packages/project", project)
+    page.route("**/api/packages", lambda route: route.fulfill(json=[{"name": "nice-cv", "description": "CV", "versions": ["1.2.0"], "template": template}]))
+    team.click()
+    page.get_by_role("button", name="More templates").click()
+    page.locator(".uniCard", has_text="nice-cv").click()
+    page.click("#mYes")
+    expect(invite).to_be_visible()
+    expect(page.locator("#cm .cm-content")).to_contain_text("From the template")
+
+    assert page.request.delete(f"/api/projects/{_project_named(page, 'Job')['id']}").ok  # no project of their own again
+    page.keyboard.press("Escape")
+    home.click()
+    page.reload()
+    expect(page.locator("#welcome .wPrimary")).to_be_visible()
+    expect(team).to_have_count(0)  # the list does not come back
+    page.evaluate("localStorage.removeItem('typst_starts_hidden:starts_share')")
+    page.reload()
+    team.click()
+    page.locator('#mCard input[type="file"]').set_input_files({"name": "Thesis.docx", "mimeType": "application/octet-stream", "buffer": b"PK"})
+    page.click("#mYes")
+    expect(invite).to_be_visible()
+    expect(page.locator("#wsHead .fhd.project")).to_contain_text("Thesis")
+    expect(page.locator("#cm .cm-content")).to_contain_text("Imported text")

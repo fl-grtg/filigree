@@ -399,6 +399,22 @@ def test_oidc_preserves_join_token(c, oidc_env):
     assert c.get(f"/api/docs/{did}").status_code == 200
 
 
+def test_second_factor_is_left_to_the_provider(c, oidc_env):
+    """An account with a password, a provider and an authenticator app: only the password asks for the code."""
+    idp = oidc_env(_MockIdP(issuer="https://auth.example.com"))
+    idp.id_token_claims = {"iss": idp.issuer, "sub": "sub-2fa", "preferred_username": "alice"}
+    register_user(c, "alice")
+    with db.tx() as con:
+        con.execute("UPDATE users SET oidc_issuer=?, oidc_sub='sub-2fa' WHERE name='alice'", (idp.issuer,))
+        con.execute("INSERT INTO two_factor (username, secret, enabled_at) VALUES ('alice', 'x', ?)", (db.now_iso(),))
+    c.cookies.clear()
+    assert c.post("/api/login", json={"username": "alice", "password": "pass1234"}).status_code == 401
+    cb, _qs = _run_oidc_flow(c, idp)
+    assert cb.headers["location"] == "/"
+    me = c.get("/api/me").json()
+    assert me["user"] == "alice" and me["two_factor"] is True
+
+
 def test_disable_password_login_and_startup_guard(c, monkeypatch):
     register_user(c, "alice")
     monkeypatch.setenv("DISABLE_PASSWORD_LOGIN", "true")

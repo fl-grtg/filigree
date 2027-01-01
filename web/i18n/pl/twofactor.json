@@ -1,0 +1,14 @@
+{
+ "title": "Logowanie dwuskładnikowe",
+ "turnOn": "Włącz",
+ "turnOff": "Wyłącz",
+ "newCodes": "Nowe kody zapasowe",
+ "next": "Dalej",
+ "code": "6-cyfrowy kod",
+ "anyCode": "Kod uwierzytelniający lub zapasowy",
+ "incomplete": "Wpisz pełny kod.",
+ "wrong": "Kod jest błędny lub został już użyty.",
+ "wait": "Zbyt wiele błędnych kodów. Poczekaj godzinę lub użyj kodu zapasowego.",
+ "download": "Pobierz",
+ "saved": "Kody są zapisane"
+}

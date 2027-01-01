@@ -82,6 +82,7 @@ function templateGallery(template, project, inp, yes) {
   return {
     rail, stage, focus,
     choose: file => upload.choose([file]),
+    upload: () => { upload.open(); upload.focus() },
     convert: () => !!upload?.convert(),
     result: () => upload?.result() || { title: inp.value, tpl: selected.value },
     close: () => { rail.remove(); stage.remove(); upload?.close() },
@@ -90,7 +91,7 @@ function templateGallery(template, project, inp, yes) {
 
 function projectUploadPanel(inp, yes, setActive, focusTemplate) {
   const pane = el('div', 'galUpload'); pane.hidden = true
-  const pick = el('input'); pick.type = 'file'; pick.accept = '.zip,.typ' + (importReady ? ',.docx,.md,.markdown,.tex' : ''); pick.hidden = true
+  const pick = el('input'); pick.type = 'file'; pick.accept = '.zip,.typ' + (importReady ? ',.docx,.odt,.md,.markdown,.tex' : ''); pick.hidden = true
   const row = el('div', 'galFile')
   const drop = el('button', 'galDrop'), icon = el('span', 'galIco')
   const formats = importReady ? t('import.formats') : t('gallery.formats', { mb: PROJECT_ZIP_MB })
@@ -145,7 +146,7 @@ function projectUploadPanel(inp, yes, setActive, focusTemplate) {
       status.textContent = !valid ? t(importReady ? 'import.invalid' : 'gallery.invalid') : text ? t('import.tooLarge', { mb: IMPORT_MB }) : t('gallery.maxTyp')
       return
     }
-    const title = f.name.replace(/\.(zip|typ|docx|md|markdown|tex)$/i, '').slice(0, 100)
+    const title = f.name.replace(/\.(zip|typ|docx|odt|md|markdown|tex)$/i, '').slice(0, 100)
     if (!inp.value.trim() || inp.value === suggested) inp.value = title
     suggested = title
     if (zip) {
@@ -194,9 +195,8 @@ function projectUploadPanel(inp, yes, setActive, focusTemplate) {
       return
     }
     if (user !== who) return
-    if (pane.isConnected) { askRes(); return openImportedFile(result) }
-    await sidebar() // closed meanwhile: keep what is open
-    toast({ title: t('import.imported', { name: title }), type: 'success', duration: 15000, action: { label: t('import.open'), onClick: () => openImportedFile(result).catch(e => toast(e.message)) } })
+    if (pane.isConnected) return askRes({ open: () => openImportedFile(result) })
+    await offerImported(result, title) // closed meanwhile
   }
   drop.onclick = () => pick.click()
   pick.onchange = () => { choose(pick.files); pick.value = '' }
@@ -212,7 +212,7 @@ function projectUploadPanel(inp, yes, setActive, focusTemplate) {
     e.preventDefault(); card.classList.remove('over'); choose(e.dataTransfer.files)
   }
   return {
-    pane, clear, choose, convert, open: () => open(),
+    pane, clear, choose, convert, open: () => open(), focus: () => drop.focus(),
     result: () => file && { file, documents: preview?.selected(), title: inp.value.trim() || suggested },
     close: () => { card.ondragover = card.ondragleave = card.ondrop = null; card.classList.remove('over'); busy(false) },
   }

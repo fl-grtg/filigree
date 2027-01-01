@@ -224,7 +224,7 @@ function watchSidebar() { // live sidebar: external list changes (MCP, other tab
 }
 if (!window.__sideArmed) { window.__sideArmed = true; addEventListener('online', () => { watchSidebar(); sidebar().catch(() => {}) }) } // sleep/offline: re-arm stream + catch up
 let sideResourcesDirty = false
-let projects = []
+let projects = [], sideLoaded = false // loaded: an empty list means no projects, not an unfinished request
 let sideN = 0
 // A redraw between press and release removes the pressed element and the browser sends no click: it waits until the click is through.
 let pressed = null, pressT = 0
@@ -289,7 +289,7 @@ async function refreshSidebar() {
   }
   if (sideResourcesDirty) { sideResourcesDirty = false; await resSync() }
   if (document.body.classList.contains('dnd-active')) { window.__sidebarDeferred = true; return } // a refresh already in flight must not repaint mid-drag
-  lastOwn = d.own; lastShared = d.shared; lastTrash = d.trash
+  lastOwn = d.own; lastShared = d.shared; lastTrash = d.trash; sideLoaded = true
   if (holdPaint('side', () => sidebar().catch(() => {}))) return
   if (opened === openN) {
     if (docId && docRole && ![...d.own, ...d.shared, ...d.trash].some(x => x.id === docId)) closeView()
@@ -980,7 +980,7 @@ function leaveDoc() { // reset sync/peers/threads/media (openTpl/openDoc/del)
 async function openTrashEntry(entry, items) { // read-only peek for trashed docs, modules, and project files
   if (window.changeSession && typeof endChangeSession === 'function' && !await endChangeSession()) return
   if (window.suggestionDraft && !await leaveSuggestionDraft()) return
-  const n = ++openN
+  const n = ++openN; openingDoc = false
   if (!(await flushTpl())) return
   if (n !== openN || !await flushTab(true) || n !== openN) return
   let data
@@ -1020,11 +1020,11 @@ async function openTrashEntry(entry, items) { // read-only peek for trashed docs
   $('preview').innerHTML = '<p class="empty">' + (data.binary ? t('docs.trashBinary') : t('templates.previewNa')) + '</p>'
   $('save').style.display = 'none'
   for (const s of ['wsDot', 'wsTxt']) $(s).style.display = 'none'
-  syncWs(); paintTrash(lastTrash)
+  syncWs(); paintTrash(lastTrash); globalThis.syncLink?.()
 }
 async function openTpl(name) {
   if (window.suggestionDraft && !await leaveSuggestionDraft()) return
-  const n = ++openN
+  const n = ++openN; openingDoc = false
   if (!(await flushTpl())) return // dirty resource first: failed save keeps the old view, edits preserved
   if (n !== openN || !await flushTab(true) || n !== openN) return
   let tpl = tplCached(name)
@@ -1042,7 +1042,7 @@ async function openTpl(name) {
   ++tplOpenN
   autoCloseDrawer()
   leaveDoc()
-  docId = ''; tplName = name; docRole = ''; window.__docSynced = true // module: plain REST, no live buffer to wait for
+  docId = ''; tplName = name; docRole = ''; globalThis.syncLink?.(); window.__docSynced = true // module: plain REST, no live buffer to wait for
   tplVer = tpl.updated_at || ''; tplDirty = false
   hidePops()
   setView('split') // segment hidden: reset view, else editonly sticks
@@ -1130,7 +1130,7 @@ async function restoreOpen() { // click Trash: restore to life, then connect liv
   openDoc(id)
 }
 function closeView() { // no doc open: buttons off, empty view in
-  ++openN; ++tplOpenN
+  ++openN; ++tplOpenN; openingDoc = false
   if (tplName && tplDirty) { // view gone by definition: keepalive carries the bytes, failure surfaces as a toast
     clearTimeout(tplT); tplDirty = false
     try {
@@ -1323,7 +1323,7 @@ async function openDoc(id, opts) {
     const fileDoc = docId
     loadProjectFiles(true).then(() => { if (fileDoc === docId && n === openN) paintTabs() }).catch(console.warn)
     sidebar(); loadComments().catch(e => console.warn('comments failed', e)); loadMembers()
-  } finally { if (n === openN) openingDoc = false }
+  } finally { if (n === openN) { openingDoc = false; globalThis.syncLink?.() } }
 }
 function queueSave() { // the document text: Yjs carries every keystroke (offline too: syncs on reconnect); REST would 409 or fork the text, so never autosave main
   if (window.suggestionDraft) return // draft: an unsent suggestion is no saved doc — no autosave status while editing one

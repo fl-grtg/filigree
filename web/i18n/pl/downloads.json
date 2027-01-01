@@ -3,7 +3,7 @@
   "convTooComplex": "Konwersja tego dokumentu trwa zbyt długo. Wyeksportuj go w mniejszych częściach.",
   "expGo": "Eksportuj",
   "expNone": "Domyślne (szybkie)",
-  "expPages": "Strony (np. 1-3,5)",
+  "expOnly":"Eksportowane są tylko te strony: {pages}","expPages": "Strony (np. 1-3,5)",
   "expPagesPh": "wszystkie strony",
   "expPpi": "Rozdzielczość PNG",
   "expServerFail": "Eksport na serwerze nie powiódł się: {msg}",

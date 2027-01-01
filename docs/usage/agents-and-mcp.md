@@ -98,7 +98,7 @@ The server describes its tools to the client. Overview:
 | `search` | Search across projects; every matching line is listed with its number, up to 20 per file (100 when `path` names one file). |
 | `render` | Compile a document and return errors, or images of selected pages. |
 | `export` | Export as PDF, SVG, PNG, ZIP, Word or LaTeX; returns a download link valid for 5 minutes, and with `inline=true` also the content of small files. For Word and LaTeX, `issues` lists what to check; the code `text` means that words are missing and comes with samples. |
-| `upload` | Get a one-time curl link for large files. With `convert` the file is a Word, Markdown or LaTeX file, or a ZIP with one, and becomes a new project. |
+| `upload` | Get a one-time curl link for large files. With `convert` the file is a Word (`docx`), OpenDocument (`odt`), Markdown or LaTeX file, or a ZIP with one, and becomes a new project. |
 | `comment` | Add, answer, edit, resolve or delete comments, on documents and on text files such as `.typ` and `.bib`. |
 | `propose` | Hand in several changes as one proposal package. |
 | `inbox` | Wait for mentions and review results, and acknowledge them. |

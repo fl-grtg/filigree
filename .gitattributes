@@ -5,6 +5,7 @@
 *.wasm binary
 *.ttf binary
 *.otf binary
+*.odt binary
 *.db binary
 *.sqlite binary
 .gitattributes text eol=lf

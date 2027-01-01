@@ -42,11 +42,11 @@ Single Sign-On settings (`OIDC_*` and `DISABLE_PASSWORD_LOGIN`) have their own p
 | Setting | Default | Description |
 |---|---|---|
 | `MAX_DOCS_PER_USER` | `100` | Maximum number of documents per user. |
-| `MAX_BYTES_PER_USER` | `2147483648` | Maximum storage per user in bytes (2 GB). |
+| `MAX_BYTES_PER_USER` | `2147483648` | Maximum storage per user in bytes (2 GB). Administrators can set [another limit](installation.md#storage-limits) for single users. |
 | `MAX_FILES_PER_DOC` | `1000` | Maximum number of files per project. The name is kept for older configs. |
 | `MAX_SOURCE_PDF_BYTES` | `52428800` | Maximum size of one PDF attached to a source (50 MB). These PDFs count towards the storage of the project owner. Range: 1 MB to 500 MB. A reverse proxy must allow request bodies of this size. |
 
-Fixed limits: document text can be up to 1 MB, a single binary file up to 10 MB and a project ZIP up to 100 MB both before and after extraction. The request body limit is 32 MB, except for ZIP preview and import, which allow 101 MB including multipart overhead. An imported Word, LaTeX or Markdown file can be up to 32 MB, a Word file also up to 100 MB unpacked, with at most 20 MB per XML part, and its conversion may take 20 seconds and 512 MB of memory. A LaTeX import has several steps, each with these limits, and may take 50 seconds. Each user can have one import running or waiting, the server converts one file at a time. A `@preview` package can be up to 64 MB, and the package cache holds up to 1 GB before it drops the packages not used for longest.
+Fixed limits: document text can be up to 1 MB, a single binary file up to 10 MB and a project ZIP up to 100 MB both before and after extraction. The request body limit is 32 MB, except for ZIP preview and import, which allow 101 MB including multipart overhead. An imported Word, OpenDocument, LaTeX or Markdown file can be up to 32 MB, a Word or OpenDocument file also up to 100 MB unpacked, with at most 20 MB per XML part, and its conversion may take 20 seconds and 512 MB of memory. A LaTeX import has several steps, each with these limits, and may take 50 seconds. Each user can have one import running or waiting, the server converts one file at a time. A `@preview` package can be up to 64 MB, and the package cache holds up to 1 GB before it drops the packages not used for longest.
 
 ## Paper search
 
@@ -62,7 +62,7 @@ Rate limits are counted per client and endpoint group. All values are requests p
 
 | Setting | Default | Applies to |
 |---|---|---|
-| `RATE_LOGIN_PER_MIN` | `10` | Login attempts |
+| `RATE_LOGIN_PER_MIN` | `10` | Login attempts. Two-factor sign-in counts twice: password, then code. Wrong app codes also have a fixed limit of 10 per hour and account |
 | `RATE_REGISTER_PER_HOUR` | `20` | Registrations (per hour). An invitation from the administration page has its own limit, so that a team can sign up from one network |
 | `RATE_AUTH_PER_MIN` | `60` | Session checks and logout |
 | `RATE_JOIN_PER_MIN` | `30` | Invite redemptions |
@@ -76,7 +76,7 @@ Rate limits are counted per client and endpoint group. All values are requests p
 | `RATE_COMMENTS_PER_MIN` | `30` | Comment writes |
 | `RATE_EXPORT_PER_MIN` | `5` | ZIP exports |
 | `RATE_EXPORT_DOC_PER_MIN` | `10` | Per-document exports (PDF, SVG, PNG, ZIP, Word, LaTeX) |
-| `RATE_PW_PER_MIN` | `10` | Password changes |
+| `RATE_PW_PER_MIN` | `10` | Password changes and changes of two-factor sign-in |
 | `RATE_INVITE_PER_MIN` | `10` | Invite creations |
 | `RATE_SHARE_PER_MIN` | `10` | Share changes |
 | `RATE_SNAPSHOTS_PER_MIN` | `60` | Version reads and writes |
@@ -95,7 +95,7 @@ Rate limits are counted per client and endpoint group. All values are requests p
 | `RATE_ZOTERO_PER_MIN` | `30` | Zotero requests (connect, browse, search, import, sync) |
 | `RATE_PACKAGES_PER_MIN` | `300` | Requests per user for `@preview` packages the server has not cached yet, and for the package index. For read links: all package requests per client; packages not cached yet also spend `RATE_READ_PER_MIN` |
 | `RATE_CITE_PER_MIN` | `20` | Paper searches and citation lookups by DOI, arXiv ID or ISBN |
-| `RATE_IMPORT_PER_MIN` | `10` | Imports of Word, LaTeX and Markdown files |
+| `RATE_IMPORT_PER_MIN` | `10` | Imports of Word, OpenDocument, LaTeX and Markdown files |
 
 Behind a reverse proxy, rate limits only work per client if proxy headers are trusted. Otherwise all users share the proxy's bucket. See [Reverse proxy and TLS](reverse-proxy.md).
 

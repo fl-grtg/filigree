@@ -16,6 +16,11 @@ def clear() -> None:
         _hits.clear()
 
 
+def forget(key: str) -> None:
+    with _lock:
+        _hits.pop(key, None)
+
+
 def allow(key: str, limit: int, window_s: int) -> bool:
     global _swept
     now = time.monotonic()

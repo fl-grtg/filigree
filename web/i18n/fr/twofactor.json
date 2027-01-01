@@ -1,0 +1,14 @@
+{
+ "title": "Connexion à deux facteurs",
+ "turnOn": "Activer",
+ "turnOff": "Désactiver",
+ "newCodes": "Nouveaux codes de secours",
+ "next": "Continuer",
+ "code": "Code à 6 chiffres",
+ "anyCode": "Code d'authentification ou de secours",
+ "incomplete": "Saisissez le code complet.",
+ "wrong": "Ce code est incorrect ou a déjà servi.",
+ "wait": "Trop de codes incorrects. Attendez une heure ou utilisez un code de secours.",
+ "download": "Télécharger",
+ "saved": "Je les ai enregistrés"
+}

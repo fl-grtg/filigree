@@ -119,7 +119,6 @@ end
 -- A reference in a formula stands there as text with our key.
 function L.fill(body)
   if not body:find(input.key, 1, true) then return body end
-  body = body:gsub('upright%("' .. input.key .. 'm"%)%s*mat%(delim: "%("', 'mat(delim: #none'):gsub('upright%("' .. input.key .. 'm"%)%s*vec%(', 'vec(delim: #none, ')
   body = body:gsub('upright%(("' .. input.key .. '%d+")%)', '%1')
   body = body:gsub('\\?%(%s*("' .. input.key .. '(%d+)")%s*\\?%)', function(all, n)
     local i = input.items[tonumber(n)]

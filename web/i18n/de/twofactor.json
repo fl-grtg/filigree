@@ -1,0 +1,14 @@
+{
+ "title": "Zwei-Faktor-Anmeldung",
+ "turnOn": "Einschalten",
+ "turnOff": "Ausschalten",
+ "newCodes": "Neue Backup-Codes",
+ "next": "Weiter",
+ "code": "6-stelliger Code",
+ "anyCode": "Authenticator- oder Backup-Code",
+ "incomplete": "Gib den vollständigen Code ein.",
+ "wrong": "Der Code ist falsch oder wurde schon benutzt.",
+ "wait": "Zu viele falsche Codes. Warte eine Stunde oder nimm einen Backup-Code.",
+ "download": "Herunterladen",
+ "saved": "Ich habe sie gesichert"
+}

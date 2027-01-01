@@ -102,10 +102,10 @@ Administrators open **Administration** from their avatar menu, or go to `/admin`
 - see all accounts with their storage, number of projects and when they were last active,
 - invite people with a link, for one person or for a whole team. Everybody chooses their own name and password,
 - create an account themselves and pass on the name and password,
-- send a link for a new password, sign somebody out everywhere, block or delete an account,
+- send a link for a new password, turn off two-factor sign-in for somebody who lost their phone, sign somebody out everywhere, block or delete an account,
 - make other people administrators and see who changed what.
 
-Administrators do not see the titles or contents of other people's projects there. Someone who can create a password link could use it to sign in as that user, so the log records every link. API keys and agents cannot manage accounts.
+Administrators do not see the titles or contents of other people's projects there. Someone who can create a password link could use it to sign in as that user, so the log records every link. With two-factor sign-in the link alone is not enough; turning that off for a user is recorded too. API keys and agents cannot manage accounts.
 
 **Blocking** keeps everything and can be undone. The user is signed out and API keys stop working. Public read links to their documents keep working. **Deleting** cannot be undone. A project with other editors goes to one of them, everything else is deleted, including projects of which only single documents are shared. The page shows what will happen first.
 
@@ -116,6 +116,10 @@ docker compose exec app python scripts/admin.py add alice
 ```
 
 `remove alice` takes the role away and `list` shows all administrators. Without Docker, run `python scripts/admin.py add alice` with the same `DATA_DIR` as the app.
+
+### Storage limits
+
+Everybody starts with `MAX_BYTES_PER_USER` (2 GB). To change that for one user, open the account and choose **Change storage limit**: the server default, an own limit or unlimited. A project counts for its owner. If more is already in use, nothing is deleted, but new files, versions and changes to documents are not saved until there is room. The limits per file always apply.
 
 ## Forgotten passwords
 
@@ -128,6 +132,18 @@ docker compose exec app python scripts/reset_password.py alice
 ```
 
 Without Docker, run `python scripts/reset_password.py alice` with the same `DATA_DIR` as the app. `--stdin` reads the password from standard input instead of a prompt.
+
+## Lost second factor
+
+Users can turn on [two-factor sign-in](../usage/using-the-editor.md#two-factor-sign-in) for their own account. Somebody who lost both the authenticator app and the backup codes needs an administrator: open the account under **Administration** and choose **Turn off two-factor sign-in**. Make sure the request really comes from that person. Afterwards the password alone signs in, and they can set it up again.
+
+If you are the only administrator, or locked out yourself, use the command line:
+
+```bash
+docker compose exec app python scripts/admin.py reset-2fa alice
+```
+
+Both ways appear in the log. A new password, by link or with `scripts/reset_password.py`, leaves two-factor sign-in on. Codes depend on the time: if nobody's codes are accepted, check the clock of the server. It may be off by up to 30 seconds.
 
 ## Health check
 
@@ -166,7 +182,7 @@ Notes:
 
 - Keep `--workers 1`. Live sync keeps its rooms in memory, so the server refuses to start with more than one worker.
 - Install the Typst CLI (the version pinned as `TYPST_VERSION` in the [`Dockerfile`](../../Dockerfile)) and put it on `PATH`. Without it, server-side export and rendering for agents are unavailable. Editing and the in-browser preview still work.
-- Install [Pandoc](https://github.com/jgm/pandoc/releases) 3.15 or newer and put it on `PATH` to import Word, LaTeX and Markdown files and to export Word and LaTeX. Without it, the editor does not offer these formats and everything else works.
+- Install [Pandoc](https://github.com/jgm/pandoc/releases) 3.15 or newer and put it on `PATH` to import Word, OpenDocument, LaTeX and Markdown files and to export Word and LaTeX. Without it, the editor does not offer these formats and everything else works.
 - Install `git` if projects should be able to save their versions as Git commits. Without it, that setting is unavailable.
 - The setup link is in the output of the server, see [First sign-in](#first-sign-in).
 - For development with auto-reload, see [Development](../development/development.md).

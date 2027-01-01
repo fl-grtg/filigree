@@ -1,0 +1,14 @@
+{
+ "title": "Accesso a due fattori",
+ "turnOn": "Attiva",
+ "turnOff": "Disattiva",
+ "newCodes": "Nuovi codici di backup",
+ "next": "Continua",
+ "code": "Codice a 6 cifre",
+ "anyCode": "Codice di autenticazione o di backup",
+ "incomplete": "Inserisci il codice completo.",
+ "wrong": "Il codice è errato o è già stato usato.",
+ "wait": "Troppi codici errati. Aspetta un'ora o usa un codice di backup.",
+ "download": "Scarica",
+ "saved": "Li ho salvati"
+}

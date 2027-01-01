@@ -3,7 +3,7 @@ import sqlite3
 from contextlib import closing
 
 import pytest
-from helpers import login, register, register_api
+from helpers import login, open_settings, register, register_api
 from playwright.sync_api import expect
 
 
@@ -79,6 +79,7 @@ def test_invite_block_and_delete_somebody(boss, other):
     other.click("#go")
     expect(other.locator("#app")).to_be_visible()
     boss.goto("/admin")
+    boss.locator("#nav-invites").click()
     expect(boss.get_by_role("listitem").filter(has_text="Team Cleo")).to_contain_text("(1 of 2)")
 
     _open(boss, "ad_cleo")
@@ -186,15 +187,15 @@ def test_the_buttons_of_the_invitations_are_equally_wide_in_every_language(boss)
         assert boss.request.post("/api/admin/invites", data={"note": "Dora", "days": days}).ok
     for lang in ("en", "de", "es", "fr", "it", "nl", "pl"):
         boss.goto(f"/admin?lang={lang}")
-        expect(boss.locator(".mgRows .btn").first).to_be_visible()
-        boxes = boss.locator(".mgRows .btn").evaluate_all(
+        boss.locator("#nav-invites").click()
+        boxes = boss.locator("#invite, .mgRows .btn").evaluate_all(
             "list => list.map(b => [Math.round(b.getBoundingClientRect().width), Math.round(b.getBoundingClientRect().right), b.scrollWidth <= b.clientWidth])")
-        assert len(boxes) >= 2 and len({tuple(b) for b in boxes}) == 1 and boxes[0][2], (lang, boxes)
+        assert len(boxes) >= 3 and len({tuple(b) for b in boxes}) == 1 and boxes[0][2], (lang, boxes)
 
 
 def test_nothing_moves_between_the_accounts(boss):
-    user = {"admin": False, "blocked": "", "created": "", "seen": "", "projects": 0, "shared": 0, "storage": 0, "password": True, "sso": False, "sessions": 0, "keys": 0, "avatar": False}
-    special = {0: {"admin": True}, 1: {"admin": True}, 2: {"blocked": "2026-01-01T00:00:00+00:00"}, 3: {"password": False, "sso": True}}
+    user = {"admin": False, "blocked": "", "created": "", "seen": "", "projects": 0, "shared": 0, "storage": 0, "limit": 1000, "own_limit": None, "two_factor": False, "password": True, "sso": False, "sessions": 0, "keys": 0, "avatar": False}
+    special = {0: {"admin": True}, 1: {"admin": True}, 2: {"blocked": "2026-01-01T00:00:00+00:00"}, 3: {"password": False, "sso": True}, 4: {"two_factor": True}}
     users = [{**user, "name": f"u{i:02}", **special.get(i, {})} for i in range(14)]
     boss.route("**/api/admin", lambda route: route.fulfill(json={"me": "u00", "users": users, "invites": [], "log": [], "limit": 1000, "password_login": True, "can_invite": True}))
     place = "e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round) }"
@@ -215,3 +216,54 @@ def test_nothing_moves_between_the_accounts(boss):
     expect(boss.locator("tbody tr")).to_have_count(1)
     boss.locator("#nav-log").click()
     expect(boss.get_by_role("heading", name="Log")).to_be_visible()
+
+
+def test_the_address_names_the_list_and_the_account(boss):
+    boss.goto("/admin/log")
+    expect(boss.locator("#nav-log")).to_have_attribute("aria-current", "page")
+    boss.locator("#nav-all").click()
+    expect(boss).to_have_url("/admin")
+    boss.locator("[data-user=ad_bea]").click()
+    expect(boss).to_have_url("/admin/all/ad_bea")
+    boss.reload()
+    expect(boss.get_by_role("complementary", name="ad_bea")).to_be_visible()
+    boss.go_back()
+    expect(boss.get_by_role("complementary", name="ad_bea")).to_be_hidden()
+    expect(boss).to_have_url("/admin")
+
+
+def test_a_storage_limit_below_the_use_is_announced(boss, other):
+    register(other, "ad_lim")
+    _open(boss, "ad_lim")
+    info = boss.get_by_role("complementary", name="ad_lim")
+
+    def choose(kind):
+        boss.locator("#act-limit").click()
+        boss.locator("#ask .choice").click()
+        box = boss.locator("#ask").bounding_box()
+        boss.get_by_role("menuitem", name=kind).click()
+        assert boss.locator("#ask").bounding_box() == box  # nothing moves
+
+    choose("Unlimited")
+    expect(boss.locator("#ask input")).to_be_hidden()
+    boss.locator("#ask .primary").click()
+    expect(info).to_contain_text("of ∞")
+    open_settings(other)
+    other.locator('.setNavItem[data-category="storage"]').click()
+    expect(other.locator(".storageUsage")).to_contain_text("of ∞")
+
+    def much_in_use(route):
+        body = route.fetch().json()
+        route.fulfill(json={**body, "users": [{**u, "storage": 3 * 1024**3} for u in body["users"]]})
+
+    boss.route("**/api/admin", much_in_use)
+    choose("Own limit")
+    boss.locator("#ask input").fill("5")
+    expect(boss.locator("#ask [role=status]")).to_be_hidden()
+    boss.locator("#ask input").fill("2.5")
+    expect(boss.locator("#ask [role=status]")).to_be_visible()
+    expect(boss.locator("#ask [role=status]")).to_contain_text("nothing new is saved")
+    boss.locator("#ask .primary").click()
+    expect(info).to_contain_text("3 GB of 2.5 GB")
+    boss.locator("#nav-log").click()
+    expect(boss.get_by_role("listitem").filter(has_text="ad_boss set the storage limit of ad_lim to 2.5 GB")).to_be_visible()
