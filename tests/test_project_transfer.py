@@ -273,3 +273,35 @@ def test_file_transfer_rejects_extension_change(c):
     for bad in ('photo.typ', 'photo'):
         r = c.post(url, json={'kind': 'file', 'name': 'photo.png', 'target_project_id': target, 'target_name': bad, 'move': False})
         assert r.status_code == 400, r.text
+
+
+@pytest.mark.parametrize('new_owner', [True, False])
+def test_move_to_another_owner_ends_the_shares_and_links_of_the_old_one(c, new_owner):
+    (did, other), (source, target) = setup_projects(c)
+    for name in ('bob', 'carol'):
+        register_user(c, name)
+    if new_owner:
+        login(c, 'bob')
+        target = c.get(f"/api/docs/{c.post('/api/docs/create', json={'title': 'Bob'}).json()['id']}").json()['project_id']
+        assert c.post(f'/api/projects/{target}/members', json={'username': 'alice', 'role': 'editor'}).status_code == 200
+    login(c, 'alice')
+    links = {}
+    for d in (did, other):
+        for name in ('bob', 'carol'):
+            assert c.post(f'/api/docs/{d}/share', json={'username': name, 'role': 'editor'}).status_code == 200
+        links[d] = c.post(f'/api/docs/{d}/read-token', json={}).json()['token']
+    assert c.post(f'/api/projects/{source}/transfer', json={'kind': 'document', 'doc_id': did, 'target_project_id': target,
+                  'target_name': 'Moved', 'move': True}).status_code == 200
+    assert c.get(f'/api/r/{links[did]}').status_code == (404 if new_owner else 200)
+    assert c.get(f'/api/r/{links[other]}').status_code == 200  # other documents keep theirs
+    roles = {name: db.doc_role(name, did) for name in ('alice', 'bob', 'carol')}
+    assert roles == ({'alice': 'editor', 'bob': 'owner', 'carol': None} if new_owner
+                     else {'alice': 'owner', 'bob': 'editor', 'carol': 'editor'})
+    assert db.doc_role('carol', other) == 'editor'
+    if new_owner:  # no leftover share that comes back to life when the old owner leaves the project
+        login(c, 'bob')
+        assert c.get(f'/api/docs/{did}/read-tokens').json()['tokens'] == []
+        assert c.delete(f'/api/projects/{target}/members/alice').status_code == 200
+        assert db.doc_role('alice', did) is None
+    login(c, 'carol')
+    assert c.get(f'/api/docs/{did}').status_code == (404 if new_owner else 200)
