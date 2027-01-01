@@ -22,8 +22,8 @@
   <a href="./LICENSE"><img src="https://img.shields.io/github/license/fl-grtg/typst-editor" alt="License" /></a>
 </p>
 
-<a href="./.github/demo.webp">
-  <img src="./.github/demo.webp" width="100%" alt="A short film of the editor: two people write a field report together with a live PDF preview, quote a source and ask an agent for a check in a comment." />
+<a href="./.github/demo.avif">
+  <img src="./.github/demo.avif" width="100%" alt="A short film of the editor: two people write a field report together with a live PDF preview, quote a source and ask an agent for a check in a comment." />
 </a>
 
 - **Write together.** Everyone works in the same [Typst](https://typst.app/) document and sees the PDF change as they type.
