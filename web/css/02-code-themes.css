@@ -1,0 +1,38 @@
+/* ==========================================================================
+   Editor color themes (Settings > Editor): code pane only, the palette keeps
+   coloring the rest. Based on the themes they are named after, with some colors
+   shifted so that every token keeps a contrast of 4.5:1.
+   ========================================================================== */
+:root[data-code]:not([data-code="default"]) #leftCol {
+  --tok-label: var(--tok-math); --tok-interp: var(--tok-marker); --tok-raw: var(--tok-string);
+}
+:root[data-code="vscode"] :is(#leftCol, .setSample), .codeCard[data-code="vscode"] {
+  --editor: light-dark(#ffffff, #1e1e1e); --text: light-dark(#1f1f1f, #d4d4d4);
+  --tok-comment: light-dark(#008000, #6a9955); --tok-math: light-dark(#227189, #4ec9b0); --tok-marker: light-dark(#0451a5, #6796e6);
+  --tok-keyword: light-dark(#af00db, #c586c0); --tok-number: light-dark(#098658, #b5cea8); --tok-string: light-dark(#a31515, #ce9178); --tok-func: light-dark(#795e26, #dcdcaa);
+  --tok-prop: light-dark(#001080, #9cdcfe); --tok-heading: light-dark(#800000, #569cd6);
+}
+:root[data-code="github"] :is(#leftCol, .setSample), .codeCard[data-code="github"] {
+  --editor: light-dark(#ffffff, #0d1117); --text: light-dark(#1f2328, #e6edf3);
+  --tok-comment: light-dark(#59636e, #8b949e); --tok-math: light-dark(#0550ae, #79c0ff); --tok-marker: light-dark(#953800, #ffa657);
+  --tok-keyword: light-dark(#cf222e, #ff7b72); --tok-number: light-dark(#0550ae, #79c0ff); --tok-string: light-dark(#0a3069, #a5d6ff); --tok-func: light-dark(#8250df, #d2a8ff);
+  --tok-prop: light-dark(#953800, #ffa657); --tok-heading: light-dark(#0550ae, #79c0ff);
+}
+:root[data-code="one"] :is(#leftCol, .setSample), .codeCard[data-code="one"] {
+  --editor: light-dark(#fafafa, #282c34); --text: light-dark(#383a42, #abb2bf);
+  --tok-comment: light-dark(#6c6d75, #9097a3); --tok-math: light-dark(#01719f, #56b6c2); --tok-marker: light-dark(#8a5e01, #e5c07b);
+  --tok-keyword: light-dark(#a626a4, #c678dd); --tok-number: light-dark(#8a5e01, #d19a66); --tok-string: light-dark(#387537, #98c379); --tok-func: light-dark(#2f63d8, #61afef);
+  --tok-prop: light-dark(#c03a2e, #e57f87); --tok-heading: light-dark(#c03a2e, #e57f87);
+}
+:root[data-code="catppuccin"] :is(#leftCol, .setSample), .codeCard[data-code="catppuccin"] {
+  --editor: light-dark(#eff1f5, #1e1e2e); --text: light-dark(#4c4f69, #cdd6f4);
+  --tok-comment: light-dark(#65687c, #9399b2); --tok-math: light-dark(#0f7076, #94e2d5); --tok-marker: light-dark(#8a590d, #f9e2af);
+  --tok-keyword: light-dark(#8839ef, #cba6f7); --tok-number: light-dark(#ad4505, #fab387); --tok-string: light-dark(#2d721e, #a6e3a1); --tok-func: light-dark(#1a5be0, #89b4fa);
+  --tok-prop: light-dark(#bb3041, #eba0ac); --tok-heading: light-dark(#c80e36, #f38ba8);
+}
+:root[data-code="solarized"] :is(#leftCol, .setSample), .codeCard[data-code="solarized"] {
+  --editor: light-dark(#fdf6e3, #002b36); --text: light-dark(#536970, #a3b1b1);
+  --tok-comment: light-dark(#617171, #8a9c9c); --tok-math: light-dark(#5a5fb3, #9ca0e6); --tok-marker: light-dark(#c42825, #f27d78);
+  --tok-keyword: light-dark(#627100, #95aa0e); --tok-number: light-dark(#ba286e, #ee7bb0); --tok-string: light-dark(#1b756e, #35b0a6); --tok-func: light-dark(#1d6da6, #4aa3e0);
+  --tok-prop: light-dark(#806000, #c79a14); --tok-heading: light-dark(#b04010, #ee7f54);
+}

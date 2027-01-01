@@ -6,6 +6,7 @@
   --popup-edge: color-mix(in srgb, var(--card) 78%, var(--text));
   --active-fg: var(--acc);
   --active-bg: var(--acc-soft);
+  --tok-heading: var(--text);
 }
 :root:not([data-palette]), .palettePreview[data-palette="default"] {
   --active-fg: var(--text);
