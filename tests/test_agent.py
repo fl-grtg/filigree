@@ -7,8 +7,8 @@ import shutil
 import pytest
 from conftest import login, register_user
 
-from backend import convert, db, mcp_fs, pandoc, render, sync
-from backend.services import file_rooms, project_files
+from backend import convert, db, deps, mcp_fs, pandoc, render, sync
+from backend.services import cite_entry, cite_lookup, file_rooms, project_files
 
 
 def _sse(text):
@@ -478,25 +478,67 @@ def test_transfer_links_end_with_their_key(solo, end):
     assert c.put(kept, content=b"x").status_code == 200  # the other key's link still works
 
 
-@pytest.mark.parametrize("kind", ["file", "pdf", "import"])
-def test_upload_is_refused_when_the_key_ends_while_the_body_arrives(solo, monkeypatch, kind):
+def test_a_link_does_not_pass_to_the_next_user_of_a_name(solo):
+    c, pid, a = solo
+    a("write", path="/Report/data.txt", content="secret\n")
+    link = a("export", path="/Report/data.txt")["url"].replace("http://testserver", "")
+    assert c.post("/api/me/name", json={"name": "carol", "password": "pass1234"}).status_code == 200
+    c.post("/api/logout")
+    register_user(c, "alice")
+    assert c.get(link).status_code == 404
+
+
+def _stored():
+    with db.tx() as con:
+        return [con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("projects", "docs", "sources", "project_files")], [p for p in deps.FILES_DIR.rglob("*") if p.is_file()]
+
+
+REVOKE, BLOCK = "UPDATE api_keys SET revoked=1", "UPDATE users SET blocked_at='2027-01-01T00:00:00'"
+
+
+def _end(how):
+    with db.tx() as con:
+        con.execute(how)
+
+
+@pytest.mark.parametrize(("kind", "how"), [("file", REVOKE), ("pdf", REVOKE), ("import", REVOKE), ("file", BLOCK)],
+                         ids=["file", "pdf", "import", "blocked"])
+def test_upload_is_refused_when_the_key_ends_while_the_body_arrives(solo, monkeypatch, kind, how):
     c, pid, a = solo
     monkeypatch.setattr(pandoc, "command", lambda: ["pandoc"])
     url = {"file": lambda: a("upload", path="/Report/late.bin"), "import": lambda: a("upload", path="/Late", convert="md"),
            "pdf": lambda: a("source_edit", project="/Report", action="upload_pdf", title="Late")}[kind]()["url"]
-
-    def stored():
-        with db.tx() as con:
-            return [con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("projects", "docs", "sources")]
-
-    before = stored()
+    before = _stored()
 
     def body():
         yield b"%PDF-1.4\n"
-        with db.tx() as con:
-            con.execute("UPDATE api_keys SET revoked=1")
+        _end(how)
         yield b"rest"
 
     assert c.put(url.replace("http://testserver", ""), content=body()).status_code == 404
-    assert stored() == before
-    assert "late.bin" not in str(c.get(f"/api/projects/{pid}/files").json())
+    assert _stored() == before
+
+
+@pytest.mark.parametrize("kind", ["pdf", "import"])
+def test_upload_is_refused_when_the_key_ends_while_it_is_processed(solo, monkeypatch, kind):
+    c, pid, a = solo
+
+    def convert_file(kind, data, info):
+        _end(REVOKE)
+        return {"text": "= Late", "images": [], "bibliography": "", "issues": {}}
+
+    async def lookup(q):
+        _end(REVOKE)
+        return cite_entry.from_title("Late")
+    monkeypatch.setattr(pandoc, "command", lambda: ["pandoc"])
+    monkeypatch.setattr(convert, "convert", convert_file)
+    monkeypatch.setattr(render, "TYPST_SOCKET", None)
+    monkeypatch.setattr(render, "check_source", lambda text, files: {"pages": 1})
+    monkeypatch.setattr(cite_lookup, "lookup", lookup)
+    url = {"import": lambda: a("upload", path="/Late", convert="md"),
+           "pdf": lambda: a("source_edit", project="/Report", action="upload_pdf", query="10.1/late")}[kind]()["url"]
+    before = _stored()
+    assert c.put(url.replace("http://testserver", ""), content=b"%PDF-1.4\n").status_code == 404
+    with db.tx() as con:
+        assert con.execute("SELECT COUNT(*) FROM api_keys WHERE revoked=0").fetchone()[0] == 0  # it did get that far
+    assert _stored() == before  # also no .bib entry without its PDF

@@ -10,7 +10,6 @@ import asyncio
 import io
 import secrets
 import time
-from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
@@ -95,12 +94,6 @@ async def _body(link: Link, req: Request, cap: int) -> bytes:
     return body
 
 
-async def _stream(link: Link, req: Request) -> AsyncIterator[bytes]:
-    async for chunk in req.stream():
-        yield chunk
-    _need_key(link)
-
-
 @router.get("/api/transfer/{token}")
 def download(token: str, req: Request) -> Response:
     deps.limited(req, "file_read")
@@ -125,7 +118,7 @@ async def upload(token: str, req: Request) -> dict:
         raise HTTPException(404, "Link expired or unknown")
     _need_key(link)
     if link.source is not None:
-        return await mcp_sources.receive(link.ctx, link.source, _stream(link, req))
+        return await mcp_sources.receive(link.ctx, link.source, req.stream(), lambda: _need_key(link))
     if link.convert:
         return await _import(link, req)
     body = await _body(link, req, UPLOAD_MAX)
@@ -141,7 +134,8 @@ async def _import(link: Link, req: Request) -> dict[str, Any]:
     with doc_import.coded():
         deps.limited(req, "import", key=link.ctx.user)
         body = await _body(link, req, MAX_REQUEST_BYTES)
-        done = await asyncio.to_thread(doc_import.import_file, link.ctx.user, f"{title}.{link.convert}", io.BytesIO(body), title, link.main)
+        done = await asyncio.to_thread(doc_import.import_file, link.ctx.user, f"{title}.{link.convert}", io.BytesIO(body), title, link.main,
+                                       check=lambda: _need_key(link))
     with db.tx() as con:
         d = con.execute("SELECT folder,title FROM docs WHERE id=?", (done["id"],)).fetchone()
     return {"project": link.path, "document": "/".join(x for x in (link.path, d["folder"], d["title"]) if x), "files": done["files"], "issues": done["issues"]}
