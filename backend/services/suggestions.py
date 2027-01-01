@@ -16,7 +16,7 @@ from pycrdt import Doc, Text
 from backend import db, deps, sync, textdiff
 from backend.constants import MAX_TXT
 from backend.schemas import SuggestionNew
-from backend.services import notifications, passages, quota, ranges
+from backend.services import notifications, passages, quota, ranges, resources
 from backend.services.sidebar import emit_doc
 
 log = logging.getLogger("typst.main")
@@ -156,6 +156,7 @@ def _write(user: str, doc_id: str, cid: str, before: tuple[str, ...], after: str
             live = _Live(trial)
             current = content = live.text
             update = b""
+            refs = room.refs
             with db.tx() as con:
                 _decides(con, user, doc_id, "decide suggestions")
                 row = con.execute("SELECT owner,content,yjs FROM docs WHERE id=?", (doc_id,)).fetchone()
@@ -175,13 +176,19 @@ def _write(user: str, doc_id: str, cid: str, before: tuple[str, ...], after: str
                             sync.apply_spans(live.shared, current, spans)  # only the words that change: comments on the others keep their place
                         update = trial.get_update()
                         quota.check_quota(row["owner"], len(content.encode()) + len(update) - len(row["content"].encode()) - len(row["yjs"] or b""), con)
-                        con.execute("UPDATE docs SET content=?,yjs=?,updated_at=? WHERE id=?", (content, update, db.now_iso(), doc_id))
+                        # A guest's suggestion stays a guest's text when a member accepts it.
+                        guest = not (db.member_on(con, user, doc_id) and db.member_on(con, sug["username"], doc_id))
+                        if guest or after != "pending":  # taking a decision back restores text of anybody: it opens nothing
+                            refs = resources.refs_after(room.refs, current, content, guest)
+                        con.execute("UPDATE docs SET content=?,yjs=?,guest_refs=?,updated_at=? WHERE id=?",
+                                    (content, update, resources.dump_refs(refs), db.now_iso(), doc_id))
                     # What really happened, so that it can be taken back; the quote follows the text that is there now.
                     old, new = (was, at.new) if after != "pending" else (at.new, was)
                     values |= {"quote": at.new[:500], "suggestion_old": old, "replacement": new, "anchor_range": ranges.Places(live.shared).write(at.start, end, wide=True)}
                 con.execute(f"UPDATE comments SET {','.join(k + '=?' for k in values)} WHERE id=?", (*values.values(), cid))
             if update:
                 room.doc.apply_update(update)
+                room.refs = refs
                 room.text_len = len(content.encode())
                 room.dirty = False
                 sync._mark_quota_blocked(room, False)

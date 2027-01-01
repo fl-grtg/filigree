@@ -614,6 +614,7 @@ def accept(
     reviewer_name: str = ""
 ) -> tuple[dict, list, list[str]]:
     updates = []
+    doc_refs: list[tuple[sync.Room, resources.Refs]] = []
     deleted_documents: list[str] = []
     backups: project_files.Backups = {}
     with ExitStack() as locks:
@@ -813,8 +814,8 @@ def accept(
                                 continue
                             con.execute("UPDATE docs SET title=?,folder=? WHERE id=?", (name, folder, file["doc_id"]))
                         if file["action"] == "delete":
-                            con.execute("UPDATE docs SET content=?,yjs=?,trashed=1,updated_at=? WHERE id=?",
-                                        (original or '', pinned[file['doc_id']].doc.get_update(), db.now_iso(), file['doc_id']))
+                            con.execute("UPDATE docs SET content=?,yjs=?,guest_refs=?,trashed=1,updated_at=? WHERE id=?",
+                                        (original or '', pinned[file['doc_id']].doc.get_update(), resources.dump_refs(pinned[file['doc_id']].refs), db.now_iso(), file['doc_id']))
                             deleted_documents.append(file['doc_id'])
                             continue
                         if len((content or "").encode()) > MAX_TXT:
@@ -823,10 +824,12 @@ def accept(
                             doc_before[file["doc_id"]] = original or ""
                         room = pinned[file["doc_id"]]
                         update = _room_update(room, content or "")
+                        refs = resources.refs_after_proposal(room.refs, original or "", content or "")  # only members propose
                         con.execute(
-                            "UPDATE docs SET content=?,yjs=?,updated_at=? WHERE id=?",
-                            (content, update, db.now_iso(), file["doc_id"]),
+                            "UPDATE docs SET content=?,yjs=?,guest_refs=?,updated_at=? WHERE id=?",
+                            (content, update, resources.dump_refs(refs), db.now_iso(), file["doc_id"]),
                         )
+                        doc_refs.append((room, refs))
                         updates.append((room, update, content))
                     else:
                         if file["action"] == "rename" and name.lower().endswith(".bib"):  # a renamed Zotero link moves along
@@ -872,6 +875,8 @@ def accept(
             raise
         for room, version, content in file_bases:
             room.base, room.file_text = version, content
+        for room, refs in doc_refs:
+            room.refs = refs
         for room, update, content in updates:
             room.doc.apply_update(update)
             room.text_len = len((content or "").encode())

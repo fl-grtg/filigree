@@ -14,12 +14,17 @@ async function fmtLoad() { // glue as ESM (no imports of its own), wasm instanti
   return fmtLoading
 }
 const fmtEditable = () => (docId || tplName) && /\.(typ|json)$/i.test(tplName || tabName(activeFile)) && cm.state.facet(EditorView.editable)
+function fmtChanges(cur, out) { // in a suggestion draft every change is a suggestion of its own, and only 50 can be sent: one there
+  if (!window.suggestionDraft) return textChanges(cur, out)
+  const { a, b } = diffSpan(cur, out)
+  return { from: a, to: cur.length - b, insert: out.slice(a, out.length - b) }
+}
 async function formatDoc(quiet) { // whole doc, one undo step; never throws (save path must survive a dead formatter)
   if (!fmtEditable()) return false
   const cur = getT(), doc = docId, tpl = tplName, key = activeFile, epoch = openN
   if (!cur.trim()) return false // blank stays blank (typstyle would add a newline)
   if (/\.json$/i.test(tplName || tabName(activeFile))) {
-    try { const out = JSON.stringify(JSON.parse(cur), null, 2) + '\n'; if (out !== cur) cm.dispatch({ changes: { from: 0, to: cur.length, insert: out }, userEvent: 'input' }); return true } catch (e) { toast(t('editor.formatFail', { msg: e.message })); return false }
+    try { const out = JSON.stringify(JSON.parse(cur), null, 2) + '\n'; if (out !== cur) cm.dispatch({ changes: fmtChanges(cur, out), userEvent: 'input' }); return true } catch (e) { toast(t('editor.formatFail', { msg: e.message })); return false }
   }
   let bg
   try { bg = await fmtLoad() } catch (e) { if (!quiet) toast(t('editor.formatFail', { msg: e.message })); return false }
@@ -27,9 +32,7 @@ async function formatDoc(quiet) { // whole doc, one undo step; never throws (sav
   let out
   try { out = bg.format(cur, {}) } catch (e) { if (!quiet) toast(t('editor.formatFail', { msg: e.message })); return false }
   if (out === cur) { if (!quiet) toast(t('editor.formatClean')); return true }
-  const m = diffMap(cur, out), sel = cm.state.selection.main // cursor follows its text (same mapper as remote sync)
-  cm.dispatch({ changes: { from: 0, to: cur.length, insert: out }, userEvent: 'input',
-    selection: { anchor: Math.min(m(sel.anchor, false), out.length), head: Math.min(m(sel.head, true), out.length) } })
+  cm.dispatch({ changes: fmtChanges(cur, out), userEvent: 'input' }) // small changes: the cursor stays at its text
   cm.focus()
   if (!quiet) toast(t('editor.formatDone'))
   return true

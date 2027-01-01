@@ -6,6 +6,8 @@ per account, never public. Project files are reached through quoted paths
 """
 from __future__ import annotations
 
+import difflib
+import json
 import posixpath
 import re
 import sqlite3
@@ -17,7 +19,8 @@ from fastapi import HTTPException
 from backend.constants import ENTRY
 
 RESOURCE_EXTS = {".typ": "template", ".bib": "library", ".csv": "table", ".tsv": "table", **dict.fromkeys((".json", ".yaml", ".yml", ".toml", ".xml", ".txt", ".csl"), "data")}
-REF_RE = re.compile(r'"([^"\n]{1,240})"')
+REF_RE = re.compile(r'"([^"\r\n]{1,240})"')  # no lone CR either: the editor makes a line break of it
+BETWEEN_QUOTES_RE = re.compile(r'(?="([^"\r\n]{1,240})")')  # every stretch between two neighbouring quotes, however they pair up
 # Explicit bound (not silent truncation) on the include closure. Typical docs reach a
 # handful of files; the cap only stops cycles and pathological inputs. A capped-away
 # file surfaces as a normal Typst "file not found" compile error, never as silent success.
@@ -86,8 +89,64 @@ def resolve(base: str, ref: str) -> str | None:
     return p
 
 
-def reachable(paths: set[str], typ: dict[str, str], folder: str, text: str) -> set[str]:
-    """Project files a document in `folder` reaches, transitively over the .typ files it includes."""
+# The quoted references of a document that open project files to its guests (people who have single documents, not the
+# project). None: no guest has edited it, every reference in the text counts. Stored as JSON in docs.guest_refs.
+Refs = frozenset[str] | None
+
+
+def refs_in(text: str) -> frozenset[str]:
+    return frozenset(REF_RE.findall(text or ""))
+
+
+def load_refs(raw: str | None) -> Refs:
+    return None if raw is None else frozenset(json.loads(raw))
+
+
+def dump_refs(known: Refs) -> str | None:
+    return None if known is None else json.dumps(sorted(known), ensure_ascii=False)
+
+
+def refs_after(known: Refs, old: str, new: str, guest: bool) -> Refs:
+    """`known` after an edit old -> new. A guest's edit never adds to it: otherwise naming a file would be enough to read it.
+    What a guest removes stays known, so that cut and paste works."""
+    if guest:
+        return refs_in(old) if known is None else known
+    if known is None:
+        return None
+    # A quote typed or removed earlier on a line pairs the others up anew. That writes and removes no reference.
+    before, after = frozenset(BETWEEN_QUOTES_RE.findall(old)), frozenset(BETWEEN_QUOTES_RE.findall(new))
+    return (known | (refs_in(new) - before)) - (before - after)
+
+
+def refs_after_proposal(known: Refs, old: str, new: str) -> Refs:
+    """refs_after for an accepted proposal. It may move files and rewrite every reference to them, a guest's too:
+    what stands in the place of a guest's reference stays a guest's."""
+    result = refs_after(known, old, new, False)
+    if known is None or result is None or result <= known:
+        return result
+    a, b = old.split("\n"), new.split("\n")
+    if len(a) == len(b):  # moves keep the lines
+        places = list(zip(a, b, strict=True))
+    else:
+        places = [("\n".join(a[i1:i2]), "\n".join(b[j1:j2])) for tag, i1, i2, j1, j2
+                  in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes() if tag == "replace"]
+    guests: set[str] = set()
+    for was, now in places:
+        if was != now:
+            x, y = REF_RE.findall(was), REF_RE.findall(now)
+            if len(x) == len(y):
+                guests |= {n for w, n in zip(x, y, strict=True) if w != n and w not in known}
+            elif any(w not in known for w in x):
+                guests |= set(y)
+    return result - (guests - known)
+
+
+def reachable(paths: set[str], typ: dict[str, str], folder: str, text: str, known: Refs = None) -> set[str]:
+    """Project files a document in `folder` reaches, transitively over the .typ files it includes.
+    With `known`, the document itself reaches only the files those references name."""
+    if known is not None:
+        named = {resolve(folder, ref) for ref in known}
+        text = "\n".join(f'"{ref}"' for ref in refs_in(text) if resolve(folder, ref) in named)
     got: set[str] = set()
     queue = [(folder, text or "")]
     while queue and len(got) < REACHABLE_MAX:

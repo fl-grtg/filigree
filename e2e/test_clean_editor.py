@@ -583,6 +583,13 @@ def test_own_repetitive_csv_proposal_can_be_viewed_and_withdrawn(page):
     expect(page.locator('#title')).to_have_text('data.csv')
     assert page.evaluate("[...window.changeSession.files.values()].find(f => f.path === 'data.csv').content") == content
     expect(page.locator('.package-modified .t').filter(has_text='data.csv')).to_be_visible()
+    page.locator('button[aria-label="Review suggestions"]').click()
+    row = page.locator('#pickPop button.pkRow').filter(has_text='My CSV suggestion')
+    expect(row.locator('span')).to_contain_text('repeat_csv')
+    assert row.evaluate('''row => { const box = row.getBoundingClientRect()
+        return [...row.children].every(line => { const r = line.getBoundingClientRect(); return r.top >= box.top && r.bottom <= box.bottom }) }''')  # both lines fit
+    page.keyboard.press('Escape')
+    expect(page.locator('#pickPop')).to_have_count(0)
     page.locator('#sugBar button[aria-label="Suggestion actions"]').click()
     page.locator('#pickPop button.pkRow').filter(has_text='Delete suggestion').click()
     page.click('#mYes')

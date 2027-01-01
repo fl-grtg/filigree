@@ -208,13 +208,13 @@ test('the 1:1 Yjs path repairs a start text that differed from Y', () => {
   const c = vm.createContext({
     window: {}, state,
     ydoc: { transact: fn => fn() },
-    ytext: { get length() { return state.y.length }, toString: () => state.y, insert: (i, s) => { state.y = state.y.slice(0, i) + s + state.y.slice(i) }, delete: (i, n) => { state.y = state.y.slice(0, i) + state.y.slice(i + n) } },
+    ytext: { get length() { return state.y.length }, toString: () => state.y, applyDelta: delta => { let at = 0, out = ''; for (const d of delta) { if (d.retain) { out += state.y.slice(at, at + d.retain); at += d.retain } else if (d.delete) at += d.delete; else out += d.insert } state.y = out + state.y.slice(at) } },
     shadow: 'abc',
     getT: () => 'xQbc', // the editor showed "xbc" (a session left it there), the reader typed Q at 1
     setYText: v => { state.wrote = v; state.y = v }
   })
   vm.runInContext(slice(editorSync, 'function pushLocal', 'function pullRemote') + ';globalThis.__push = pushLocal', c)
-  c.__push({ iterChanges: cb => cb(1, 1, 1, 1, { toString: () => 'Q' }) }, 3)
+  c.__push({ iterChanges: cb => cb(1, 1, 1, 2, { length: 1, toString: () => 'Q' }) }, 3)
   assert.equal(state.wrote, 'xQbc')
   assert.equal(state.y, 'xQbc')
   assert.equal(c.shadow, 'xQbc')

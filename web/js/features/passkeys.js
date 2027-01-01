@@ -39,7 +39,7 @@ function paintPasskeys(row) {
 }
 function managePasskeys(step = twoFactorDialog()) {
   if (!passkeyList.length) { step(); return }
-  const list = el('ul', 'pkList'), help = passkeyHelp()
+  const list = el('ul', 'passkeyList'), help = passkeyHelp()
   list.append(...passkeyList.map(k => {
     const row = el('li'), used = k.last_used ? t('passkeys.used', { date: shortD(k.last_used) }) : t('passkeys.unused')
     const tool = (icon, label, run) => { const b = icoBtn('', icon); b.type = 'button'; b.title = t(label); b.setAttribute('aria-label', `${b.title}: ${k.name}`); b.onclick = run; return b }
