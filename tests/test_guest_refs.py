@@ -1,12 +1,14 @@
 """Guests of a single document read the project files it quotes, but a reference a guest wrote opens nothing."""
 import asyncio
+from functools import partial
 
 import pytest
 from conftest import login, register_user, wait_for
+from fastapi.testclient import TestClient
 from pycrdt import Doc, Text
-from ws_helpers import _update_msg
+from ws_helpers import _parse, _update_msg
 
-from backend import mcp_fs, render, sync
+from backend import main, mcp_fs, mcp_review, render, sync
 from backend.services import project_files, resources
 
 SECRET = "private/secret.txt"
@@ -163,3 +165,141 @@ def test_refs_after():
     assert after(None, '"a"', '"a" "b"', True) == {"a"}
     assert after(frozenset({"a"}), '"a" "b"', '"b" "c"', False) == {"c"}
     assert resources.load_refs(resources.dump_refs(frozenset({"ä"}))) == {"ä"}
+
+
+def _editor(did):
+    """A browser's copy of the live text."""
+    mine: Doc = Doc()
+    mine.apply_update(sync.rooms[did].doc.get_update())
+    return mine, mine.get("typst", type=Text)
+
+
+def _both_type(c, did, guest_edit, member_edit):
+    """bob sends guest_edit(alice's browser state), then alice sends member_edit, both over live sockets."""
+    login(c, "alice")
+    with c.websocket_connect(f"/ws/{did}") as alice:
+        alice.receive_bytes()
+        hers, text = _editor(did)
+        other = TestClient(main.app)
+        other.portal = c.portal  # a second browser on the same server
+        login(other, "bob")
+        with other.websocket_connect(f"/ws/{did}") as bob:
+            bob.receive_bytes()
+            bob.send_bytes(_raw_msg(guest_edit(hers)))
+            sent = _parse(alice.receive_bytes())[2]
+            hers.apply_update(sent)
+            state = hers.get_state()
+            member_edit(text)
+            alice.send_bytes(_raw_msg(hers.get_update(state)))
+            want = str(text)
+            _parse(bob.receive_bytes())
+            return sync.room_text(did), want
+
+
+def _raw_msg(update):
+    return sync.blob(sync.write_var(sync.MSG_SYNC), sync.write_var(sync.UPDATE), sync.write_var(len(update)), update)
+
+
+@pytest.mark.parametrize("pending", ["insert", "delete"])
+def test_a_guests_edit_never_waits_for_a_members_next_key(c, shared, pending):
+    """An update that builds on a character alice has not typed yet must not take effect as part of her edit."""
+    pid, did = shared
+
+    def forged(hers):
+        future: Doc = Doc(client_id=hers.client_id)
+        future.apply_update(hers.get_update())
+        text = future.get("typst", type=Text)
+        text += "?"
+        evil: Doc = Doc()
+        evil.apply_update(future.get_update())
+        state, text = evil.get_state(), evil.get("typst", type=Text)
+        if pending == "insert":
+            text += PLANT
+        else:
+            del text[len(str(text)) - 1]
+        return evil.get_update(state)
+
+    live, want = _both_type(c, did, forged, lambda text: text.insert(len(str(text)), "k"))
+    assert live == want == START + "k"
+    assert _sees(c, pid, did) == {"a.png"}
+
+
+@pytest.mark.parametrize("plant,edit", [
+    (f'\n// "x\r"/{SECRET}"', lambda t: t.replace("\r", "\n") + "k"),  # the editor turns a lone CR into a line break
+    (f'\n// "{"y" * 240}"/{SECRET}"', lambda t: t.replace("yy", "yyy", 1)),  # a string that becomes too long to be a reference
+    (f'\n// " "/{SECRET}" "', lambda t: t.replace('// "', '// "x"')),
+])
+def test_a_members_edit_elsewhere_does_not_vouch_for_a_guests_text(c, shared, plant, edit):
+    pid, did = shared
+    sync.room(did, pin=True)
+    for guest, fn in ((True, lambda t: t + plant), (False, edit)):
+        asyncio.run(sync.edit_doc(did, fn, partial(resources.refs_after, guest=guest)))
+    assert SECRET in "".join(resources.refs_in(sync.room_text(did)))
+    assert _sees(c, pid, did) == {"a.png"}
+
+
+def test_accepting_a_proposed_rename_does_not_vouch_for_a_guests_reference(c, shared):
+    pid, did = shared
+    _save(c, "bob", did, START + PLANT)
+    login(c, "alice")
+    project = c.get(f"/api/projects/{pid}").json()["title"]
+    ctx = mcp_fs.Ctx(user="alice", author="Agent")
+    for path, to in ((SECRET, "private/other.txt"), ("a.png", "img/a.png")):
+        made = asyncio.run(mcp_review.propose(ctx, pid, [{"op": "move", "path": f"/{project}/{path}", "to": f"/{project}/{to}"}]))
+        r = c.post(f"/api/projects/{pid}/proposals/{made['proposal']}/accept", json={"revision": made["revision"]})
+        assert r.status_code == 200, r.text
+    text = c.get(f"/api/docs/{did}").json()["content"]
+    assert "private/other.txt" in text and "img/a.png" in text
+    login(c, "bob")
+    assert {f["path"] for f in c.get(f"/api/projects/{pid}/files").json()["files"]} == {"img/a.png"}
+
+
+def test_a_document_with_a_guests_reference_does_not_become_a_file(c, shared):
+    """A project file counts as the members' text, whoever wrote it before."""
+    pid, did = shared
+    _save(c, "bob", did, START + PLANT)
+    login(c, "alice")
+    r = c.post(f"/api/projects/{pid}/convert", json={"doc_id": did})
+    assert r.status_code == 409 and SECRET in r.json()["detail"]
+    _save(c, "alice", did, START)
+    assert c.post(f"/api/projects/{pid}/convert", json={"doc_id": did}).status_code == 200
+
+
+def test_a_copy_in_another_project_leaves_a_guests_file_behind(c, shared):
+    pid, did = shared
+    _save(c, "bob", did, START + PLANT)
+    login(c, "alice")
+    other = c.get(f"/api/docs/{c.post('/api/docs/create', json={'title': 'Other', 'content': ''}).json()['id']}").json()["project_id"]
+    r = c.post(f"/api/projects/{pid}/transfer", json={"target_project_id": other, "kind": "document", "doc_id": did, "target_name": "Copy", "move": False})
+    assert r.status_code == 200, r.text
+    assert {f["path"] for f in c.get(f"/api/projects/{other}/files").json()["files"]} == {"a.png"}
+
+
+def test_taking_back_a_removal_does_not_vouch_for_a_guests_reference(c, shared):
+    pid, did = shared
+    _save(c, "bob", did, START + PLANT)
+    login(c, "alice")
+    cid = c.post(f"/api/docs/{did}/suggestions", json={"old_string": PLANT.strip(), "new_string": "gone"}).json()["id"]
+    for step in ("accept", "reopen"):
+        r = c.post(f"/api/docs/{did}/suggestions/{cid}/{step}", json={})
+        assert r.status_code == 200, r.text
+    assert SECRET in sync.room_text(did)
+    assert _sees(c, pid, did) == {"a.png"}
+
+
+def test_a_moved_files_old_name_opens_no_later_file(c, shared):
+    pid, did = shared
+    _save(c, "bob", did, "cut")
+    login(c, "alice")
+    r = c.post(f"/api/projects/{pid}/files-move", json={"path": "a.png", "target": "c.png", "version": project_files.version(b"a.png")})
+    assert r.status_code == 200, r.text
+    assert c.put(f"/api/projects/{pid}/files/a.png", content=b"another").status_code == 200
+    _save(c, "bob", did, '"a.png" "c.png"')
+    assert {f["path"] for f in c.get(f"/api/projects/{pid}/files").json()["files"]} == {"c.png"}
+
+
+def test_typing_a_quote_before_a_reference_does_not_close_it():
+    known, steps = frozenset({"a"}), ['f("a")', '" f("a")', '"b" f("a")']
+    for old, new in zip(steps, steps[1:], strict=False):
+        known = resources.refs_after(known, old, new, False)
+    assert known >= {"a", "b"}

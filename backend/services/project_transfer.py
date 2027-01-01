@@ -56,7 +56,7 @@ def transfer(source: str, target: str, kind: str, doc_id: str, name: str,
                     yjs, text, known = live if live is not None else (d['yjs'], d['content'], resources.load_refs(d['guest_refs']))
                     if source != target:
                         paths = {r[0] for r in con.execute('SELECT path FROM project_files WHERE project_id=?', (source,))}
-                        for path in sorted(resources.reachable(paths, project_files.texts(con, source), d['folder'], text)):
+                        for path in sorted(resources.reachable(paths, project_files.texts(con, source), d['folder'], text, known)):
                             data = project_files.read(source, path)
                             there = con.execute('SELECT version FROM project_files WHERE project_id=? AND path=? COLLATE NOCASE', (target, path)).fetchone()
                             if there and there[0] != project_files.version(data):

@@ -195,6 +195,8 @@ def _move_op(con, ctx, pid, op, files, node):
     undo = (dest["kind"] == node["kind"] and _stub(dest) == stub and files.get(cp.key(stub), {}).get("action") == "rename")
     if not convert and not undo:
         fs._check_move(node, dest)
+    if convert and node["kind"] == "doc" and node.get("doc_id"):
+        project_files.check_becomes_file(con, node["doc_id"])
     if op.get("fix_refs", True):
         view = View(ctx, node["path"])
         docs = {n["doc_id"]: p for p, n in view.nodes.items() if n["kind"] == "doc"}

@@ -824,7 +824,7 @@ def accept(
                             doc_before[file["doc_id"]] = original or ""
                         room = pinned[file["doc_id"]]
                         update = _room_update(room, content or "")
-                        refs = resources.refs_after(room.refs, original or "", content or "", False)  # only members propose
+                        refs = resources.refs_after_proposal(room.refs, original or "", content or "")  # only members propose
                         con.execute(
                             "UPDATE docs SET content=?,yjs=?,guest_refs=?,updated_at=? WHERE id=?",
                             (content, update, resources.dump_refs(refs), db.now_iso(), file["doc_id"]),

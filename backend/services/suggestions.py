@@ -178,7 +178,8 @@ def _write(user: str, doc_id: str, cid: str, before: tuple[str, ...], after: str
                         quota.check_quota(row["owner"], len(content.encode()) + len(update) - len(row["content"].encode()) - len(row["yjs"] or b""), con)
                         # A guest's suggestion stays a guest's text when a member accepts it.
                         guest = not (db.member_on(con, user, doc_id) and db.member_on(con, sug["username"], doc_id))
-                        refs = resources.refs_after(room.refs, current, content, guest)
+                        if guest or after != "pending":  # taking a decision back restores text of anybody: it opens nothing
+                            refs = resources.refs_after(room.refs, current, content, guest)
                         con.execute("UPDATE docs SET content=?,yjs=?,guest_refs=?,updated_at=? WHERE id=?",
                                     (content, update, resources.dump_refs(refs), db.now_iso(), doc_id))
                     # What really happened, so that it can be taken back; the quote follows the text that is there now.

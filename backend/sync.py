@@ -75,6 +75,7 @@ class Room:
     role_cache: dict[str, tuple[str | None, float]] = field(default_factory=dict)
     members: set[str] = field(default_factory=set)  # document rooms: users of role_cache who see the whole project; everybody else is a guest
     refs: resources.Refs = None  # document rooms: what the text opens to guests, changes under doc_lock together with the text
+    guest_doc: Doc | None = None  # guests' updates land here first, see _guest_update
     writers: set[str | None] = field(default_factory=set)
     saved: float = 0.0
     dirty: bool = False
@@ -1338,9 +1339,9 @@ def _edit(doc_id: str, r: Room, fn: Any, track: Track | None = None) -> tuple[st
             raise HTTPException(410, "In trash - restore first")
 
     def done(old: str, new: str) -> None:
-        if old != new:
-            if track:
-                r.refs = track(r.refs, old, new)
+        refs = track(r.refs, old, new) if track else r.refs
+        if old != new or refs != r.refs:
+            r.refs = refs
             r.text_len = len(new.encode("utf-8"))
             _mark_dirty(doc_id, r)
         out.append((old, new))
@@ -1461,6 +1462,15 @@ async def publish(doc_id: str) -> None:
         return
     await asyncio.to_thread(_persist, doc_id, r)
     await send_state(doc_id)
+
+
+def _guest_update(r: Room, payload: bytes) -> bytes:
+    """What a guest's update changes right now. Yjs keeps the rest, which builds on edits nobody has made yet, and applies it
+    inside the update that brings those: inside a member's edit, whose references count. Under doc_lock."""
+    doc = r.guest_doc = r.guest_doc or Doc()
+    doc.apply_update(r.doc.get_update(doc.get_state()))
+    doc.apply_update(payload)
+    return doc.get_update(r.doc.get_state())
 
 
 async def _close(ws: WebSocket, doc_id: str, code: int, why: str) -> None:
@@ -1639,6 +1649,8 @@ async def handle(ws: WebSocket, doc_id: str) -> None:
                                 before = str(doc.get("typst", type=Text)) if not _is_file(doc_id) and guest == (r.refs is None) else None
                                 if before is not None and guest:
                                     r.refs = resources.refs_after(None, before, before, True)  # first: also when the update applies only in part
+                                if guest and not _is_file(doc_id):
+                                    payload = _guest_update(r, payload)  # the others get only this, too
                                 doc.apply_update(payload)
                                 if before is not None and not guest:
                                     r.refs = resources.refs_after(r.refs, before, str(doc.get("typst", type=Text)), False)

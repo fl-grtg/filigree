@@ -96,6 +96,23 @@ def doc_refs(doc_id: str, content: str, guest_refs: str | None) -> tuple[str, re
     return (content, resources.load_refs(guest_refs)) if live is None else live
 
 
+def guest_files(con: sqlite3.Connection, doc_id: str) -> list[str]:
+    """Project files a document quotes only because a guest wrote it."""
+    d = con.execute("SELECT project_id,folder,content,guest_refs FROM docs WHERE id=?", (doc_id,)).fetchone()
+    text, known = doc_refs(doc_id, d["content"], d["guest_refs"])
+    if known is None:
+        return []
+    paths = {r[0] for r in con.execute("SELECT path FROM project_files WHERE project_id=?", (d["project_id"],))}
+    return sorted(resources.reachable(paths, {}, d["folder"], text) - resources.reachable(paths, {}, d["folder"], text, known))
+
+
+def check_becomes_file(con: sqlite3.Connection, doc_id: str) -> None:
+    """A project file counts as written by members, and guests follow its references."""
+    if named := guest_files(con, doc_id):
+        raise HTTPException(409, "A guest wrote the references to these files. Delete them, or delete and write them again yourself, "
+                                 f"before the document becomes a file: {', '.join(named[:5])}")
+
+
 def entry(folder: str) -> str:
     """Compile path of a document in `folder`."""
     return posixpath.join(folder, ENTRY) if folder else ENTRY
@@ -313,16 +330,16 @@ async def relocate_docs(docs: list[tuple[str, str, str]], moves: dict[str, str],
 
         def track(known: resources.Refs, _old: str, _new: str, fn=fn) -> resources.Refs:
             return None if known is None else frozenset(fn(f'"{ref}"')[1:-1] for ref in known)
-        old = await asyncio.to_thread(sync.room_text, doc_id)
-        if old is None:
-            con = db.connect()
-            try:
-                old = con.execute("SELECT content FROM docs WHERE id=?", (doc_id,)).fetchone()[0]
-            finally:
-                con.close()
-        if fn(old) != old:
+        con = db.connect()
+        try:
+            row = con.execute("SELECT content,guest_refs FROM docs WHERE id=?", (doc_id,)).fetchone()
+        finally:
+            con.close()
+        old, known = await asyncio.to_thread(doc_refs, doc_id, row["content"], row["guest_refs"])
+        rewritten = fn(old) != old
+        if rewritten or track(known, old, old) != known:  # also a reference a guest has cut and may paste again
             await edit_doc_refs(doc_id, fn, label, track)
-            changed += 1
+            changed += rewritten
     return changed
 
 
@@ -444,6 +461,7 @@ async def doc_to_file(project_id: str, doc_id: str, user: str) -> dict:
                     d = con.execute("SELECT title,folder,content FROM docs WHERE id=? AND project_id=? AND trashed=0", (doc_id, project_id)).fetchone()
                     if not d:
                         raise HTTPException(404, "Document not found")
+                    check_becomes_file(con, doc_id)
                     path = doc_file_path(d["folder"], d["title"])
                     if con.execute("SELECT 1 FROM project_files WHERE project_id=? AND path=? COLLATE NOCASE", (project_id, path)).fetchone():
                         raise HTTPException(409, f"Name already exists in this project: {path}")
